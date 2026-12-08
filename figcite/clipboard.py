@@ -119,10 +119,36 @@ def staging_dirs() -> tuple[str, Path]:
 # ------------------------------------------------------------- inference
 
 
+# Characters a Windows filename cannot hold: a title splits into candidate
+# names on them.
+_NOT_IN_FILENAME = re.compile(r"[\\/:*?\"<>|]")
+_DOT_PDF = re.compile(r"\.pdf", re.I)
+
+
 def pdf_name_from_title(title: str) -> Optional[str]:
-    """Pull a *.pdf filename out of a window title."""
-    m = re.search(r"([^\\/:*?\"<>|]+\.pdf)", title or "", re.I)
-    return m.group(1).strip() if m else None
+    r"""Pull a *.pdf filename out of a window title.
+
+    The first run of filename characters that holds ".pdf" after at least one
+    other character, up to the LAST ".pdf" in that run.
+
+    This was `re.search(r"([^\\/:*?\"<>|]+\.pdf)", title, re.I)`, which means
+    the same thing but costs O(n^2) when no ".pdf" follows: every start offset
+    runs the greedy class to the end of the run and backs off one character at
+    a time. 50,000 characters of window title took ~5 s on every snip `watch`
+    processed (issue #11, item 1), and a window title is whatever a web page
+    or a file name says it is. Splitting first and searching each piece once
+    is linear and keeps the old answer for every input.
+    """
+    for run in _NOT_IN_FILENAME.split(title or ""):
+        last = None
+        for last in _DOT_PDF.finditer(run):
+            pass
+        # `+` before `\.pdf` needs one character ahead of the dot. If the
+        # LAST ".pdf" sits at offset 0 it is also the only one, so no match
+        # here -- and none from any later start in the same run either.
+        if last is not None and last.start() >= 1:
+            return run[: last.end()].strip()
+    return None
 
 
 def clean_browser_title(title: str) -> str:

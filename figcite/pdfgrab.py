@@ -8,6 +8,7 @@ reproduced from an earlier paper; use --adapted-from for that.
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 from typing import Optional
@@ -81,6 +82,18 @@ def crop(
     frac=True treats rect as fractions of the page box, which is how a human
     eyeballs "the top-left quarter" without knowing PDF points.
     """
+    # Checked before anything reaches MuPDF. `--rect` parses with float(), so
+    # "nan", "inf" and "-inf" arrive here as numbers, and `--dpi` takes any
+    # int. Unchecked, NaN/inf rects and negative dpi rendered a wrong image
+    # and reported success, and dpi 0 or an empty/inverted rect raised a raw
+    # FzErrorArgument from native code (issue #11, item 2).
+    if not dpi > 0:
+        raise ValueError(f"dpi must be positive, not {dpi}")
+    if rect is not None and image_index is None:
+        if not all(math.isfinite(v) for v in rect):
+            raise ValueError(f"rect coordinates must be finite numbers, not {rect}")
+        if not (rect[2] > rect[0] and rect[3] > rect[1]):
+            raise ValueError(f"rect wants x0 < x1 and y0 < y1, got {rect}")
     doc = fitz.open(str(pdf))
     try:
         if not (1 <= page <= doc.page_count):
@@ -106,6 +119,8 @@ def crop(
                 )
             else:
                 clip = fitz.Rect(*rect)
+            if (clip & pg.rect).is_empty:
+                raise ValueError(f"rect {rect} lies outside page {page} ({tuple(pg.rect)})")
         pix = pg.get_pixmap(matrix=fitz.Matrix(dpi / 72, dpi / 72), clip=clip, alpha=False)
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         pix.save(str(out_path))

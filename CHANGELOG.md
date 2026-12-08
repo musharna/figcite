@@ -6,6 +6,28 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ## Unreleased
 
+### Fixed
+
+- **Input figcite did not write no longer crashes or hangs it** (issue #11,
+  found by fuzzing):
+  - A record from a sidecar, a manifest line, an apply-manifest `.json` or a
+    PNG chunk is type-checked when it is read. A wrong-typed field
+    (`"doi": [null]`, `"authors": [[]]`, `"url": true`, ...) made the record
+    unreadable instead of crashing `figcite bib`, `audit`, or the success
+    line of `tag`/`grab`/`confirm`. JSON `null` in a text field still loads,
+    as the empty default.
+  - `figcite grab` refuses `--dpi` of 0 or less, a `--rect` holding
+    `nan`/`inf`, an empty or inverted `--rect`, and a `--rect` entirely off
+    the page, with a message saying which. Before, some of these rendered a
+    wrong image and reported success, and the rest failed with a MuPDF
+    internal error.
+  - A very long window title with no `.pdf` in it no longer stalls `watch`:
+    finding the PDF name in a title is now linear in the title's length
+    (50,000 characters took ~5 s per snip).
+  - A corrupt or truncated PNG reads as "no embedded record" instead of
+    raising, and two image hashes that are not hex compare as "incomparable"
+    instead of raising.
+
 ### Packaging
 
 - Python 3.11+ (`requires-python = ">=3.11"`). Pillow 13, the release that

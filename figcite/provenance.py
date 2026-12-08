@@ -72,10 +72,43 @@ class Record:
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
 
+    def __post_init__(self) -> None:
+        # A Record is the type every renderer trusts: `cite_key` splits
+        # `authors[0]`, `display` concatenates `url`, `context_line` slices
+        # `captured_local`. The annotations promised those types and nothing
+        # enforced them, so a sidecar or PNG chunk holding `"doi": [null]`
+        # reached `.lower()` and crashed there (issue #11, items 3/4/7/8/9).
+        # Checking once, where the object is made, is what lets every consumer
+        # keep trusting its annotations instead of each re-checking them.
+        for name, (ok, want) in _FIELD_TYPES.items():
+            v = getattr(self, name)
+            if not ok(v):
+                raise ValueError(f"Record.{name} must be {want}, not {type(v).__name__}: {v!r:.60}")
+
     @classmethod
     def from_dict(cls, d: dict) -> "Record":
-        known = {f for f in cls.__dataclass_fields__}
-        return cls(**{k: v for k, v in d.items() if k in known})
+        """Build a Record from parsed JSON -- a sidecar, a manifest line, a PNG chunk.
+
+        That JSON was not necessarily written by figcite, so it is checked:
+        a value of the wrong type raises ValueError (via __post_init__), the
+        same outcome as JSON that does not parse. Every caller reading
+        untrusted input already treats that as "no record here".
+
+        JSON null in a field that has no None form reads as the field being
+        absent and takes the default, because null is how JSON says "no
+        value" -- and a manifest line written with one must not vanish from
+        the store over it.
+        """
+        if not isinstance(d, dict):
+            raise ValueError(f"a record must be a JSON object, not {type(d).__name__}")
+        known = cls.__dataclass_fields__
+        return cls(
+            **{
+                k: v
+                for k, v in d.items()
+                if k in known and not (v is None and not _FIELD_TYPES[k][0](None))
+            }
+        )
 
     @property
     def doi_url(self) -> Optional[str]:
@@ -89,21 +122,28 @@ class Record:
         "At least some track" is the point: a capture with no DOI still knows it
         came from Firefox showing a particular page at a particular minute.
         """
-        d = self.source_detail or {}
-        cap = d.get("clipboard_capture") or {}
+        # `source_detail` is free-form by design (dict[str, Any]: each capture
+        # path files what it knows), so __post_init__ can only promise it is a
+        # dict. The keys read here are this method's own assumption about its
+        # shape, and a value of another type means "not the thing I read",
+        # not a crash (issue #11: `{"clipboard_capture": 1}` raised here).
+        d = self.source_detail
+        cap = d.get("clipboard_capture")
+        cap = cap if isinstance(cap, dict) else {}
         bits = []
-        app = cap.get("process") or d.get("app")
+        app = _text(cap.get("process")) or _text(d.get("app"))
         if app:
             bits.append(f"captured from {app}")
-        title = (cap.get("title") or "").strip()
+        title = _text(cap.get("title")).strip()
         if title:
             bits.append(f'window: "{title[:70]}"')
-        url = d.get("url") or self.url
+        url = _text(d.get("url")) or self.url
         if url and not (self.doi and url.endswith(self.doi)):
             bits.append(url[:90])
-        if d.get("pdf"):
-            bits.append(f"pdf: {d['pdf']}")
-        when = cap.get("captured_local") or self.captured_local
+        pdf = _text(d.get("pdf"))
+        if pdf:
+            bits.append(f"pdf: {pdf}")
+        when = _text(cap.get("captured_local")) or self.captured_local
         if when:
             bits.append(when[:19].replace("T", " "))
         return " — ".join(bits)
@@ -123,6 +163,69 @@ class Record:
         if not self.confirmed:
             base += "  [UNCONFIRMED]"
         return base
+
+
+def _text(v: Any) -> str:
+    """A free-form value as text when it IS text, else ''."""
+    return v if isinstance(v, str) else ""
+
+
+def _str(v: Any) -> bool:
+    return isinstance(v, str)
+
+
+def _opt_str(v: Any) -> bool:
+    return v is None or isinstance(v, str)
+
+
+def _opt_int(v: Any) -> bool:
+    # bool is an int subclass; `"year": true` is not a year.
+    return v is None or (isinstance(v, int) and not isinstance(v, bool))
+
+
+def _bool(v: Any) -> bool:
+    return isinstance(v, bool)
+
+
+def _str_list(v: Any) -> bool:
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def _dict(v: Any) -> bool:
+    return isinstance(v, dict)
+
+
+# field -> (accepts value?, what it wants). One entry per Record field; the
+# check below makes a new field without an entry fail at import, not pass
+# unvalidated.
+_FIELD_TYPES: dict[str, tuple[Any, str]] = {
+    "sha256": (_str, "a string"),
+    "dhash": (_str, "a string"),
+    "doi": (_opt_str, "a string or null"),
+    "url": (_opt_str, "a string or null"),
+    "citation": (_str, "a string"),
+    "short_cite": (_str, "a string"),
+    "authors": (_str_list, "a list of strings"),
+    "year": (_opt_int, "an integer or null"),
+    "title": (_str, "a string"),
+    "container": (_str, "a string"),
+    "license_url": (_opt_str, "a string or null"),
+    "reuse": (_str, "a string"),
+    "retracted": (_bool, "true or false"),
+    "adapted_from": (_opt_str, "a string or null"),
+    "source_kind": (_str, "a string"),
+    "source_detail": (_dict, "an object"),
+    "captured_utc": (_str, "a string"),
+    "captured_local": (_str, "a string"),
+    "confirmed": (_bool, "true or false"),
+    "dismissed": (_str, "a string"),
+    "note": (_str, "a string"),
+}
+if set(_FIELD_TYPES) != set(Record.__dataclass_fields__):
+    raise RuntimeError(
+        "provenance._FIELD_TYPES and Record's fields disagree: "
+        f"{sorted(set(_FIELD_TYPES) ^ set(Record.__dataclass_fields__))}"
+    )
 
 
 # ---------------------------------------------------------------- hashing
@@ -153,8 +256,19 @@ def dhash_bytes(b: bytes, size: int = 8) -> str:
     return f"{int(''.join(bits), 2):0{size * size // 4}x}"
 
 
+_HEX = frozenset("0123456789abcdefABCDEF")
+
+
 def hamming(a: str, b: str) -> int:
-    if not a or not b or len(a) != len(b):
+    """Bit distance between two dhashes; 999 when they cannot be compared.
+
+    "Cannot be compared" was checked as empty-or-different-length only, so an
+    equal-length non-hex value (a hand-edited `dhash`) reached `int(x, 16)`
+    and raised (issue #11, item 5). A hash is comparable when it is hex, and
+    that is now the test -- by character set, not by `int()` succeeding,
+    because `int()` also accepts "0x", "_" and surrounding whitespace.
+    """
+    if not a or not b or len(a) != len(b) or not (_HEX.issuperset(a) and _HEX.issuperset(b)):
         return 999
     return bin(int(a, 16) ^ int(b, 16)).count("1")
 
@@ -229,9 +343,13 @@ def read_embedded(blob: bytes) -> Optional[Record]:
     """Pull a record back out of raw image bytes, if one is in there."""
     try:
         im = Image.open(io.BytesIO(blob))
+        # INSIDE the try: a PNG's `.text` decodes the whole image to reach
+        # chunks after IDAT, so a header that opens fine over a corrupt or
+        # truncated pixel stream raised OSError here, uncaught (issue #11,
+        # item 6). Bytes that do not decode hold no record we can stand on.
+        txt = getattr(im, "text", None) or {}
     except Exception:
         return None
-    txt = getattr(im, "text", None) or {}
     if TEXT_KEY in txt:
         try:
             r = Record.from_dict(json.loads(txt[TEXT_KEY]))
