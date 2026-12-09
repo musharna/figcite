@@ -27,6 +27,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   - A corrupt or truncated PNG reads as "no embedded record" instead of
     raising, and two image hashes that are not hex compare as "incomparable"
     instead of raising.
+- **A PubMed Central lookup that got no answer is no longer reported as "no
+  PubMed/PMC id"** (issue #19, found by mutation testing). When NCBI's ID
+  converter replied without a `records` list, figcite took the reply to mean
+  "this article has no DOI" and said the page's URL held no PubMed/PMC
+  identifier. It now reports `LOOKUP FAILED ... retry`, as a PubMed (PMID)
+  lookup already did when its reply was missing the expected record.
 
 ### Packaging
 
