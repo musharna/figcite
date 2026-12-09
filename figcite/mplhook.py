@@ -173,7 +173,9 @@ def install(
         fig.savefig("panel_a.png")     # now filed, with cwd + git commit
     """
     global _ORIGINAL, _DEFAULTS
-    from matplotlib.figure import Figure
+    # matplotlib is the caller's, not a figcite dependency (an environment
+    # built from uv.lock has none), so pyright may not be able to resolve it.
+    from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
 
     _DEFAULTS = {"cite": cite, "dataset": dataset, "note": note, "strict": strict}
     if _ORIGINAL is not None:
@@ -185,7 +187,7 @@ def install(
 def uninstall() -> None:
     """Restore matplotlib's own savefig."""
     global _ORIGINAL
-    from matplotlib.figure import Figure
+    from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
 
     if _ORIGINAL is not None:
         Figure.savefig = _ORIGINAL  # type: ignore[method-assign]
