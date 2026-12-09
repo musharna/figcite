@@ -279,8 +279,11 @@ def test_the_manifest_json_carries_the_record_as_data_not_as_an_object(tmp_path)
     The row dict holds a `Record` OBJECT, which `json.dump` cannot serialise;
     the comprehension strips it and the line below re-adds it via `asdict`.
     Under `==` every other field is dropped instead and the manifest loses the
-    page numbers; under a mutated key the raw object stays in and writing the
-    manifest raises partway through `apply`, after the PDF has been written.
+    page numbers. Under a mutated key nothing raises: the `"record"` entry
+    after the comprehension still replaces the object, and the record only
+    keeps its place in the row instead of moving to the end. `apply` builds
+    every row with it last already, so that move is pinned in
+    test_pdfdeck_manifest_contract.py, with a row built record-first.
     """
     img = _figure(tmp_path / "raw2.png", 7)
     rec = Record(
