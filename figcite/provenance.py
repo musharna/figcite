@@ -102,13 +102,12 @@ class Record:
         if not isinstance(d, dict):
             raise ValueError(f"a record must be a JSON object, not {type(d).__name__}")
         known = cls.__dataclass_fields__
-        return cls(
-            **{
-                k: v
-                for k, v in d.items()
-                if k in known and not (v is None and not _FIELD_TYPES[k][0](None))
-            }
-        )
+        kwargs: dict[str, Any] = {
+            k: v
+            for k, v in d.items()
+            if k in known and not (v is None and not _FIELD_TYPES[k][0](None))
+        }
+        return cls(**kwargs)
 
     @property
     def doi_url(self) -> Optional[str]:
