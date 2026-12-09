@@ -243,8 +243,10 @@ def doi_from_ncbi_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
                 timeout=timeout,
             )
             r.raise_for_status()
-            # Strict, like esummary's ["result"] below: a reply without
-            # `records` did not answer, which is not the same as "no DOI".
+            # Only the container is read strictly, as esummary's
+            # ["result"][pmid] is below: a reply without `records` did not
+            # answer, which is not the same as "no DOI". Each record's fields
+            # are read with .get, so a record without a DOI is still None.
             recs = r.json()["records"]
         except Exception as e:
             raise LookupUnavailable(f"NCBI id converter failed for {ident}: {e}") from e
