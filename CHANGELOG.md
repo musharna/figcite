@@ -33,6 +33,16 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "this article has no DOI" and said the page's URL held no PubMed/PMC
   identifier. It now reports `LOOKUP FAILED ... retry`, as a PubMed (PMID)
   lookup already did when its reply was missing the expected record.
+- **A Europe PMC reply that held no answer is no longer reported as "not in
+  Europe PMC"** (issue #19, found by mutation testing). When Europe PMC
+  answered a batch of DOIs with a body that held no `resultList.result` list
+  (an error object, a changed format), `figcite corpus build` took it to mean
+  that Europe PMC knew none of them and reported each `not-in-europe-pmc`,
+  which suggests the DOI is wrong. It now reports each
+  `FAILED ... lookup did not complete`, as it does when the request itself
+  fails. A body of `null`, or a `null` among the results, used to fail every
+  DOI in the build with `DOI lookup failed`, including those Europe PMC had
+  already answered; now only the DOIs of that one batch fail.
 
 ### Packaging
 
