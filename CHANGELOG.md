@@ -33,6 +33,41 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "this article has no DOI" and said the page's URL held no PubMed/PMC
   identifier. It now reports `LOOKUP FAILED ... retry`, as a PubMed (PMID)
   lookup already did when its reply was missing the expected record.
+- **`figcite search` says what failed when CrossRef's reply is not a list of
+  works** (issue #19, found by mutation testing). A reply with status 200
+  that was a page of HTML, or JSON without `message.items`, ended the search
+  with `error: Expecting value: line 1 column 1 (char 0)` or
+  `error: 'message'`, and nothing to say which lookup had failed. It now
+  reads `error: CrossRef search failed: ...`, as it already did when CrossRef
+  refused the search or could not be reached. For a clipboard capture, the
+  `LOOKUP FAILED` line for such a reply now says "CrossRef search failed:"
+  twice, as it already does for every other failed CrossRef search.
+- **`figcite --help` says that `audit` takes a `.pdf` as well as a `.pptx`**
+  (issue #19, found by mutation testing). The command's one-line summary
+  still read "report provenance coverage of a .pptx", though `audit` reads a
+  PDF deck just as it reads a `.pptx`. Only the help text changed.
+- **A snip from a browser whose history figcite cannot read is told so
+  whenever its page is not found** (issue #19, found while testing for
+  surviving mutants). For a snip from Edge, Chrome, Brave, Opera or Vivaldi
+  whose page was not in Firefox's history, the reason named the browser and
+  then still suggested that private-browsing windows leave no history, which
+  is not why. When Firefox's history could not be copied, the reason said
+  only that, and did not name the browser. Both now say that figcite reads
+  only Firefox's history. A snip from Firefox is still told about private
+  browsing.
+- **Two `figcite grab` runs at once no longer file each other's crops**
+  (issue #19, found by mutation testing). Without `-o`, every run cropped
+  into the same scratch file, `tmp-crop.png` in figcite's data directory. A
+  grab started while another was waiting on CrossRef overwrote it, so the
+  first filed the second's pixels under its own DOI and exited 0, or, if the
+  second had already filed and deleted the file, failed with "No such file
+  or directory". Each run now crops into a file of its own,
+  `tmp-crop-<random hex>.png`. A run that fails after cropping (CrossRef
+  unreachable, a DOI CrossRef does not know, Ctrl-C) deletes it; before, it
+  was left as `tmp-crop.png` until the next grab overwrote it. A crop kept
+  because the PDF names no DOI is still left where the message says, now
+  under its own name, so repeated runs each keep one instead of overwriting
+  a single file: delete them when done. With `-o`, nothing changes.
 - **`figcite apply` no longer writes its manifest over your own files**
   (issue #19, found by mutation testing). The manifest is documented as
   `deck.cited.csv` / `.json`, named after the cited copy, but it was written to

@@ -425,7 +425,9 @@ def resolve_from_capture(capture: dict, *, allow_fetch: bool = True) -> dict[str
     # Say which browser this came from when we cannot read its history, rather
     # than searching Firefox's database for another browser's page and blaming
     # the miss on private browsing. This does not make the other five readable;
-    # it stops the diagnosis being wrong about why.
+    # it stops the diagnosis being wrong about why. So every route below that
+    # ends without a match starts with it, and only a capture that may have
+    # come from Firefox is offered private browsing as the reason.
     proc = re.sub(r"\.exe$", "", (capture.get("process") or "").lower().strip())
     foreign = (
         f"the capture came from '{proc}', whose history figcite cannot read "
@@ -440,7 +442,7 @@ def resolve_from_capture(capture: dict, *, allow_fetch: bool = True) -> dict[str
         return out
     db = snapshot_history(profiles[0])
     if db is None:
-        out["evidence"] = f"could not snapshot history from {profiles[0].name}"
+        out["evidence"] = foreign + f"could not snapshot history from {profiles[0].name}"
         return out
 
     hit = lookup_by_title(db, page_title)
@@ -455,10 +457,9 @@ def resolve_from_capture(capture: dict, *, allow_fetch: bool = True) -> dict[str
         # lookup runs, but the page was open in a browser whose history we
         # never opened. Blaming private browsing there is a wrong diagnosis of
         # a real miss.
-        out["evidence"] = (
-            foreign + f"no history entry titled {page_title[:60]!r} "
-            "(private-browsing windows leave no history)"
-        )
+        out["evidence"] = foreign + f"no history entry titled {page_title[:60]!r}"
+        if not foreign:
+            out["evidence"] += " (private-browsing windows leave no history)"
         return out
 
     out["history_match"] = hit
