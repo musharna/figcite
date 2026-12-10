@@ -42,6 +42,10 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   refused the search or could not be reached. For a clipboard capture, the
   `LOOKUP FAILED` line for such a reply now says "CrossRef search failed:"
   twice, as it already does for every other failed CrossRef search.
+- **`figcite --help` says that `audit` takes a `.pdf` as well as a `.pptx`**
+  (issue #19, found by mutation testing). The command's one-line summary
+  still read "report provenance coverage of a .pptx", though `audit` reads a
+  PDF deck just as it reads a `.pptx`. Only the help text changed.
 
 ### Packaging
 
