@@ -800,11 +800,8 @@ def cmd_apply(a) -> int:
         from .pdfdeck import apply as pdf_apply
 
         out = a.out or str(Path(a.pptx).with_suffix("")) + ".cited.pdf"
-        man = (
-            a.manifest
-            if a.manifest
-            else (None if a.no_manifest else str(Path(out).with_suffix("")))
-        )
+        # The output path, not a stem of it: see the deck branch below.
+        man = a.manifest if a.manifest else (None if a.no_manifest else out)
         rep = pdf_apply(
             a.pptx,
             out,
@@ -821,6 +818,7 @@ def cmd_apply(a) -> int:
         )
         if rep["manifest"]:
             print(f"  manifest: {rep['manifest']['csv']}")
+            print(f"            {rep['manifest']['json']}")
         for e in rep["entries"]:
             print(f"  {e}")
         return 0
@@ -829,7 +827,12 @@ def cmd_apply(a) -> int:
     out = a.out or str(Path(a.pptx).with_suffix("")) + ".cited.pptx"
     man = a.manifest
     if man is None and not a.no_manifest:
-        man = str(Path(out).with_suffix(""))
+        # `_write_manifest` swaps the suffix of the path it is handed for .csv
+        # and .json, so handing it the output path names the manifest after the
+        # output: talk.cited.pptx -> talk.cited.csv / .json, as the README says.
+        # A stem of it (`talk.cited`) lost `.cited` to that same swap and the
+        # manifest landed on talk.csv / talk.json, over the user's own files.
+        man = out
     rep = apply(
         a.pptx,
         out,

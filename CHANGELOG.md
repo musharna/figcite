@@ -68,6 +68,20 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   because the PDF names no DOI is still left where the message says, now
   under its own name, so repeated runs each keep one instead of overwriting
   a single file: delete them when done. With `-o`, nothing changes.
+- **`figcite apply` no longer writes its manifest over your own files**
+  (issue #19, found by mutation testing). The manifest is documented as
+  `deck.cited.csv` / `.json`, named after the cited copy, but it was written to
+  `deck.csv` / `deck.json` beside the deck, replacing any file of that name,
+  and the run exited 0. Decks and PDFs both did it, with or without `-o`: the
+  README's own `figcite apply board.pdf -o board.cited.pdf` wrote `board.csv`
+  and `board.json`. The manifest is now named after the output, as documented
+  (`deck.cited.csv` / `.json`, or `<name>.csv` / `.json` for `-o <name>.pptx`),
+  so anything that read `deck.csv` after `apply` must read `deck.cited.csv`.
+  An explicit `--manifest` is used as before. Manifests an earlier version
+  wrote keep their old names; nothing moves or deletes them.
+- **On a PDF, `figcite apply` now names both halves of the manifest it
+  wrote** (issue #19), as it always has for a deck. It printed the CSV's path
+  and never the JSON's, the half `figcite bib` reads.
 
 ### Packaging
 
