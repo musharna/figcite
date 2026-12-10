@@ -156,20 +156,20 @@ def lookup_dois(dois: list[str], batch: int = 8) -> Lookup:
         # discards the 66 batches that already succeeded. DnsUnreachable is
         # allowed through: it is total, and retrying every remaining batch
         # against a name that does not resolve only wastes minutes.
+        #
+        # Reading the reply is part of the request, so it happens inside the
+        # boundary too, and strictly. A 200 whose body holds no
+        # `resultList.result` list (an error object, a changed format) has not
+        # answered. Read with `.get` defaults, it said that no DOI in the batch
+        # was known to Europe PMC; read outside the boundary, a null body or
+        # record aborted the sweep and discarded every batch already answered.
         try:
             payload = json.loads(_get_with_retry(url))
-        except DnsUnreachable:
-            raise
-        except Exception as e:
-            for d in chunk:
-                unreachable[d.lower()] = f"lookup did not complete: {e}"
-            continue
-        for it in payload.get("resultList", {}).get("result", []) or []:
             # Records WITHOUT a pmcid are kept, with pmcid="". Dropping them
             # made "Europe PMC knows this paper but there is no PMC copy"
             # indistinguishable from "Europe PMC has never heard of this DOI",
             # and only the second of those suggests the DOI might be wrong.
-            out.append(
+            found = [
                 PmcRecord(
                     doi=(it.get("doi") or "").lower(),
                     pmcid=it.get("pmcid") or "",
@@ -177,7 +177,15 @@ def lookup_dois(dois: list[str], batch: int = 8) -> Lookup:
                     year=str(it.get("pubYear", "")),
                     is_open_access=it.get("isOpenAccess") == "Y",
                 )
-            )
+                for it in payload["resultList"]["result"]
+            ]
+        except DnsUnreachable:
+            raise
+        except Exception as e:
+            for d in chunk:
+                unreachable[d.lower()] = f"lookup did not complete: {e}"
+            continue
+        out.extend(found)
     return Lookup(records=out, unreachable=unreachable)
 
 
