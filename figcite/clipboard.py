@@ -638,9 +638,11 @@ def _handback(proc, captured_md5: str, dest: Path, captions: Optional[dict] = No
 def enrich(png: str | os.PathLike) -> dict:
     """Attach an inference to a staged capture, writing <base>.pending.json."""
     png = Path(png)
-    cap_file = png.with_suffix("").with_suffix(".capture.json")
-    if not cap_file.exists():
-        cap_file = Path(str(png)[:-4] + ".capture.json")
+    # <base>.capture.json, the name the watcher writes beside <base>.png and
+    # the one auto_finalize deletes. Not with_suffix("").with_suffix(...): the
+    # second call replaces a dotted stem's last part, so "clip-1.5.png" read
+    # "clip-1.capture.json", another capture's context.
+    cap_file = Path(str(png)[:-4] + ".capture.json")
     cap = json.loads(cap_file.read_text(encoding="utf-8-sig")) if cap_file.exists() else {}
     inf = infer_source(cap)
     pending = {"png": str(png), "capture": cap, "inference": inf}

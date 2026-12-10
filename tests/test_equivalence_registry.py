@@ -341,15 +341,16 @@ _BROADENINGS: tuple[tuple[str, str, str, str], ...] = (
         "unchanged, so it is a FILTER: widening what reaches it changes what "
         "is inspected, not what escapes.",
     ),
-    (
-        "pmc.py",
-        "_get_with_retry",
-        "requests.exceptions.HTTPError",
-        "`code = getattr(e.response, 'status_code', None)` then `if code not "
-        "in RETRY_CODES or attempt == MAX_ATTEMPTS: raise`. Anything without a "
-        "usable .response yields code=None, which is not in RETRY_CODES, so it "
-        "re-raises. A FILTER again.",
-    ),
+    # NOT here: `_get_with_retry`'s `requests.exceptions.HTTPError -> Exception`.
+    # Its proof said anything without a usable .response yields code=None and
+    # is re-raised. But `getattr(e.response, ...)` evaluates `e.response`
+    # first, and that raises AttributeError on an exception with no such
+    # attribute at all. `DnsUnreachable` is one, raised by `_get` inside the
+    # same try. Broadened, a DNS failure leaves as AttributeError, so
+    # `lookup_dois` fails one batch and sends the next request instead of
+    # ending the sweep. A handler is a FILTER only if inspecting what it caught
+    # cannot itself raise. Killed by tests/test_lookup_dois_contract.py's
+    # test_a_name_that_does_not_resolve_ends_the_sweep_at_the_first_batch.
 )
 
 CLAIMS = CLAIMS + tuple(
