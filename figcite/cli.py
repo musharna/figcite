@@ -1023,7 +1023,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b.set_defaults(func=cmd_bib)
 
-    a = sub.add_parser("audit", help="report provenance coverage of a .pptx")
+    a = sub.add_parser("audit", help="report provenance coverage of a .pptx or .pdf")
     a.add_argument("pptx")
     a.add_argument("--min-inches", type=float, default=1.0)
     a.set_defaults(func=cmd_audit)
