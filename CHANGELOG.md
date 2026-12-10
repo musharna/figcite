@@ -55,6 +55,19 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   only that, and did not name the browser. Both now say that figcite reads
   only Firefox's history. A snip from Firefox is still told about private
   browsing.
+- **Two `figcite grab` runs at once no longer file each other's crops**
+  (issue #19, found by mutation testing). Without `-o`, every run cropped
+  into the same scratch file, `tmp-crop.png` in figcite's data directory. A
+  grab started while another was waiting on CrossRef overwrote it, so the
+  first filed the second's pixels under its own DOI and exited 0, or, if the
+  second had already filed and deleted the file, failed with "No such file
+  or directory". Each run now crops into a file of its own,
+  `tmp-crop-<random hex>.png`. A run that fails after cropping (CrossRef
+  unreachable, a DOI CrossRef does not know, Ctrl-C) deletes it; before, it
+  was left as `tmp-crop.png` until the next grab overwrote it. A crop kept
+  because the PDF names no DOI is still left where the message says, now
+  under its own name, so repeated runs each keep one instead of overwriting
+  a single file: delete them when done. With `-o`, nothing changes.
 
 ### Packaging
 
