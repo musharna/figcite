@@ -42,6 +42,15 @@ line where 3.12 put the `...` on the next, and prints `-o, --out OUT` where
 sides and spells the one worded difference out (`_screen`). Every other
 character is compared.
 
+## Why a complaint's list of choices is compared without its quotes
+
+They are argparse's too, and they do not follow the minor version. `(choose
+from 'user', 'group')` is `(choose from user, group)` in 3.12.8 to 3.12.13,
+3.13.1 to 3.13.13 and 3.14.0 to 3.14.4, and quoted again from 3.13.14 and
+3.14.5. `_complaint` drops the quotes from what was printed; the names and
+their order are figcite's and are still compared, as is the quoted value that
+was refused.
+
 ## Why the terminal is pinned
 
 argparse reads the terminal on every call. The width decides more than where
@@ -93,6 +102,11 @@ def _parse(line: str) -> dict:
 def _flat(text: str) -> str:
     """Collapse every run of whitespace: the words, without the layout."""
     return " ".join(text.split())
+
+
+def _complaint(err: str) -> str:
+    """stderr as one line of words, its list of choices without quotes."""
+    return re.sub(r"\(choose from [^)]*\)", lambda m: m.group().replace("'", ""), _flat(err))
 
 
 # ------------------------------------------------- what a command line means
@@ -944,7 +958,7 @@ REFUSED = [
     (
         f"{CONFIGURE} --api-key k3y --library-id 4824 --type team",
         CONFIGURE,
-        "argument --type: invalid choice: 'team' (choose from 'user', 'group')",
+        "argument --type: invalid choice: 'team' (choose from user, group)",
         f"{CONFIGURE} --api-key k3y --library-id 4824 --type group",
     ),
     (
@@ -999,7 +1013,7 @@ def test_a_line_missing_what_its_command_needs_is_turned_away(
     assert stop.value.code == 2
     out, err = capsys.readouterr()
     assert out == ""
-    assert _flat(err) == f"{_usage(parser)} {parser}: error: {complaint}"
+    assert _complaint(err) == f"{_usage(parser)} {parser}: error: {complaint}"
 
     assert _parse(accepted) == LINES[accepted]
     assert capsys.readouterr() == ("", "")
