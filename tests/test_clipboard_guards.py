@@ -319,33 +319,66 @@ def test_a_staged_copy_separate_from_its_destination_is_removed(tmp_path, monkey
     assert not png.exists(), "the staged copy was left behind"
 
 
-def test_the_capture_sidecar_is_found_for_a_name_containing_a_dot(tmp_path, monkeypatch):
-    """`if not cap_file.exists()` survived dropping its `not`.
+def test_a_capture_is_enriched_with_its_own_context_whatever_its_name(tmp_path, monkeypatch):
+    """`enrich` read ANOTHER capture's context when a PNG's stem held a dot
+    (issue #19: mutant `x_enrich__mutmut_8`, which respelt the first of the
+    two names it tried, survived).
 
-    There are two spellings of the sidecar name and this picks between them.
-    They only DIFFER when the filename has a dot in its stem -- `with_suffix`
-    replaces everything after the last dot, so "clip-1.5.png" becomes
-    "clip-1.capture.json", while the string form gives
-    "clip-1.5.capture.json". My first test used a dotless name, where both
-    spellings agree and the guard cannot be observed at all.
+    The watcher writes a capture's context beside it as `<base>.capture.json`
+    (the image is `<base>.png`), and `auto_finalize` deletes it under that
+    name. `enrich` looked first at `png.with_suffix("").with_suffix(
+    ".capture.json")`, and for "clip-1.5.png" that is "clip-1.capture.json":
+    the second `with_suffix` replaces the stem's own ".5" instead of adding
+    to it. So with "clip-1.png" staged beside it, "clip-1.5.png" was enriched
+    with clip-1's window title, process and URL, and with whatever was
+    inferred from them. The right name was only tried when that one did not
+    exist, which is all the test this replaces checked.
 
-    Inverted, the spelling that EXISTS is discarded in favour of the one that
-    does not, so the capture is enriched against an empty dict and the window
-    title, process and URL are all silently absent from the inference.
+    The watcher names a capture clip-<yyyyMMdd-HHmmss>-<md5[0..7]>, with no
+    dot in its stem, so `figcite watch` never reached this. A caller passing
+    such a name did.
+
+    Each call is compared whole: what `enrich` returns, and the
+    `<base>.pending.json` it writes, read back from that name.
     """
-    monkeypatch.setattr(clipboard, "infer_source", lambda cap: {"seen": cap, "doi": ""})
-    png = tmp_path / "clip-1.5.png"
-    Image.new("RGB", (8, 8), "white").save(png)
-    (tmp_path / "clip-1.5.capture.json").write_text(
-        json.dumps({"title": "A paper", "process": "firefox.exe"}), encoding="utf-8"
-    )
+    inference = {"doi": None, "doi_evidence": "", "candidates": []}
+    handed = []
 
-    clipboard.enrich(png)
+    def infer_source(cap):
+        handed.append(cap)
+        return dict(inference)
 
-    pending = json.loads((tmp_path / "clip-1.5.pending.json").read_text())
-    assert pending["inference"]["seen"]["title"] == "A paper", (
-        f"the capture sidecar was not found: {pending['inference']}"
-    )
+    monkeypatch.setattr(clipboard, "infer_source", infer_source)
+    a = {"process": "firefox", "title": "Paper A — Mozilla Firefox"}
+    b = {"process": "firefox", "title": "Paper B — Mozilla Firefox"}
+
+    def stage(stem, cap):
+        Image.new("RGB", (8, 8), "white").save(tmp_path / f"{stem}.png")
+        (tmp_path / f"{stem}.capture.json").write_text(json.dumps(cap), encoding="utf-8")
+
+    def enriched(stem, cap):
+        """Checks one call: returned and written, `cap` is the context read."""
+        want = {"png": str(tmp_path / f"{stem}.png"), "capture": cap, "inference": inference}
+        assert clipboard.enrich(tmp_path / f"{stem}.png") == want
+        written = (tmp_path / f"{stem}.pending.json").read_text(encoding="utf-8")
+        assert json.loads(written) == want
+        return True
+
+    # Positive controls: alone, a stem with a dot reads its own context, and
+    # so does one without.
+    stage("clip-1.5", b)
+    assert enriched("clip-1.5", b)
+    stage("clip-1", a)
+    assert enriched("clip-1", a)
+
+    # Beside clip-1, clip-1.5 still reads its own context, not clip-1's.
+    assert enriched("clip-1.5", b)
+
+    # Without its own, it has none; it never borrows clip-1's.
+    (tmp_path / "clip-1.5.capture.json").unlink()
+    assert enriched("clip-1.5", {})
+
+    assert handed == [b, a, b, {}]
 
 
 def test_the_watcher_reports_a_second_watcher_rather_than_racing_it(tmp_path, monkeypatch, capsys):
