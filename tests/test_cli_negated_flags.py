@@ -26,7 +26,7 @@ move for an open set of flags is an AST guard: every `no_*` dest must be
 consumed under a `Not`. It does not work here, and the reason is worth
 recording rather than rediscovering. `a.no_manifest` is legitimately read raw:
 
-    None if a.no_manifest else str(Path(out).with_suffix(""))
+    None if a.no_manifest else out
 
 The inversion is in the branch ORDER, not in the syntax, so a `Not`-shaped
 predicate cannot observe it -- it would flag correct code and, worse, would pass
