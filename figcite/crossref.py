@@ -117,6 +117,11 @@ def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
 
 def search_bibliographic(query: str, rows: int = 5) -> list[dict[str, Any]]:
     """Title/citation search. Results are CANDIDATES, never answers."""
+    # One `try` for asking and for reading. A 200 that is not a list of works
+    # (a page of HTML, JSON with no `message.items`, a work that is not an
+    # object) is a search that failed, and has to say so like any other. Read
+    # after the `try`, such a reply left as a bare KeyError and `figcite
+    # search` printed "error: 'message'".
     try:
         r = throttled_get(
             "https://api.crossref.org/works",
@@ -125,21 +130,21 @@ def search_bibliographic(query: str, rows: int = 5) -> list[dict[str, Any]]:
             timeout=TIMEOUT,
         )
         r.raise_for_status()
+        out = []
+        for it in r.json()["message"]["items"]:
+            out.append(
+                {
+                    "doi": it.get("DOI", ""),
+                    "score": round(float(it.get("score", 0)), 1),
+                    "title": (it.get("title") or [""])[0],
+                    "year": _year(it),
+                    "container": (it.get("container-title") or [""])[0],
+                    "type": it.get("type", ""),
+                    "source": "crossref",
+                }
+            )
     except Exception as e:
         raise RuntimeError(f"CrossRef search failed: {e}") from e
-    out = []
-    for it in r.json()["message"]["items"]:
-        out.append(
-            {
-                "doi": it.get("DOI", ""),
-                "score": round(float(it.get("score", 0)), 1),
-                "title": (it.get("title") or [""])[0],
-                "year": _year(it),
-                "container": (it.get("container-title") or [""])[0],
-                "type": it.get("type", ""),
-                "source": "crossref",
-            }
-        )
     return out
 
 
