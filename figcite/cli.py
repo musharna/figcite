@@ -800,6 +800,7 @@ def cmd_apply(a) -> int:
         )
         if rep["manifest"]:
             print(f"  manifest: {rep['manifest']['csv']}")
+            print(f"            {rep['manifest']['json']}")
         for e in rep["entries"]:
             print(f"  {e}")
         return 0

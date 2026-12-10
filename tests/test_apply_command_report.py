@@ -15,6 +15,13 @@ alive (the stem replaced by `None`), which is how it came up. So these tests run
 the real command on a real deck and a real PDF, each with the user's own
 `.csv` / `.json` already beside it, and compare the directory listing, those
 files' bytes and the whole of stdout and stderr.
+
+Reading stdout whole turned up the second defect. On a PDF the report named
+the manifest's CSV and never its JSON, the half `figcite bib` reads, so the
+JSON was written (over the user's `board.json`, before the fix above) without a
+word. The deck branch has named both since 0.1.0; the PDF branch, added a day
+later, printed only the first line. The mutants that replace that line's
+values survived for the same reason the rest did: no test read the line.
 """
 
 from __future__ import annotations
@@ -156,6 +163,7 @@ def test_a_pdf_gets_its_manifest_under_the_cited_copys_name(tmp_path, monkeypatc
         f"wrote {work / 'board.cited.pdf'}\n"
         "  2 image(s), 1 credited, 1 unsourced\n"
         f"  manifest: {work / 'board.cited.csv'}\n"
+        f"            {work / 'board.cited.json'}\n"
         f"  {CREDIT}\n",
         "",
     )
