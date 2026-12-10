@@ -33,6 +33,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "this article has no DOI" and said the page's URL held no PubMed/PMC
   identifier. It now reports `LOOKUP FAILED ... retry`, as a PubMed (PMID)
   lookup already did when its reply was missing the expected record.
+- **A snip from a browser whose history figcite cannot read is told so
+  whenever its page is not found** (issue #19, found while testing for
+  surviving mutants). For a snip from Edge, Chrome, Brave, Opera or Vivaldi
+  whose page was not in Firefox's history, the reason named the browser and
+  then still suggested that private-browsing windows leave no history, which
+  is not why. When Firefox's history could not be copied, the reason said
+  only that, and did not name the browser. Both now say that figcite reads
+  only Firefox's history. A snip from Firefox is still told about private
+  browsing.
 
 ### Packaging
 
