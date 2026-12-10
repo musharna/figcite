@@ -46,6 +46,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   (issue #19, found by mutation testing). The command's one-line summary
   still read "report provenance coverage of a .pptx", though `audit` reads a
   PDF deck just as it reads a `.pptx`. Only the help text changed.
+- **A snip from a browser whose history figcite cannot read is told so
+  whenever its page is not found** (issue #19, found while testing for
+  surviving mutants). For a snip from Edge, Chrome, Brave, Opera or Vivaldi
+  whose page was not in Firefox's history, the reason named the browser and
+  then still suggested that private-browsing windows leave no history, which
+  is not why. When Firefox's history could not be copied, the reason said
+  only that, and did not name the browser. Both now say that figcite reads
+  only Firefox's history. A snip from Firefox is still told about private
+  browsing.
 
 ### Packaging
 
