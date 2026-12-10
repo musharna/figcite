@@ -352,3 +352,51 @@ def test_a_search_that_never_reaches_crossref_fails_with_the_reason_it_was_given
     # Positive control: once the request gets through, the same search works.
     assert C.search_bibliographic(QUERY) == [ARTICLE_ROW]
     assert wire.sent == [search_request(), search_request()]
+
+
+@pytest.mark.parametrize(
+    ("reply", "cause", "says"),
+    [
+        pytest.param(
+            b"<html><title>Scheduled maintenance</title></html>",
+            requests.JSONDecodeError,
+            "Expecting value: line 1 column 1 (char 0)",
+            id="not-json",
+        ),
+        pytest.param({"error": "upstream timed out"}, KeyError, "'message'", id="no-message"),
+        pytest.param(
+            {"status": "ok", "message": {"total-results": 0}},
+            KeyError,
+            "'items'",
+            id="no-items",
+        ),
+        pytest.param(
+            {"status": "ok", "message": {"items": ["10.5555/badger.2021"]}},
+            AttributeError,
+            "'str' object has no attribute 'get'",
+            id="a-work-that-is-not-an-object",
+        ),
+    ],
+)
+def test_a_reply_that_is_not_a_work_list_is_a_failed_search_and_says_so(wire, reply, cause, says):
+    """CrossRef answered 200, but not with a list of works: a page of HTML,
+    JSON with no `message`, a message with no `items`, a work that is not an
+    object. The search failed, and fails like any other: a RuntimeError that
+    names CrossRef, with the reason and the original error as its cause.
+
+    The reply used to be read after the `try` that words a failure, so these
+    left the function as a bare JSONDecodeError, KeyError or AttributeError,
+    and `figcite search` printed "error: 'message'" with nothing to say what
+    had failed. Found while pinning the wording of a failed search, which no
+    test had read (issue #19: a message of "None" survived).
+    """
+    wire.replies = [(200, reply), (200, work_list(ARTICLE))]
+
+    with pytest.raises(RuntimeError) as failed:
+        C.search_bibliographic(QUERY)
+    assert type(failed.value.__cause__) is cause
+    assert str(failed.value) == f"CrossRef search failed: {says}"
+
+    # Positive control: a work list is still read, and still makes candidates.
+    assert C.search_bibliographic(QUERY) == [ARTICLE_ROW]
+    assert wire.sent == [search_request(), search_request()]
