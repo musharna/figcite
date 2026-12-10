@@ -23,7 +23,9 @@ pytestmark = pytest.mark.live
 
 
 def test_a_real_doi_resolves_to_a_pmcid():
-    recs = pmc.lookup_dois([DOI]).records
+    lookup = pmc.lookup_dois([DOI])
+    assert lookup.unreachable == {}, f"the lookup did not complete: {lookup.unreachable}"
+    recs = lookup.records
     assert recs, "Europe PMC returned nothing for a known indexed DOI"
     assert recs[0].pmcid == PMCID
     assert recs[0].is_open_access is True
@@ -34,8 +36,19 @@ def test_a_nonexistent_doi_comes_back_absent_not_invented():
 
     Without this, a lookup that returned a hit for literally any input would
     pass the test above and quietly attach the wrong paper to every figure.
+
+    And "nothing" must arrive as an answer. `lookup_dois` reads a reply
+    without a `resultList.result` list as a lookup that did not complete, so
+    if Europe PMC answered a search that matches nothing in another shape,
+    every absent DOI would be reported `failed` instead. The offline tests
+    take that shape on trust; this is the only check of it.
     """
-    recs = pmc.lookup_dois(["10.9999/this-doi-does-not-exist-figcite"]).records
+    lookup = pmc.lookup_dois(["10.9999/this-doi-does-not-exist-figcite"])
+    assert lookup.unreachable == {}, (
+        f"Europe PMC's answer for a DOI it does not know did not read as an answer: "
+        f"{lookup.unreachable}"
+    )
+    recs = lookup.records
     invented = [r.pmcid for r in recs if r.pmcid]
     assert invented == [], f"a made-up DOI resolved to {invented}"
 
