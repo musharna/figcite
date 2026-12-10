@@ -96,6 +96,8 @@ def cmd_tag(a) -> int:
 
 
 def cmd_grab(a) -> int:
+    from uuid import uuid4
+
     from .pdfgrab import crop, discover_doi
 
     pdf = Path(a.pdf)
@@ -109,30 +111,46 @@ def cmd_grab(a) -> int:
             print("--rect wants x0,y0,x1,y1", file=sys.stderr)
             return 2
         rect = (parts[0], parts[1], parts[2], parts[3])
-    tmp = Path(a.out) if a.out else Path(store.DATA_DIR) / "tmp-crop.png"
+    # Without -o the crop is made in a scratch file named for this run alone.
+    # It was `tmp-crop.png` for every run, so a grab started while another
+    # waited on CrossRef cropped into the other's file: the first then filed
+    # the second's pixels under its own DOI, or found the file already
+    # deleted (issue #19).
+    tmp = Path(a.out) if a.out else Path(store.DATA_DIR) / f"tmp-crop-{uuid4().hex}.png"
     tmp.parent.mkdir(parents=True, exist_ok=True)
-    detail = crop(pdf, a.page, tmp, rect=rect, frac=a.frac, dpi=a.dpi, image_index=a.image_index)
+    try:
+        detail = crop(
+            pdf, a.page, tmp, rect=rect, frac=a.frac, dpi=a.dpi, image_index=a.image_index
+        )
 
-    doi, where = (a.doi, "given on the command line") if a.doi else discover_doi(pdf)
-    if not doi:
-        print(f"no DOI found: {where}")
-        print(f"cropped image left at {tmp}")
-        print("re-run with --doi 10.xxxx/yyyy to attach a citation")
-        return 1
-    detail["doi_evidence"] = where
-    rec = _record_for(
-        doi,
-        None,
-        None,
-        confirmed=True,
-        kind="pdf-crop",
-        detail=detail,
-        adapted_from=a.adapted_from,
-        note=a.note or "",
-    )
-    print(f"DOI {doi}  (found in {where})")
-    dest = _finalize(tmp, rec, a.out)
-    if not a.out and tmp.exists() and tmp != dest:
+        doi, where = (a.doi, "given on the command line") if a.doi else discover_doi(pdf)
+        if not doi:
+            print(f"no DOI found: {where}")
+            print(f"cropped image left at {tmp}")
+            print("re-run with --doi 10.xxxx/yyyy to attach a citation")
+            return 1
+        detail["doi_evidence"] = where
+        rec = _record_for(
+            doi,
+            None,
+            None,
+            confirmed=True,
+            kind="pdf-crop",
+            detail=detail,
+            adapted_from=a.adapted_from,
+            note=a.note or "",
+        )
+        print(f"DOI {doi}  (found in {where})")
+        _finalize(tmp, rec, a.out)
+    except BaseException:
+        # No later run reuses a name this run alone holds, so none would
+        # ever delete it: a run that fails after cropping deletes its own.
+        # crop() may have failed before writing it. With -o the file is the
+        # user's, and stays, as it always did.
+        if not a.out:
+            tmp.unlink(missing_ok=True)
+        raise
+    if not a.out:
         tmp.unlink()
     return 0
 
@@ -1023,7 +1041,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b.set_defaults(func=cmd_bib)
 
-    a = sub.add_parser("audit", help="report provenance coverage of a .pptx")
+    a = sub.add_parser("audit", help="report provenance coverage of a .pptx or .pdf")
     a.add_argument("pptx")
     a.add_argument("--min-inches", type=float, default=1.0)
     a.set_defaults(func=cmd_audit)
