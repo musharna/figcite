@@ -404,7 +404,7 @@ HELP = {
             zotero              resolve captures against your Zotero library first
             bib                 emit BibTeX for the works a deck's figures came from,
                                 for ghostcite
-            audit               report provenance coverage of a .pptx
+            audit               report provenance coverage of a .pptx or .pdf
             apply               write alt-text, captions, credits slide, manifest
 
         options:

@@ -33,6 +33,10 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "this article has no DOI" and said the page's URL held no PubMed/PMC
   identifier. It now reports `LOOKUP FAILED ... retry`, as a PubMed (PMID)
   lookup already did when its reply was missing the expected record.
+- **`figcite --help` says that `audit` takes a `.pdf` as well as a `.pptx`**
+  (issue #19, found by mutation testing). The command's one-line summary
+  still read "report provenance coverage of a .pptx", though `audit` reads a
+  PDF deck just as it reads a `.pptx`. Only the help text changed.
 
 ### Packaging
 
