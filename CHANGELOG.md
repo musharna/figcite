@@ -33,6 +33,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "this article has no DOI" and said the page's URL held no PubMed/PMC
   identifier. It now reports `LOOKUP FAILED ... retry`, as a PubMed (PMID)
   lookup already did when its reply was missing the expected record.
+- **`figcite search` says what failed when CrossRef's reply is not a list of
+  works** (issue #19, found by mutation testing). A reply with status 200
+  that was a page of HTML, or JSON without `message.items`, ended the search
+  with `error: Expecting value: line 1 column 1 (char 0)` or
+  `error: 'message'`, and nothing to say which lookup had failed. It now
+  reads `error: CrossRef search failed: ...`, as it already did when CrossRef
+  refused the search or could not be reached. For a clipboard capture, the
+  `LOOKUP FAILED` line for such a reply now says "CrossRef search failed:"
+  twice, as it already does for every other failed CrossRef search.
 - **`figcite --help` says that `audit` takes a `.pdf` as well as a `.pptx`**
   (issue #19, found by mutation testing). The command's one-line summary
   still read "report provenance coverage of a .pptx", though `audit` reads a
