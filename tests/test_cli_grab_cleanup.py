@@ -2,15 +2,20 @@
 
 `cmd_grab` ends with:
 
-    if not a.out and tmp.exists() and tmp != dest:
+    if not a.out:
         tmp.unlink()
 
-Every one of those three conjuncts is load-bearing and none was tested. The
-mutation sweep flipped `and` to `or` and `!=` to `==`; both survived the whole
-suite. The `or` form is the one that costs you something: when `--out` IS
-given, `tmp` IS the path you asked for (`tmp = Path(a.out) if a.out`), so the
-unlink deletes the file the command was run to produce -- after reporting
-success.
+When `--out` IS given, `tmp` IS the path you asked for (`tmp = Path(a.out)
+if a.out`), so a cleanup that runs then deletes the file the command was run
+to produce -- after reporting success. Without `--out`, `tmp` is a scratch
+file of this run's own, and a cleanup that does not run leaves it behind.
+
+That cleanup used to be guarded by `tmp.exists() and tmp != dest` as well,
+and a mutation sweep found nothing that could tell those conjuncts from
+`True`. Only a scratch file vanishing mid-run could, and the one way that
+happened was a second grab sharing the fixed scratch name -- which filed one
+run's pixels under the other's DOI (issue #19). The name is now the run's
+own, and the guard says only what is true.
 
 The guard exists to clean up a scratch file. Getting it wrong turns it into a
 delete of the user's own output, which is why it gets a test with a real PDF
@@ -86,7 +91,7 @@ def test_the_scratch_crop_is_cleaned_up_when_no_out_is_given(tmp_path, pdf, monk
     """The other half, and the reason the guard exists at all.
 
     Without this, 'never unlink anything' would pass the test above while
-    leaving a tmp-crop.png behind on every run.
+    leaving a scratch crop behind on every run.
     """
     home = tmp_path / "home"
     home.mkdir()
@@ -95,7 +100,9 @@ def test_the_scratch_crop_is_cleaned_up_when_no_out_is_given(tmp_path, pdf, monk
     rc = cli.main(["grab", str(pdf), "--page", "1", "--rect", "0.1,0.3,0.9,0.9", "--frac"])
 
     assert rc == 0
-    assert not (home / "tmp-crop.png").exists(), (
+    # The whole directory, not one name: the scratch crop's name is the run's
+    # own, and a check for a fixed name would pass whatever was left behind.
+    assert sorted(p.name for p in home.iterdir()) == [], (
         "the scratch crop was left behind; the cleanup no longer runs"
     )
 

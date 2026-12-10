@@ -29,6 +29,11 @@ import copy
 import hashlib
 import io
 import json
+import os
+import re
+import subprocess
+import sys
+import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -119,8 +124,11 @@ NO_DOI_IN_PDF = "no DOI in metadata, XMP, or the first 2 pages of text"
 
 @pytest.fixture(autouse=True)
 def _here_and_now(tmp_path, monkeypatch):
-    """Each test runs in its own directory, at one fixed moment."""
+    """Each test runs in its own directory, at one fixed moment, and an
+    error prints as a user sees it, without the traceback a developer's
+    environment can turn on."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(cli.TRACEBACK_ENV, raising=False)
     for module in (cli, _actions, crossref):
         monkeypatch.setattr(module, "now_stamps", lambda: (UTC, LOCAL))
 
@@ -575,28 +583,328 @@ def test_a_pdf_with_no_doi_leaves_the_crop_and_says_how_to_attach_one(
     """Nothing to cite is exit 1, not success and not a usage error: three
     lines on stdout saying why, where the crop was left, and what to do.
     Nothing is filed and CrossRef is not asked. The crop left behind is the
-    crop, untagged.
+    crop, untagged, in a file of this run's own.
 
     Doing what the third line says -- the same command with `--doi` -- files
-    it, so exit 1 was about the missing DOI and not about the crop."""
+    it, so exit 1 was about the missing DOI and not about the crop. That run
+    crops into a file of its own too, so the crop the first run left is
+    still where it said."""
     pdf = _paper(tmp_path / "paper.pdf", doi=None)
     argv = ["grab", "paper.pdf", "--page", "1", "--rect", "50,30,110,66", "--dpi", "72"]
 
     rc = cli.main(argv)
     out, err = capsys.readouterr()
 
-    scratch = store.DATA_DIR / "tmp-crop.png"
     assert (rc, err) == (1, ""), out
+    files = _files(store.DATA_DIR)
+    assert len(files) == 1 and re.fullmatch(r"tmp-crop-[0-9a-f]{32}\.png", files[0]), files
+    [left] = files
+    scratch = store.DATA_DIR / left
     assert out == (
         f"no DOI found: {NO_DOI_IN_PDF}\n"
         f"cropped image left at {scratch}\n"
         "re-run with --doi 10.xxxx/yyyy to attach a citation\n"
     )
-    assert _files(store.DATA_DIR) == ["tmp-crop.png"]
     assert _pixels(scratch) == ((60, 36), [(60 * 36, RED)])
     assert read_embedded(scratch.read_bytes()) is None
     assert _filed() == []
     assert crossref_asked == []
+
+    rc = cli.main([*argv, "--doi", DOI])
+    out, err = capsys.readouterr()
+
+    dest = _library(DOI)
+    assert (rc, err) == (0, ""), out
+    assert _files(store.DATA_DIR) == [*_in_library(dest), left]
+    blob = dest.read_bytes()
+    assert out == _report(DOI, "given on the command line", dest, blob)
+    detail = _detail(
+        pdf,
+        rect=[50.0, 30.0, 110.0, 66.0],
+        dpi=72,
+        pixels=[60, 36],
+        evidence="given on the command line",
+    )
+    _assert_filed(dest, _line(blob, DOI, detail))
+    assert crossref_asked == [f"https://api.crossref.org/works/{DOI}"]
+    assert _pixels(scratch) == ((60, 36), [(60 * 36, RED)])
+
+
+# ------------------------------------------------------- the scratch crop
+
+
+@pytest.mark.parametrize(
+    "second_doi", [None, OTHER_DOI], ids=["second-pdf-names-no-doi", "second-pdf-names-a-doi"]
+)
+def test_a_grab_started_while_another_waits_on_crossref_leaves_its_crop_alone(
+    second_doi, tmp_path, crossref_asked, monkeypatch, capsys
+):
+    """Two grabs at once, neither with `-o`. The first crops the red block of
+    a.pdf and asks CrossRef for its DOI; while it waits, a second grab crops
+    the blue image of b.pdf and runs to the end. Each must file, or leave,
+    its own pixels, and say where.
+
+    Every grab without `-o` used to crop into one scratch file,
+    `tmp-crop.png`. When b.pdf named no DOI, the second left its blue crop
+    there, and the first filed THOSE pixels under a.pdf's DOI with exit 0,
+    then deleted the crop the second had just said it left. When b.pdf named
+    one, the second filed its crop and deleted the file, and the first
+    failed with "No such file or directory". Two real processes did both;
+    the next test runs them.
+
+    The interleaving is made deterministic by running the second grab from
+    inside the first one's CrossRef request, which is where a grab spends
+    its time."""
+    a = _paper(tmp_path / "a.pdf")
+    b = _paper(tmp_path / "b.pdf", doi=second_doi)
+    answer = crossref.throttled_get  # the fixture's CrossRef
+    second: list[int] = []
+
+    def while_the_first_waits(url, **kw):
+        if url == f"https://api.crossref.org/works/{DOI}" and not second:
+            argv = ["grab", "b.pdf", "--page", "1", "--image-index", "0", "--dpi", "72"]
+            second.append(cli.main(argv))
+        return answer(url, **kw)
+
+    monkeypatch.setattr(crossref, "throttled_get", while_the_first_waits)
+
+    first = cli.main(["grab", "a.pdf", "--page", "1", "--rect", "50,30,110,66", "--dpi", "72"])
+    out, err = capsys.readouterr()
+
+    assert (first, second, err) == (0, [0 if second_doi else 1], ""), out
+    red = _library(DOI)
+    assert _pixels(red) == ((60, 36), [(60 * 36, RED)]), "the first grab filed another's crop"
+
+    red_line = _line(
+        red.read_bytes(), DOI, _detail(a, rect=[50.0, 30.0, 110.0, 66.0], dpi=72, pixels=[60, 36])
+    )
+    red_report = _report(DOI, "text of page 1", red, red.read_bytes())
+    if second_doi is None:
+        files = [f for f in _files(store.DATA_DIR) if f.startswith("tmp-crop")]
+        assert len(files) == 1 and re.fullmatch(r"tmp-crop-[0-9a-f]{32}\.png", files[0]), files
+        [left] = files
+        assert _pixels(store.DATA_DIR / left) == ((30, 30), [(30 * 30, BLUE)])
+        assert out == (
+            f"no DOI found: {NO_DOI_IN_PDF}\n"
+            f"cropped image left at {store.DATA_DIR / left}\n"
+            "re-run with --doi 10.xxxx/yyyy to attach a citation\n" + red_report
+        )
+        assert _files(store.DATA_DIR) == [*_in_library(red), left]
+        _assert_filed(red, red_line)
+        assert crossref_asked == [f"https://api.crossref.org/works/{DOI}"]
+    else:
+        blue = _library(OTHER_DOI)
+        assert _pixels(blue) == ((30, 30), [(30 * 30, BLUE)])
+        blue_line = _line(
+            blue.read_bytes(),
+            OTHER_DOI,
+            _detail(b, rect=[5.0, 30.0, 35.0, 60.0], dpi=72, pixels=[30, 30], image_index=0),
+        )
+        assert out == _report(OTHER_DOI, "text of page 1", blue, blue.read_bytes()) + red_report
+        assert _files(store.DATA_DIR) == sorted(
+            [*_in_library(red), f"library/{blue.name}", f"library/{blue.name}.figcite.json"]
+        )
+        assert _filed() == [blue_line, red_line]
+        assert asdict(read_embedded(red.read_bytes())) == red_line
+        assert asdict(read_embedded(blue.read_bytes())) == blue_line
+        # Recorded as answered: the second's request is answered inside the first's.
+        assert crossref_asked == [
+            f"https://api.crossref.org/works/{OTHER_DOI}",
+            f"https://api.crossref.org/works/{DOI}",
+        ]
+
+
+# `figcite grab` in a process of its own, for the test below: argv is grab's.
+# CrossRef answers from GRAB_TEST_WORKS, the clock reads GRAB_TEST_STAMPS, and
+# every socket is refused, so a lookup that slipped past the stub fails loudly
+# instead of reaching the network. With GRAB_TEST_HOLD, the CrossRef request
+# says so by creating `waiting` in that directory and is answered only once
+# `go` appears there.
+_GRAB_PROCESS = """\
+import json
+import os
+import socket
+import sys
+import time
+from pathlib import Path
+
+
+def refused(self, address, *a, **kw):
+    raise RuntimeError(f"a grab test process tried the network: {address!r}")
+
+
+socket.socket.connect = refused
+
+from figcite import _actions, cli, crossref
+
+stamps = tuple(json.loads(os.environ["GRAB_TEST_STAMPS"]))
+for module in (cli, _actions, crossref):
+    module.now_stamps = lambda: stamps
+works = json.loads(os.environ["GRAB_TEST_WORKS"])
+hold = os.environ.get("GRAB_TEST_HOLD")
+
+
+class Answer:
+    def __init__(self, work):
+        self.status_code = 200 if work else 404
+        self.work = work
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return {"status": "ok", "message-type": "work", "message": self.work}
+
+
+def answer(url, **kw):
+    if hold:
+        Path(hold, "waiting").touch()
+        deadline = time.monotonic() + 60
+        while not Path(hold, "go").exists():
+            if time.monotonic() > deadline:
+                sys.exit("this grab was held and never told to go on")
+            time.sleep(0.01)
+    return Answer(works.get(url.rpartition("/works/")[2]))
+
+
+crossref.throttled_get = answer
+sys.exit(cli.main(sys.argv[1:]))
+"""
+
+
+@pytest.mark.parametrize(
+    "second_doi", [None, OTHER_DOI], ids=["second-pdf-names-no-doi", "second-pdf-names-a-doi"]
+)
+def test_two_grab_processes_at_once_each_file_or_keep_their_own_crop(second_doi, tmp_path):
+    """The test above, between two real processes sharing one FIGCITE_HOME,
+    as two terminals would run them: each a `python` of its own, finding the
+    store through the environment. The first is held inside its CrossRef
+    request until the second has exited. The test waits for that state; it
+    does not sleep for it."""
+    home, hold = tmp_path / "home", tmp_path / "hold"
+    hold.mkdir()
+    a = _paper(tmp_path / "a.pdf")
+    b = _paper(tmp_path / "b.pdf", doi=second_doi)
+    script = tmp_path / "grab_process.py"
+    script.write_text(_GRAB_PROCESS, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("FIGCITE_LIBRARY", cli.TRACEBACK_ENV)}
+    env.update(
+        FIGCITE_HOME=str(home),
+        FIGCITE_CACHE=str(tmp_path / "crossref-cache"),
+        # The figcite this test imported: under mutmut, the mutated copy.
+        PYTHONPATH=str(Path(cli.__file__).resolve().parents[1]),
+        # PyMuPDF prints its `fitz` deprecation notice on stdout. It is not
+        # figcite's output, so it goes to a file of its own.
+        PYMUPDF_MESSAGE=f"path:{tmp_path / 'pymupdf-messages.txt'}",
+        GRAB_TEST_WORKS=json.dumps(WORKS),
+        GRAB_TEST_STAMPS=json.dumps([UTC, LOCAL]),
+    )
+    # Under mutmut the children run the mutant it is testing, as this process
+    # does. Its other modes are for this process alone: in "stats" a child
+    # would record the call through mutmut's config, which it cannot find from
+    # its own directory, and fail -- failing mutmut's stats run for everyone.
+    mutant = env.pop("MUTANT_UNDER_TEST", "")
+    if "__mutmut_" in mutant:
+        env["MUTANT_UNDER_TEST"] = mutant
+    grab = [sys.executable, str(script), "grab"]
+
+    first = subprocess.Popen(
+        [*grab, "a.pdf", "--page", "1", "--rect", "50,30,110,66", "--dpi", "72"],
+        cwd=tmp_path,
+        env={**env, "GRAB_TEST_HOLD": str(hold)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 60
+        while not (hold / "waiting").exists():
+            assert first.poll() is None, ("the first grab exited early", first.communicate())
+            assert time.monotonic() < deadline, "the first grab never asked CrossRef"
+            time.sleep(0.01)
+        second = subprocess.run(
+            [*grab, "b.pdf", "--page", "1", "--image-index", "0", "--dpi", "72"],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        (hold / "go").touch()
+        out, err = first.communicate(timeout=60)
+    finally:
+        if first.poll() is None:
+            first.kill()
+            first.communicate()
+
+    assert (first.returncode, err, second.returncode, second.stderr) == (
+        0,
+        "",
+        0 if second_doi else 1,
+        "",
+    ), (out, second.stdout)
+    red = home / "library" / _library(DOI).name
+    assert _pixels(red) == ((60, 36), [(60 * 36, RED)]), "the first grab filed another's crop"
+    red_line = _line(
+        red.read_bytes(), DOI, _detail(a, rect=[50.0, 30.0, 110.0, 66.0], dpi=72, pixels=[60, 36])
+    )
+    assert out == _report(DOI, "text of page 1", red, red.read_bytes())
+    filed = {red: red_line}
+    if second_doi is None:
+        files = [f for f in _files(home) if f.startswith("tmp-crop")]
+        assert len(files) == 1 and re.fullmatch(r"tmp-crop-[0-9a-f]{32}\.png", files[0]), files
+        [left] = files
+        assert _pixels(home / left) == ((30, 30), [(30 * 30, BLUE)])
+        assert second.stdout == (
+            f"no DOI found: {NO_DOI_IN_PDF}\n"
+            f"cropped image left at {home / left}\n"
+            "re-run with --doi 10.xxxx/yyyy to attach a citation\n"
+        )
+        assert _files(home) == [*_in_library(red), left]
+    else:
+        blue = home / "library" / _library(OTHER_DOI).name
+        assert _pixels(blue) == ((30, 30), [(30 * 30, BLUE)])
+        blue_line = _line(
+            blue.read_bytes(),
+            OTHER_DOI,
+            _detail(b, rect=[5.0, 30.0, 35.0, 60.0], dpi=72, pixels=[30, 30], image_index=0),
+        )
+        assert second.stdout == _report(OTHER_DOI, "text of page 1", blue, blue.read_bytes())
+        assert _files(home) == sorted(
+            [*_in_library(red), f"library/{blue.name}", f"library/{blue.name}.figcite.json"]
+        )
+        filed = {blue: blue_line, **filed}  # the second grab filed first
+    manifest = (home / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line) for line in manifest] == list(filed.values())
+    for dest, line in filed.items():
+        assert asdict(read_embedded(dest.read_bytes())) == line
+        assert json.loads(Path(f"{dest}.figcite.json").read_text(encoding="utf-8")) == line
+
+
+def test_a_grab_that_fails_after_cropping_removes_its_scratch_crop(
+    tmp_path, crossref_asked, capsys
+):
+    """CrossRef has no record of the DOI the PDF names, so there is nothing
+    to file: exit 1 with CrossRef's answer on stderr, no manifest line, and
+    no scratch crop left behind. The crop is in a file of this run's own,
+    which no later run will reuse or delete, so this run deletes it.
+
+    The same crop with a DOI CrossRef knows is filed, so the failure is
+    about the lookup and not about the crop."""
+    pdf = _paper(tmp_path / "paper.pdf", doi="10.5555/not-in-crossref")
+    argv = ["grab", "paper.pdf", "--page", "1", "--rect", "50,30,110,66", "--dpi", "72"]
+
+    rc = cli.main(argv)
+    out, err = capsys.readouterr()
+
+    assert (rc, out, err) == (
+        1,
+        "",
+        "error: DOI not found in CrossRef: 10.5555/not-in-crossref\n"
+        "  (FIGCITE_TRACEBACK=1 for the full traceback)\n",
+    )
+    assert _files(store.DATA_DIR) == []
+    assert crossref_asked == ["https://api.crossref.org/works/10.5555/not-in-crossref"]
 
     rc = cli.main([*argv, "--doi", DOI])
     out, err = capsys.readouterr()
@@ -614,4 +922,37 @@ def test_a_pdf_with_no_doi_leaves_the_crop_and_says_how_to_attach_one(
         evidence="given on the command line",
     )
     _assert_filed(dest, _line(blob, DOI, detail))
-    assert crossref_asked == [f"https://api.crossref.org/works/{DOI}"]
+
+
+def test_a_page_the_pdf_does_not_have_is_reported_and_leaves_nothing(
+    tmp_path, crossref_asked, capsys
+):
+    """A crop that fails before anything is written: the error is crop()'s
+    own page check, and cleaning up a scratch file that was never made does
+    not replace it with an error of its own. Page 1 of the same PDF is
+    filed."""
+    pdf = _paper(tmp_path / "paper.pdf")
+
+    rc = cli.main(["grab", "paper.pdf", "--page", "2", "--rect", "50,30,110,66", "--dpi", "72"])
+    out, err = capsys.readouterr()
+
+    assert (rc, out, err) == (
+        1,
+        "",
+        "error: page 2 out of range (pdf has 1)\n  (FIGCITE_TRACEBACK=1 for the full traceback)\n",
+    )
+    assert _files(store.DATA_DIR) == []
+    assert crossref_asked == []
+
+    rc = cli.main(["grab", "paper.pdf", "--page", "1", "--rect", "50,30,110,66", "--dpi", "72"])
+    out, err = capsys.readouterr()
+
+    dest = _library(DOI)
+    assert (rc, err) == (0, ""), out
+    assert _files(store.DATA_DIR) == _in_library(dest)
+    blob = dest.read_bytes()
+    assert out == _report(DOI, "text of page 1", dest, blob)
+    _assert_filed(
+        dest,
+        _line(blob, DOI, _detail(pdf, rect=[50.0, 30.0, 110.0, 66.0], dpi=72, pixels=[60, 36])),
+    )
