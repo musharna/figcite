@@ -18,10 +18,20 @@ blob is the one a real deck holds, and the store is the real manifest file
 filing a record whose `dhash` is the deck picture's own hash with chosen bits
 flipped, so a boundary is a boundary and not whatever a re-encode produced;
 one test also re-encodes a figure for real, through `audit`.
+
+That the perceptual answer is a COPY cannot be seen through the real store:
+`store.all_records()` parses a fresh `Record` from the manifest file on every
+call, so the object `match_picture` is handed is already nobody else's, and
+marking it unconfirmed in place would change nothing anyone holds. The copy
+is what keeps a library record intact once something hands back one it keeps
+(a cache, an in-memory manifest), so it is observed through a stand-in for
+`store.find_similar`, bound to its real signature, that returns one object
+and keeps it.
 """
 
 from __future__ import annotations
 
+import inspect
 import io
 import random
 from dataclasses import asdict
@@ -32,7 +42,7 @@ from pptx.util import Inches
 
 from figcite import deck, store
 from figcite.corpus import can_compare_dhash
-from figcite.provenance import Record, dhash_bytes, embed, hamming, sha256_bytes
+from figcite.provenance import Record, dhash_bytes, embed, hamming, read_embedded, sha256_bytes
 
 DOI = "10.3390/horticulturae6040087"
 CITE = "Shiragaki et al. (2020). Horticulturae 6: 87."
@@ -113,9 +123,12 @@ def _plain_picture(tmp_path):
 
 
 def test_a_perceptual_match_is_returned_as_an_unconfirmed_copy_with_its_distance(tmp_path):
-    """Kills the whole perceptual route: the hash handed to the lookup (19,
-    24), the lookup itself (23), unpacking its answer (28), the copy (29-31),
-    `confirmed = False` (32, 33) and the note (34, 35)."""
+    """Kills the whole perceptual route through the real store: the hash
+    handed to the lookup (19, 24), the lookup itself (23), `confirmed =
+    False` (32, 33) and the note (34, 35). Mutants 28-31 (`rec, dist = None`,
+    `fuzzy = None`, `from_dict(None)`, `asdict(None)`) raise TypeError on
+    this route, so any call that reaches it kills them; that the answer is a
+    copy is the next test's."""
     pic, dh = _plain_picture(tmp_path)
     stored = _library_record(_flip(dh, 3), note="cropped from fig. 2")
     store.put(stored)
@@ -130,9 +143,44 @@ def test_a_perceptual_match_is_returned_as_an_unconfirmed_copy_with_its_distance
             "cropped from fig. 2 [matched perceptually, hamming=3; the deck's copy was re-encoded]"
         ),
     }
-    # A copy: the library's own record is still the confirmed one it was.
-    assert got is not stored
-    assert asdict(store.all_records()[stored.sha256]) == asdict(stored)
+
+
+def test_the_perceptual_answer_is_a_copy_and_the_lookups_record_is_left_alone(
+    tmp_path, monkeypatch
+):
+    """Without `Record.from_dict(asdict(rec))` (`fuzzy = rec`), the record the
+    lookup holds is marked unconfirmed and gets the note appended in place,
+    so the library's own entry reads as a guess from then on. The stand-in
+    keeps the one object it returns, which the real store does not, and is
+    bound to `find_similar`'s real signature, so it also pins what the
+    matcher hands it: this picture's hash and the distance asked for."""
+    pic, dh = _plain_picture(tmp_path)
+    held = _library_record(_flip(dh, 2), note="cropped from fig. 2")
+    before = asdict(held)
+    calls = []
+    real = inspect.signature(store.find_similar)
+
+    def find_similar(*args, **kwargs):
+        bound = real.bind(*args, **kwargs)
+        bound.apply_defaults()
+        calls.append(dict(bound.arguments))
+        return held, 2
+
+    monkeypatch.setattr(store, "find_similar", find_similar)
+
+    got, how = deck.match_picture(pic, {}, fuzzy_distance=4)
+
+    assert calls == [{"dh": dh, "max_distance": 4}]
+    assert how == "manifest-dhash(d=2)"
+    assert got is not held
+    assert asdict(got) == {
+        **before,
+        "confirmed": False,
+        "note": (
+            "cropped from fig. 2 [matched perceptually, hamming=2; the deck's copy was re-encoded]"
+        ),
+    }
+    assert asdict(held) == before, "the lookup's own record was changed in place"
 
 
 def test_a_perceptual_match_on_a_record_with_no_note_has_no_leading_space(tmp_path):
@@ -223,8 +271,10 @@ def test_bytes_that_are_not_an_image_are_reported_as_unhashable(tmp_path):
 
 def test_a_really_re_encoded_figure_is_matched_by_audit(tmp_path):
     """The perceptual route end to end, with no hash set by hand: a figure is
-    filed, then put in a deck as a JPEG re-encode of itself, and `audit`
-    reports the filed record, unconfirmed, at the distance the bytes give."""
+    filed, then put in a deck re-encoded (other bytes, no embedded record,
+    the same pixels), and `audit` reports the filed record, unconfirmed, at
+    distance 0. Lossless on purpose: a JPEG's distance depends on the libjpeg
+    build, and the lossy distances are set exactly in the tests above."""
     raw = _shapes(tmp_path / "raw.png")
     filed = embed(
         raw,
@@ -234,24 +284,23 @@ def test_a_really_re_encoded_figure_is_matched_by_audit(tmp_path):
     store.put(filed)
 
     buf = io.BytesIO()
-    Image.open(tmp_path / "filed.png").convert("RGB").save(buf, "JPEG", quality=60)
-    jpg = tmp_path / "reencoded.jpg"
-    jpg.write_bytes(buf.getvalue())
-    assert sha256_bytes(jpg.read_bytes()) != filed.sha256  # not the filed bytes
-    d = hamming(dhash_bytes(jpg.read_bytes()), filed.dhash)
-    assert 0 <= d <= 6, d  # precondition: the re-encode is within reach
+    Image.open(tmp_path / "filed.png").convert("RGB").save(buf, "BMP")
+    copy = tmp_path / "reencoded.bmp"
+    copy.write_bytes(buf.getvalue())
+    assert sha256_bytes(copy.read_bytes()) != filed.sha256  # not the filed bytes
+    assert read_embedded(copy.read_bytes()) is None  # nothing embedded to find
 
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    slide.shapes.add_picture(str(jpg), Inches(1), Inches(1), width=Inches(3))
+    slide.shapes.add_picture(str(copy), Inches(1), Inches(1), width=Inches(3))
     path = tmp_path / "re.pptx"
     prs.save(str(path))
 
     (row,) = deck.audit(path)["rows"]
 
-    assert row["matched_by"] == f"manifest-dhash(d={d})"
+    assert row["matched_by"] == "manifest-dhash(d=0)"
     assert asdict(row["record"]) == {
         **asdict(filed),
         "confirmed": False,
-        "note": f"[matched perceptually, hamming={d}; {NOTE_TAIL}",
+        "note": f"[matched perceptually, hamming=0; {NOTE_TAIL}",
     }
