@@ -22,12 +22,15 @@ from pptx.util import Inches
 from figcite import deck, store
 from figcite.provenance import Record, embed
 
-# python-pptx's default template: 10 in x 7.5 in.
-W_43, H_43 = 9144000, 6858000
-# 0.6 in margin and the box offsets in the function, in EMU.
-M = 548640  # 0.6 in
-TITLE_H = 640080  # 0.7 in
-BODY_TOP = M + 822960  # m + 0.9 in = 1.5 in
+# Boxes are (left, top, width, height) in EMU, written out as literals so the
+# test does not recompute them with the function's own arithmetic. The rule:
+# a 0.6 in margin (548640); the title 0.7 in high (640080); the body from
+# 1.5 in (1371600) down to 0.6 in above the slide's bottom edge; both as wide
+# as the slide less a margin each side.
+#
+# python-pptx's default template, 10 in x 7.5 in (9144000 x 6858000):
+TITLE_43 = (548640, 548640, 8046720, 640080)
+BODY_43 = (548640, 1371600, 8046720, 4937760)
 
 TITLE_PT = 304800  # 24 pt
 BODY_PT = 139700  # 11 pt
@@ -69,19 +72,19 @@ def _dump(prs, first: int = 0) -> list[dict]:
     ]
 
 
-def _title(ci: int, text: str, width: int) -> dict:
+def _title(ci: int, text: str, box: tuple) -> dict:
     return {
         "name": f"figcite-credits-marker-{ci}",
-        "box": (M, M, width - 2 * M, TITLE_H),
+        "box": box,
         "wrap": False,  # python-pptx's new textbox: wrap="none", left alone
         "paragraphs": [[(text, TITLE_PT, True, None, None)]],
     }
 
 
-def _body(ci: int, paragraphs: list[list[tuple]], width: int, height: int) -> dict:
+def _body(ci: int, paragraphs: list[list[tuple]], box: tuple) -> dict:
     return {
         "name": f"figcite-credits-marker-body-{ci}",
-        "box": (M, BODY_TOP, width - 2 * M, height - M - 1371600),  # 1.5 in
+        "box": box,
         "wrap": True,
         "paragraphs": paragraphs,
     }
@@ -163,3 +166,154 @@ def test_a_warning_with_no_entries_above_it_starts_the_body(tmp_path):
         _entry("[1] Doe J (2020). A study. J Tests 1:1."),
         _note(note),
     ], body["paragraphs"]
+
+
+# ------------------------------------------------------- the slides, whole
+
+
+def _entries(n: int) -> list[str]:
+    return [f"[{i + 1}] Author{i} A (20{i:02d}). Title {i}. J Tests {i}:1." for i in range(n)]
+
+
+def test_one_slide_of_entries_after_the_deck_s_own_slides(tmp_path):
+    """Three entries, no warning: one slide, appended after the deck's own,
+    on the blank layout, titled without a "(1/1)", each entry its own 11 pt
+    paragraph starting in the frame's first one."""
+    prs = Presentation()
+    own = prs.slides.add_slide(prs.slide_layouts[1])
+    own.shapes.title.text = "Results"
+
+    made = deck._add_credits_slides(prs, _entries(3), "")
+
+    assert made == 1
+    want = [
+        {
+            "layout": "Blank",
+            "shapes": [
+                _title(0, "Image credits", TITLE_43),
+                _body(0, [_entry(e) for e in _entries(3)], BODY_43),
+            ],
+        }
+    ]
+    assert len(prs.slides) == 2
+    assert prs.slides[0].shapes.title.text == "Results"
+    assert _dump(prs, 1) == want
+    assert _reread(prs, tmp_path, 1) == want
+
+
+def test_seventeen_entries_and_a_warning_on_a_widescreen_deck(tmp_path):
+    """Eight to a slide: 8, 8, then 1 and the warning, which appears on the
+    last slide only. Each title counts "(k/3)". The deck is 13.333 in wide,
+    so every width is the slide's own less the margins, not the default's."""
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = 12192000, 6858000
+    note = "⚠ 2 image(s) on slide(s) 3, 5 have no recorded source."
+    e = _entries(17)
+
+    made = deck._add_credits_slides(prs, e, note)
+
+    assert made == 3
+    title = (548640, 548640, 11094720, 640080)
+    body = (548640, 1371600, 11094720, 4937760)
+    want = [
+        {
+            "layout": "Blank",
+            "shapes": [
+                _title(0, "Image credits (1/3)", title),
+                _body(0, [_entry(x) for x in e[0:8]], body),
+            ],
+        },
+        {
+            "layout": "Blank",
+            "shapes": [
+                _title(1, "Image credits (2/3)", title),
+                _body(1, [_entry(x) for x in e[8:16]], body),
+            ],
+        },
+        {
+            "layout": "Blank",
+            "shapes": [
+                _title(2, "Image credits (3/3)", title),
+                _body(2, [_entry(e[16]), _note(note)], body),
+            ],
+        },
+    ]
+    assert _dump(prs) == want
+    assert _reread(prs, tmp_path) == want
+
+
+def test_a_full_slide_and_a_warning_on_a_short_deck(tmp_path):
+    """Exactly eight entries are one slide, not two, and carry no "(1/1)";
+    the warning follows the eighth. The deck is 16:9 at 10 in x 5.625 in, so
+    the body's height is this slide's own, not the default's."""
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = 9144000, 5143500
+    note = "⚠ 1 image(s) on slide(s) 2 have no recorded source."
+    e = _entries(8)
+
+    made = deck._add_credits_slides(prs, e, note)
+
+    assert made == 1
+    want = [
+        {
+            "layout": "Blank",
+            "shapes": [
+                _title(0, "Image credits", (548640, 548640, 8046720, 640080)),
+                _body(
+                    0,
+                    [_entry(x) for x in e] + [_note(note)],
+                    (548640, 1371600, 8046720, 3223260),
+                ),
+            ],
+        }
+    ]
+    assert _dump(prs) == want
+    assert _reread(prs, tmp_path) == want
+
+
+def test_no_entries_still_make_one_slide_with_or_without_a_warning(tmp_path):
+    """Nothing to cite is still a credits slide: an empty body when nothing
+    is missing either, and only the warning (in the first paragraph) when
+    something is."""
+    prs = Presentation()
+    assert deck._add_credits_slides(prs, [], "") == 1
+    want = [
+        {
+            "layout": "Blank",
+            "shapes": [_title(0, "Image credits", TITLE_43), _body(0, [[]], BODY_43)],
+        }
+    ]
+    assert _dump(prs) == want
+    assert _reread(prs, tmp_path) == want
+
+    prs = Presentation()
+    note = "⚠ 4 image(s) on slide(s) 1, 2 have no recorded source."
+    assert deck._add_credits_slides(prs, [], note) == 1
+    want = [
+        {
+            "layout": "Blank",
+            "shapes": [_title(0, "Image credits", TITLE_43), _body(0, [_note(note)], BODY_43)],
+        }
+    ]
+    assert _dump(prs) == want
+    assert _reread(prs, tmp_path) == want
+
+
+def test_the_next_apply_finds_and_removes_every_credits_slide_it_wrote(tmp_path):
+    """`apply` is idempotent because `_drop_existing_figcite_shapes` strips
+    any slide carrying a shape named with the credits marker. Every slide
+    written here must carry one, read back from the saved file; the deck's
+    own slide must not."""
+    prs = Presentation()
+    own = prs.slides.add_slide(prs.slide_layouts[1])
+    own.shapes.title.text = "Results"
+    assert deck._add_credits_slides(prs, _entries(17), "⚠ note") == 3
+    path = tmp_path / "with-credits.pptx"
+    prs.save(str(path))
+
+    again = Presentation(str(path))
+    assert len(again.slides) == 4
+    assert deck._drop_existing_figcite_shapes(again) == 3
+
+    assert len(again.slides) == 1
+    assert again.slides[0].shapes.title.text == "Results"
