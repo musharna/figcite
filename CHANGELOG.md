@@ -98,6 +98,17 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   recorded source" line went into a second paragraph under an empty first
   one, which takes the template's default size (18 pt in a stock deck) rather
   than the 11 pt the credits use. The warning is now the first line.
+- **On a PDF, a figure that overhangs the page no longer loses its caption
+  off the page's edge** (issue #19, found while killing `pdfdeck._caption`'s
+  surviving mutants). The caption box was taken from the image's own edges.
+  For a photo placed past the page's bottom edge (a full-bleed slide image),
+  the caption was drawn below the page, where nothing shows it. Past the left
+  edge, the caption lost its first characters. For a narrow image at the right
+  edge, it lost its last ones, often the DOI. None of these raised an error. The
+  caption is now placed against the part of the image that is on the page,
+  and kept on the page. A narrow image near the right edge gets its caption
+  moved left, so the caption's left edge no longer lines up with the image's.
+  Figures wholly on the page are captioned exactly as before.
 
 ### Packaging
 
