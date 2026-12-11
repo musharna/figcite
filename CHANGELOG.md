@@ -92,6 +92,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   fails. A body of `null`, or a `null` among the results, used to fail every
   DOI in the build with `DOI lookup failed`, including those Europe PMC had
   already answered; now only the DOIs of that one batch fail.
+- **On a `.pptx` whose every picture is unsourced, the credits slide's warning
+  is no longer pushed down by a blank line** (issue #19, found by mutation
+  testing). With no credit entries above it, the "⚠ N image(s) ... have no
+  recorded source" line went into a second paragraph under an empty first
+  one, which takes the template's default size (18 pt in a stock deck) rather
+  than the 11 pt the credits use. The warning is now the first line.
 
 ### Packaging
 

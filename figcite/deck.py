@@ -243,7 +243,9 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
             r.text = line
             r.font.size = Pt(CREDITS_BODY_PT)
         if ci == len(chunks) - 1 and missing_note:
-            p = tf.add_paragraph()
+            # A credits list with no entries (every picture unsourced) has not
+            # used the frame's own first paragraph yet; adding one left it empty.
+            p = tf.paragraphs[0] if first else tf.add_paragraph()
             r = p.add_run()
             r.text = missing_note
             r.font.size = Pt(CREDITS_BODY_PT)
