@@ -339,3 +339,88 @@ def test_a_build_with_no_failures_prints_no_failure_lines(capsys, monkeypatch):
     cli.cmd_corpus_build(A())
     out = capsys.readouterr().out
     assert "FAILED" not in out, f"a clean build reported failures:\n{out}"
+
+
+def test_build_asks_about_every_doi_in_the_synced_library(capsys, monkeypatch):
+    """`corpus build` reads DOIs from the snapshot `zotero sync` wrote.
+
+    The snapshot stores each item's DOI under `doi`, already extracted from
+    Zotero's `DOI` field or a doi.org `url`. `_corpus_dois` ran Zotero's
+    raw-item extractor over it instead, which looks for `DOI` and so found a
+    DOI only where the snapshot still had a doi.org url: every paper whose DOI
+    came from Zotero's DOI field was dropped before the build saw it, and got
+    no outcome at all.
+
+    Zotero is replaced at requests' transport adapter, so `sync` builds the
+    request and writes the snapshot through its real code, and the CLI reads
+    that file from disk. Only `corpus.build`, which would ask Europe PMC, is
+    a recorder.
+    """
+    import json
+
+    import requests
+    from requests.adapters import HTTPAdapter
+
+    from figcite import zotero
+
+    raw_items = [
+        {
+            "key": "F1",
+            "data": {
+                "key": "F1",
+                "itemType": "journalArticle",
+                "title": "DOI in the DOI field",
+                "DOI": "10.1111/field.1",
+            },
+        },
+        {
+            "key": "U1",
+            "data": {
+                "key": "U1",
+                "itemType": "webpage",
+                "title": "DOI in the url",
+                "url": "https://doi.org/10.1111/url.2",
+            },
+        },
+        {
+            "key": "N1",
+            "data": {
+                "key": "N1",
+                "itemType": "webpage",
+                "title": "No DOI anywhere",
+                "url": "https://example.org/page",
+            },
+        },
+    ]
+
+    def zotero_api(adapter, request, **kw):
+        response = requests.Response()
+        response.status_code = 200
+        response._content = json.dumps(raw_items).encode()
+        response.url = request.url or ""
+        response.request = request
+        return response
+
+    monkeypatch.setenv("FIGCITE_ZOTERO_API_KEY", "not-a-real-key")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_ID", "7070707")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_TYPE", "group")
+    monkeypatch.setattr(HTTPAdapter, "send", zotero_api)
+    zotero.sync()
+    snapshot = {i["key"]: i["doi"] for i in zotero.library()}
+    assert snapshot == {"F1": "10.1111/field.1", "U1": "10.1111/url.2", "N1": ""}
+
+    asked: list[list[str]] = []
+
+    def build(dois, limit=None):
+        asked.append(list(dois))
+        return [corpus.BuildOutcome(d, "", "no-pmc-copy") for d in dois]
+
+    monkeypatch.setattr(corpus, "build", build)
+    assert cli.main(["corpus", "build"]) == 0
+    out = capsys.readouterr().out
+
+    # The DOI-field paper is the one that went missing; the doi.org one was
+    # always found, and the item with no DOI must still be left out.
+    assert asked == [["10.1111/field.1", "10.1111/url.2"]]
+    assert "2 DOI(s) in your library" in out, out
+    assert "no-pmc-copy          2" in out, out

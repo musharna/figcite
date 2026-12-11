@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite corpus build` no longer skips papers whose DOI is in Zotero's
+  DOI field.** It read the library snapshot as if it were raw Zotero API
+  items, so it found a DOI only where an item's url was a doi.org link. Every
+  other paper got no outcome at all, not even "not open access", and the
+  count it printed was short by the same number.
 - **Input figcite did not write no longer crashes or hangs it** (issue #11,
   found by fuzzing):
   - A record from a sidecar, a manifest line, an apply-manifest `.json` or a
