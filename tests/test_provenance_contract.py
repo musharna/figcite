@@ -227,3 +227,20 @@ def test_context_line_keeps_a_title_and_address_that_fit_whole():
     )
 
     assert rec.context_line() == ('captured from Snipping Tool — window: "' + title + '" — ' + page)
+
+
+# ----------------------------------------------------------- Record.display
+
+
+def test_display_with_no_citation_shows_the_capture_context():
+    """`ctx = None` and `if ctx and False` survived: no test displayed a
+    record that had context but no citation, so "no citation resolved" was
+    never read. It is the line a person sees for most unresolved captures."""
+    rec = P.Record(source_detail={"app": "Snipping Tool"})
+
+    assert rec.display() == "no citation resolved (captured from Snipping Tool)  [UNCONFIRMED]"
+    # Positive control: with neither a citation nor any context, the line
+    # says so, rather than printing an empty pair of brackets.
+    assert P.Record().display() == "(no citation)  [UNCONFIRMED]"
+    # ...and a citation, when there is one, is what is shown.
+    assert P.Record(citation="Ng (2020).", confirmed=True).display() == "Ng (2020)."
