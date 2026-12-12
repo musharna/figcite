@@ -23,12 +23,15 @@ module tells them.
 
 from __future__ import annotations
 
+import datetime as dt
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from figcite import autostart, cli, store
+from figcite.provenance import Record
 
 LAUNCHER_BIN = "/home/someone/.local/bin/figcite"
 
@@ -167,3 +170,90 @@ def test_install_that_cannot_write_the_launcher_says_so_and_fails(windows, capsy
     rc, out, err = _run(capsys, "install", "--no-start")
     assert (rc, err) == (0, ""), err
     assert out == _installed(windows, "")
+
+
+# ---------------------------------------------------------------- status
+
+NOW = 1_800_000_000.0  # the clock `status` reads, fixed
+
+
+class FrozenClock(dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls.fromtimestamp(NOW, tz)
+
+
+def _status(capsys, monkeypatch):
+    """`figcite autostart status`, with the clock fixed only while it runs."""
+    with monkeypatch.context() as m:
+        m.setattr(dt, "datetime", FrozenClock)
+        return _run(capsys, "status")
+
+
+def test_status_of_a_machine_that_is_watching(windows, capsys, monkeypatch, tmp_path):
+    _launcher(windows).write_text("vbs", encoding="ascii")
+    windows.watchers = [("7001", "12/10/2026 09:15:02")]
+    windows.supervisors = [("4240", "12/10/2026 09:14:58"), ("4241", "12/10/2026 09:20:00")]
+    log = store.DATA_DIR / "watch.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(
+        "=== figcite watch session 1\nsaw a png\n=== figcite watch session 2\nfiled it\n",
+        encoding="utf-8",
+    )
+    os.utime(log, (NOW - 3600, NOW - 3600))  # an hour old: 60 minutes, not 59 or 3600
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    for name in ("a.png", "b.png", "c.png", "notes.txt"):
+        (staging / name).write_bytes(b"x")
+    store.put(Record(sha256="1" * 64, source_kind="clipboard"))
+    store.put(Record(sha256="2" * 64, source_kind="clipboard"))
+    store.put(Record(sha256="3" * 64, source_kind="pdf-crop"))
+
+    assert _status(capsys, monkeypatch) == (
+        0,
+        f"autostart: installed   {_launcher(windows)}\n"
+        "WATCHING   clipboard watcher pid=7001 since 12/10/2026 09:15:02\n"
+        "supervisor 2 restart loop(s) alive (pid 4240, 4241)\n"
+        f"log        {log}  (last write 60 min ago, 2 session(s))\n"
+        "staged     3 un-processed png(s)\n"
+        "filed      2 clipboard capture(s) in the manifest\n"
+        "--- log tail ---\n"
+        "  === figcite watch session 1\n"
+        "  saw a png\n"
+        "  === figcite watch session 2\n"
+        "  filed it\n",
+        "",
+    )
+
+
+def test_status_of_a_launcher_with_nothing_running(windows, capsys, monkeypatch):
+    _launcher(windows).write_text("vbs", encoding="ascii")
+    log = store.DATA_DIR / "watch.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("", encoding="utf-8")
+    os.utime(log, (NOW - 90, NOW - 90))
+
+    assert _status(capsys, monkeypatch) == (
+        1,
+        f"autostart: installed   {_launcher(windows)}\n"
+        "NOT WATCHING — no clipboard watcher process is running\n"
+        "supervisor NOT running — starts at next logon, or `figcite autostart install` "
+        "to start it now\n"
+        f"log        {log}  (last write 2 min ago, 0 session(s))\n"
+        "staged     0 un-processed png(s)\n"
+        "filed      0 clipboard capture(s) in the manifest\n",
+        "",
+    )
+
+
+def test_status_of_a_machine_with_nothing_installed(windows, capsys, monkeypatch):
+    assert not (store.DATA_DIR / "watch.log").exists()
+
+    assert _status(capsys, monkeypatch) == (
+        1,
+        "autostart: NOT installed  (figcite autostart install)\n"
+        "NOT WATCHING — no clipboard watcher process is running\n"
+        "staged     0 un-processed png(s)\n"
+        "filed      0 clipboard capture(s) in the manifest\n",
+        "",
+    )
