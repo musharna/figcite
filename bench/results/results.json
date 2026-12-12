@@ -1,0 +1,2978 @@
+{
+ "env": {
+  "network": "empty network namespace (unshare -rn) + Python-level guard",
+  "platform": "Linux x86_64",
+  "python": "3.14.6",
+  "versions": {
+   "PyMuPDF": "1.28.2",
+   "c2pa-python": "0.39.1",
+   "citation-url": "0.2.2",
+   "figcite": "0.2.2",
+   "imagehash": "4.3.2",
+   "metapub": "0.7.5",
+   "opencv-python-headless": "5.0.0.93",
+   "pdf2doi": "1.7",
+   "pydfdoi": "0.1.4",
+   "scikit-image": "0.26.0"
+  }
+ },
+ "images": {
+  "by_transform": {
+   "CMYK round trip": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 17,
+     "ok": 16
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    }
+   },
+   "JPEG q30": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 17,
+     "ok": 16
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    }
+   },
+   "JPEG q75": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 17,
+     "ok": 16
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    }
+   },
+   "PDF export, re-rasterised 96dpi": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 17,
+     "ok": 16
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    }
+   },
+   "centre panel (middle 50%)": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 4,
+     "n": 17,
+     "ok": 13
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 7,
+     "miss": 5,
+     "n": 17,
+     "ok": 5
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash whash <=10": {
+     "WRONG": 1,
+     "miss": 14,
+     "n": 17,
+     "ok": 2
+    }
+   },
+   "crop 10% each edge": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 3,
+     "n": 17,
+     "ok": 14
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 3,
+     "miss": 0,
+     "n": 17,
+     "ok": 14
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 15,
+     "n": 17,
+     "ok": 2
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 16,
+     "n": 17,
+     "ok": 1
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 11,
+     "n": 17,
+     "ok": 6
+    }
+   },
+   "downscaled 50%": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 17,
+     "ok": 16
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    }
+   },
+   "mirrored": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 4,
+     "miss": 8,
+     "n": 17,
+     "ok": 5
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    }
+   },
+   "re-saved PNG": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 17,
+     "ok": 16
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    }
+   },
+   "real crop from the repo (docs/img/whereis-query.png)": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 1,
+     "ok": 0
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 1,
+     "ok": 1
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 1,
+     "ok": 1
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 1,
+     "ok": 0
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 1,
+     "ok": 0
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 1,
+     "ok": 0
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 1,
+     "ok": 0
+    }
+   },
+   "rotated 90deg": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 3,
+     "n": 17,
+     "ok": 14
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 6,
+     "miss": 8,
+     "n": 17,
+     "ok": 3
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 1,
+     "miss": 16,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash whash <=10": {
+     "WRONG": 1,
+     "miss": 16,
+     "n": 17,
+     "ok": 0
+    }
+   },
+   "snip with 12% slide margin": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 6,
+     "n": 17,
+     "ok": 11
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 3,
+     "miss": 2,
+     "n": 17,
+     "ok": 12
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 17,
+     "n": 17,
+     "ok": 0
+    },
+    "imagehash whash <=10": {
+     "WRONG": 1,
+     "miss": 15,
+     "n": 17,
+     "ok": 1
+    }
+   },
+   "thumbnail 160px wide": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 2,
+     "n": 17,
+     "ok": 15
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 1,
+     "n": 17,
+     "ok": 16
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    },
+    "imagehash whash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 17,
+     "ok": 17
+    }
+   },
+   "unregistered image (any answer is false)": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 3,
+     "miss": 0,
+     "n": 12,
+     "ok": 9
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash whash <=10": {
+     "WRONG": 3,
+     "miss": 0,
+     "n": 12,
+     "ok": 9
+    }
+   },
+   "unregistered, JPEG q75": {
+    "figcite dhash": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "figcite whereis (dhash+ORB)": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash crop_resistant": {
+     "WRONG": 3,
+     "miss": 0,
+     "n": 12,
+     "ok": 9
+    },
+    "imagehash dhash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash dhash <=6": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash phash <=10": {
+     "WRONG": 0,
+     "miss": 0,
+     "n": 12,
+     "ok": 12
+    },
+    "imagehash whash <=10": {
+     "WRONG": 3,
+     "miss": 0,
+     "n": 12,
+     "ok": 9
+    }
+   }
+  },
+  "corpus_size": 17,
+  "timing_ms": {
+   "figcite dhash": {
+    "index_total": 157.67249200001743,
+    "query_max": 69.28651200001923,
+    "query_median": 3.309675999958017
+   },
+   "figcite whereis (dhash+ORB)": {
+    "index_total": 393.01907999998775,
+    "query_max": 322.4714469999981,
+    "query_median": 13.75809799998251
+   },
+   "imagehash crop_resistant": {
+    "index_total": 3522.499541000002,
+    "query_max": 279.4738580000171,
+    "query_median": 186.1278529999595
+   },
+   "imagehash dhash <=10": {
+    "index_total": 144.7127010000031,
+    "query_max": 70.59050899999875,
+    "query_median": 3.262238999980127
+   },
+   "imagehash dhash <=6": {
+    "index_total": 153.5466119999569,
+    "query_max": 71.32243099999869,
+    "query_median": 3.2039839999811193
+   },
+   "imagehash phash <=10": {
+    "index_total": 339.51085500001454,
+    "query_max": 79.06868700001723,
+    "query_median": 3.8206410000043434
+   },
+   "imagehash whash <=10": {
+    "index_total": 520.0490329999639,
+    "query_max": 217.126597999993,
+    "query_median": 11.920610999993642
+   }
+  },
+  "totals": {
+   "figcite dhash": {
+    "WRONG": 0,
+    "miss": 94,
+    "ok": 135
+   },
+   "figcite whereis (dhash+ORB)": {
+    "WRONG": 0,
+    "miss": 34,
+    "ok": 195
+   },
+   "imagehash crop_resistant": {
+    "WRONG": 29,
+    "miss": 23,
+    "ok": 177
+   },
+   "imagehash dhash <=10": {
+    "WRONG": 1,
+    "miss": 83,
+    "ok": 145
+   },
+   "imagehash dhash <=6": {
+    "WRONG": 0,
+    "miss": 85,
+    "ok": 144
+   },
+   "imagehash phash <=10": {
+    "WRONG": 0,
+    "miss": 86,
+    "ok": 143
+   },
+   "imagehash whash <=10": {
+    "WRONG": 9,
+    "miss": 74,
+    "ok": 146
+   }
+  },
+  "unregistered": 12
+ },
+ "network": {
+  "figcite": {
+   "answered": 22,
+   "refused": {
+    "academic.oup.com": 1,
+    "arxiv.org": 1,
+    "elifesciences.org": 1,
+    "example.org": 1,
+    "journals.plos.org": 1,
+    "www.biorxiv.org": 1
+   }
+  },
+  "figcite+verify": {
+   "answered": 6,
+   "refused": {}
+  },
+  "metapub": {
+   "answered": 10,
+   "refused": {}
+  },
+  "pdf2doi+verify": {
+   "answered": 14,
+   "refused": {
+    "export.arxiv.org": 2
+   }
+  },
+  "pydfdoi+verify": {
+   "answered": 5,
+   "refused": {}
+  }
+ },
+ "pdf": {
+  "cases": [
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p01",
+    "tools": {
+     "figcite": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "pdf metadata field 'subject'",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "pdf metadata field 'subject'",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_infos",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_infos",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     }
+    },
+    "what": "DOI in /Subject metadata, cited DOI in text"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p02",
+    "tools": {
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_infos",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_infos",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "what": "DOI only in a custom /doi Info key"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p03",
+    "tools": {
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pydfdoi": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pydfdoi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "what": "DOI only in XMP (prism:doi)"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p04",
+    "tools": {
+     "figcite": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "what": "own DOI in page-1 header, cited DOI after it"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p05",
+    "tools": {
+     "figcite": {
+      "doi": "10.1016/j.celrep",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "10.1016/j.celrep rejected: not found in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi": {
+      "doi": "10.1016/j.celrep",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pdf2doi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pydfdoi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "what": "own DOI wrapped across a line break"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p06",
+    "tools": {
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "what": "own DOI on page 3 after two cover sheets"
+   },
+   {
+    "expected": null,
+    "id": "p07",
+    "tools": {
+     "figcite": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "figcite+verify": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pdf2doi": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     }
+    },
+    "what": "no own DOI; text cites another paper's DOI"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p08",
+    "tools": {
+     "figcite": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "what": "journal DOI in /wps-journaldoi, article DOI in text"
+   },
+   {
+    "expected": "10.1002/(SICI)1097-0258(19980815/30)17:15/16<1661::AID-SIM968>3.0.CO;2-2",
+    "id": "p09",
+    "tools": {
+     "figcite": {
+      "doi": "10.1002/(SICI)1097-0258(19980815/30)17:15/16<1661::AID-SIM968>3.0.CO;2-2",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": "10.1002/(SICI)1097-0258(19980815/30)17:15/16<1661::AID-SIM968>3.0.CO;2-2",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pydfdoi": {
+      "doi": "10.1002/(SICI)1097-0258(19980815/30)17:15/16",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pydfdoi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "10.1002/(SICI)1097-0258(19980815/30)17:15/16 rejected: not found in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "what": "SICI-style DOI with ( ) < > ;"
+   },
+   {
+    "expected": "10.3390/horticulturae6040087",
+    "id": "p10",
+    "tools": {
+     "figcite": {
+      "doi": "10.3390/horticulturae6040087",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": "10.3390/horticulturae6040087",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi": {
+      "doi": "10.3390/horticulturae6040087",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.3390/horticulturae6040087",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.3390/horticulturae6040087.Body",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pydfdoi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "10.3390/horticulturae6040087.Body rejected: not found in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "what": "DOI followed by sentence punctuation"
+   },
+   {
+    "expected": null,
+    "id": "p11",
+    "tools": {
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [
+       "export.arxiv.org"
+      ],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "what": "arXiv preprint, no DOI printed"
+   },
+   {
+    "expected": "10.5281/zenodo.7654321",
+    "id": "p12",
+    "tools": {
+     "figcite": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "10.5281/zenodo.7654321 rejected: not found in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "10.5281/zenodo.7654321 rejected: not found in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "what": "DataCite (Zenodo) DOI on page 1"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "p13",
+    "tools": {
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pdf2doi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pydfdoi": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "pydfdoi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "what": "scanned page, DOI only as pixels"
+   },
+   {
+    "expected": null,
+    "id": "p14",
+    "tools": {
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in metadata, XMP, or the first 2 pages of text",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pdf2doi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "no identifier",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "pydfdoi+verify": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "what": "repo demo board export, no DOI"
+   },
+   {
+    "expected": null,
+    "id": "p15",
+    "tools": {
+     "figcite": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "figcite+verify": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "text of page 1",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pdf2doi": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pdf2doi+verify": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "document_text",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pydfdoi": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "pydfdoi+verify": {
+      "doi": "10.1038/s41586-020-2649-2",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     }
+    },
+    "what": "no own DOI; reference list cites a DOI"
+   }
+  ],
+  "timing_ms": {
+   "figcite": {
+    "max": 2.508674000011979,
+    "median": 0.9592250000309832
+   },
+   "pdf2doi": {
+    "max": 162.57289600002878,
+    "median": 0.8984300000065559
+   },
+   "pydfdoi": {
+    "max": 3.6308819999817388,
+    "median": 1.0039410000217686
+   }
+  }
+ },
+ "provenance": {
+  "figures": 5,
+  "rows": {
+   "JPEG q90": {
+    "c2pa": {
+     "how": [
+      "C2paManifestNotFound"
+     ],
+     "n": 5,
+     "read": 0
+    },
+    "figcite": {
+     "how": [
+      "no match"
+     ],
+     "n": 5,
+     "read": 0
+    }
+   },
+   "PDF export, re-rasterised 96dpi": {
+    "c2pa": {
+     "how": [
+      "C2paManifestNotFound"
+     ],
+     "n": 5,
+     "read": 0
+    },
+    "figcite": {
+     "how": [
+      "no match"
+     ],
+     "n": 5,
+     "read": 0
+    }
+   },
+   "downscaled 50%": {
+    "c2pa": {
+     "how": [
+      "C2paManifestNotFound"
+     ],
+     "n": 5,
+     "read": 0
+    },
+    "figcite": {
+     "how": [
+      "no match"
+     ],
+     "n": 5,
+     "read": 0
+    }
+   },
+   "file copied unchanged": {
+    "c2pa": {
+     "how": [
+      "Valid: signingCredential.untrusted"
+     ],
+     "n": 5,
+     "read": 5
+    },
+    "figcite": {
+     "how": [
+      "embedded-metadata"
+     ],
+     "n": 5,
+     "read": 5
+    }
+   },
+   "inserted into .pptx (python-pptx), saved, extracted": {
+    "c2pa": {
+     "how": [
+      "Valid: signingCredential.untrusted"
+     ],
+     "n": 5,
+     "read": 5
+    },
+    "figcite": {
+     "how": [
+      "embedded-metadata"
+     ],
+     "n": 5,
+     "read": 5
+    }
+   },
+   "re-saved as PNG (pixels re-encoded)": {
+    "c2pa": {
+     "how": [
+      "C2paManifestNotFound"
+     ],
+     "n": 5,
+     "read": 0
+    },
+    "figcite": {
+     "how": [
+      "no match"
+     ],
+     "n": 5,
+     "read": 0
+    }
+   }
+  },
+  "timing_ms": {
+   "c2pa": {
+    "embed_median": 58.090545000027305,
+    "read_median": 28.907512999978735
+   },
+   "figcite": {
+    "embed_median": 97.46734200001583,
+    "read_median": 40.42677550000917
+   }
+  },
+  "transplant": {
+   "c2pa": {
+    "claims_donor_doi": 5,
+    "flagged_invalid": 5,
+    "how": [
+     "Invalid: assertion.dataHash.mismatch, signingCredential.untrusted"
+    ],
+    "n": 5
+   },
+   "figcite": {
+    "claims_donor_doi": 5,
+    "flagged_invalid": 0,
+    "how": [
+     "embedded-metadata"
+    ],
+    "n": 5
+   }
+  }
+ },
+ "url": {
+  "cases": [
+   {
+    "expected": "10.1111/nph.71477",
+    "id": "u01",
+    "note": "",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://nph.onlinelibrary.wiley.com/doi/10.1111/nph.71477"
+   },
+   {
+    "expected": "10.3389/fpls.2017.00491",
+    "id": "u02",
+    "note": "",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.3389/fpls.2017.00491",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.3389/fpls.2017.00491",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.3389/fpls.2017.00491",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.3389/fpls.2017.00491/full",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     }
+    },
+    "url": "https://www.frontiersin.org/journals/plant-science/articles/10.3389/fpls.2017.00491/full"
+   },
+   {
+    "expected": "10.1038/msb.2013.40",
+    "id": "u03",
+    "note": "",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": "content/pdf/10.1038/msb.2013.40",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "figcite": {
+      "doi": "10.1038/msb.2013.40",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1038/msb.2013.40",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1038/msb.2013.40",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1038/msb.2013.40.pdf",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     }
+    },
+    "url": "https://link.springer.com/content/pdf/10.1038/msb.2013.40.pdf"
+   },
+   {
+    "expected": "10.1371/journal.pbio.1001841",
+    "id": "u04",
+    "note": "",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1371/journal.pbio.1001841",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1371/journal.pbio.1001841",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1371/journal.pbio.1001841",
+      "error": null,
+      "note": "get_plos_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1371/journal.pbio.1001841",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.1001841"
+   },
+   {
+    "expected": "10.1016/j.ympev.2025.108410",
+    "id": "u05",
+    "note": "",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": "10.1016/j.ympev.2025.108410",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite": {
+      "doi": "10.1016/j.ympev.2025.108410",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1016/j.ympev.2025.108410",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1016/j.ympev.2025.108410",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1016/j.ympev.2025.108410",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://doi.org/10.1016/j.ympev.2025.108410"
+   },
+   {
+    "expected": "10.1038/s41598-019-42976-3",
+    "id": "u06",
+    "note": "",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": "10.1038/s41598-019-42976-3",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite": {
+      "doi": "10.1038/s41598-019-42976-3",
+      "error": null,
+      "note": "a known publisher URL pattern (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1038/s41598-019-42976-3",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1038/s.4159.8",
+      "error": null,
+      "note": "get_nature_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://www.nature.com/articles/s41598-019-42976-3"
+   },
+   {
+    "expected": "10.1016/j.cell.2025.03.028",
+    "id": "u07",
+    "note": "Elsevier PII",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1016/j.cell.2025.03.028",
+      "error": null,
+      "note": "a publisher article ID (PII) in the URL, resolved and verified in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://www.sciencedirect.com/science/article/abs/pii/S0092867425003460"
+   },
+   {
+    "expected": "10.1016/j.molp.2018.04.006",
+    "id": "u08",
+    "note": "Cell Press punctuated PII",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1016/j.molp.2018.04.006",
+      "error": null,
+      "note": "a publisher article ID (PII) in the URL, resolved and verified in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": "10.1016/S1674-2052(18)30156-4",
+      "error": null,
+      "note": "get_cell_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://www.cell.com/molecular-plant/fulltext/S1674-2052(18)30156-4"
+   },
+   {
+    "expected": "10.1016/j.celrep.2026.117555",
+    "id": "u09",
+    "note": "high-res figure link",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1016/j.celrep.2026.117555",
+      "error": null,
+      "note": "a publisher article ID (PII) in the URL, resolved and verified in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://ars.els-cdn.com/content/image/1-s2.0-S2211124726006339-gr1_lrg.jpg"
+   },
+   {
+    "expected": "10.1242/dev.01955",
+    "id": "u10",
+    "note": "PMID",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1242/dev.01955",
+      "error": null,
+      "note": "a PubMed/PMC identifier in the URL, resolved and verified in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://pubmed.ncbi.nlm.nih.gov/16107481/"
+   },
+   {
+    "expected": "10.1104/pp.19.01474",
+    "id": "u11",
+    "note": "PMCID",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1104/pp.19.01474",
+      "error": null,
+      "note": "a PubMed/PMC identifier in the URL, resolved and verified in CrossRef",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "pmcid",
+      "other": "pmcid:PMC7140940",
+      "refused": [],
+      "score": "partial"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7140940/"
+   },
+   {
+    "expected": null,
+    "id": "u12",
+    "note": "DOI only on the page itself",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in the URL, no publisher pattern matched, no PubMed/PMC id, no citation_doi meta tag",
+      "other": null,
+      "refused": [
+       "academic.oup.com"
+      ],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://academic.oup.com/plphys/article/194/1/258/7273633"
+   },
+   {
+    "expected": null,
+    "id": "u13",
+    "note": "negative control",
+    "source": "repo-live",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in the URL, no publisher pattern matched, no PubMed/PMC id, no citation_doi meta tag",
+      "other": null,
+      "refused": [
+       "example.org"
+      ],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://example.org/no/identifier/here"
+   },
+   {
+    "expected": "10.1101/174094",
+    "id": "u14",
+    "note": "old bioRxiv path",
+    "source": "convention",
+    "tools": {
+     "citation-url": {
+      "doi": "10.1101/174094",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in the URL, no publisher pattern matched, no PubMed/PMC id, no citation_doi meta tag",
+      "other": null,
+      "refused": [
+       "www.biorxiv.org"
+      ],
+      "score": "miss"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "vip",
+      "other": "vip:2017/08/09",
+      "refused": [],
+      "score": "WRONG"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "http://www.biorxiv.org/content/early/2017/08/09/174094"
+   },
+   {
+    "expected": "10.7554/eLife.48571",
+    "id": "u15",
+    "note": "eLife article number",
+    "source": "convention",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in the URL, no publisher pattern matched, no PubMed/PMC id, no citation_doi meta tag",
+      "other": null,
+      "refused": [
+       "elifesciences.org"
+      ],
+      "score": "miss"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://elifesciences.org/articles/48571"
+   },
+   {
+    "expected": "10.1111/nph.71477",
+    "id": "u16",
+    "note": "",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1111/nph.71477",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://onlinelibrary.wiley.com/doi/epdf/10.1111/nph.71477"
+   },
+   {
+    "expected": "10.1371/journal.pone.0154075",
+    "id": "u17",
+    "note": "percent-encoded",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in the URL, no publisher pattern matched, no PubMed/PMC id, no citation_doi meta tag",
+      "other": null,
+      "refused": [
+       "journals.plos.org"
+      ],
+      "score": "miss"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "regex baseline": {
+      "doi": "10.1371/journal.pone.0154075",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0154075"
+   },
+   {
+    "expected": "10.1073/pnas.2015628117",
+    "id": "u18",
+    "note": "",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1073/pnas.2015628117",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1073/pnas.2015628117",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1073/pnas.2015628117",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1073/pnas.2015628117",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://www.pnas.org/doi/10.1073/pnas.2015628117"
+   },
+   {
+    "expected": "10.1101/2020.03.22.002386",
+    "id": "u19",
+    "note": "version + .full tail",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": "10.1101/2020.03.22.002386",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite": {
+      "doi": "10.1101/2020.03.22.002386",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1101/2020.03.22.002386",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "regex baseline": {
+      "doi": "10.1101/2020.03.22.002386v1.full",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     }
+    },
+    "url": "https://www.biorxiv.org/content/10.1101/2020.03.22.002386v1.full"
+   },
+   {
+    "expected": "10.1007/978-3-030-58452-8_13",
+    "id": "u20",
+    "note": "",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": "chapter/10.1007/978-3-030-58452-8_13",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "figcite": {
+      "doi": "10.1007/978-3-030-58452-8_13",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1007/978-3-030-58452-8_13",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1007/978-3-030-58452-8_13",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1007/978-3-030-58452-8_13",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://link.springer.com/chapter/10.1007/978-3-030-58452-8_13"
+   },
+   {
+    "expected": "10.1080/00031305.2016.1154108",
+    "id": "u21",
+    "note": "",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": "full/10.1080/00031305.2016.1154108",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "WRONG"
+     },
+     "figcite": {
+      "doi": "10.1080/00031305.2016.1154108",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1080/00031305.2016.1154108",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1080/00031305.2016.1154108",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1080/00031305.2016.1154108",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://www.tandfonline.com/doi/full/10.1080/00031305.2016.1154108"
+   },
+   {
+    "expected": "10.1021/acs.jcim.0c00942",
+    "id": "u22",
+    "note": "",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "FailureReason.unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite": {
+      "doi": "10.1021/acs.jcim.0c00942",
+      "error": null,
+      "note": "the URL itself (verified in CrossRef)",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.1021/acs.jcim.0c00942",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.1021/acs.jcim.0c00942",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.1021/acs.jcim.0c00942",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://pubs.acs.org/doi/10.1021/acs.jcim.0c00942"
+   },
+   {
+    "expected": "10.5281/zenodo.7654321",
+    "id": "u23",
+    "note": "DataCite DOI",
+    "source": "url-text",
+    "tools": {
+     "citation-url": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "candidate DOIs found but none resolved in CrossRef: 10.5281/zenodo.7654321 from the URL itself",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "figcite (URL text only)": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "metapub": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "get_generic_doi_from_link",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     },
+     "regex baseline": {
+      "doi": "10.5281/zenodo.7654321",
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "ok"
+     }
+    },
+    "url": "https://doi.org/10.5281/zenodo.7654321"
+   },
+   {
+    "expected": "10.48550/arXiv.2101.00001",
+    "id": "u24",
+    "note": "arXiv DataCite DOI",
+    "source": "convention",
+    "tools": {
+     "citation-url": {
+      "doi": null,
+      "error": null,
+      "note": "",
+      "other": "arxiv:2101.00001",
+      "refused": [],
+      "score": "partial"
+     },
+     "figcite": {
+      "doi": null,
+      "error": null,
+      "note": "no DOI in the URL, no publisher pattern matched, no PubMed/PMC id, no citation_doi meta tag",
+      "other": null,
+      "refused": [
+       "arxiv.org"
+      ],
+      "score": "miss"
+     },
+     "figcite (URL text only)": {
+      "doi": null,
+      "error": null,
+      "note": "no lookup",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "metapub": {
+      "doi": null,
+      "error": null,
+      "note": "unknown",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     },
+     "regex baseline": {
+      "doi": null,
+      "error": null,
+      "note": "plain DOI regex",
+      "other": null,
+      "refused": [],
+      "score": "miss"
+     }
+    },
+    "url": "https://arxiv.org/abs/2101.00001"
+   }
+  ],
+  "timing_ms": {
+   "citation-url": {
+    "max": 83.6127420000139,
+    "median": 0.3742750000128581
+   },
+   "figcite": {
+    "max": 3.5477139999784413,
+    "median": 0.7867890000170519
+   },
+   "figcite (URL text only)": {
+    "max": 0.02742399999533518,
+    "median": 0.01510299998130904
+   },
+   "metapub": {
+    "max": 70.47873900000923,
+    "median": 0.1754849999713315
+   },
+   "regex baseline": {
+    "max": 0.08171000001766515,
+    "median": 0.044741500005329726
+   }
+  }
+ }
+}
