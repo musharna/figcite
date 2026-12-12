@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite bib --check` no longer reports a bibliography clean when
+  ghostcite's answer holds no verdict.** It read ghostcite's JSON with
+  defaults, so an answer without a `findings` list (an error object, another
+  tool named `ghostcite`, a changed schema) printed "0 finding(s)" and exited
+  0. Such an answer is now an error (exit 1) that quotes it, and a count the
+  summary leaves out prints as `?` rather than `0`. Every ghostcite release
+  from 0.1.0 to 0.6.5 prints both halves, so its answers read as before.
 - **`figcite corpus build` no longer skips papers whose DOI is in Zotero's
   DOI field.** It read the library snapshot as if it were raw Zotero API
   items, so it found a DOI only where an item's url was a doi.org link. Every
