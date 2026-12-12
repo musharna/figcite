@@ -21,6 +21,7 @@ import inspect
 import pytest
 
 from figcite import zotero
+from figcite.crossref import LookupUnavailable
 
 TITLE = "Root hair growth needs a conserved auxin response factor"
 
@@ -261,3 +262,59 @@ def test_an_empty_library_is_said_to_be_empty(library):
     library.items = [item("K1", doi="10.5555/a")]
     assert zotero.resolve_title(TITLE, max_age_hours=5)["grounded"] is True
     assert library.asked == [5, 5]
+
+
+# ---------------------------------------------------------------------- resolve
+
+
+def test_resolve_marks_a_reachable_library_available_and_passes_the_age_on(library):
+    library.items = [item("K1", doi="10.5555/a")]
+
+    assert zotero.resolve(TITLE, max_age_hours=12) == {
+        **result(
+            "10.5555/a",
+            True,
+            "exact unique title match in Zotero (K1): Brock 2021",
+            [cand("K1", "10.5555/a", 100.0)],
+        ),
+        "available": True,
+    }
+    assert library.asked == [12]
+
+
+def test_an_unconfigured_library_is_unavailable_not_a_miss(monkeypatch, library):
+    """The control in the same test: configured, the same title resolves."""
+    library.items = [item("K1", doi="10.5555/a")]
+    assert zotero.resolve(TITLE)["available"] is True
+
+    def unconfigured(*a, **kw):
+        raise zotero.NotConfigured("no key here")
+
+    monkeypatch.setattr(zotero, "library", unconfigured)
+
+    assert zotero.resolve(TITLE) == {
+        "doi": None,
+        "grounded": False,
+        "available": False,
+        "evidence": "Zotero not configured (no key here)",
+        "candidates": [],
+    }
+
+
+def test_an_unreachable_library_is_unavailable_not_a_miss(monkeypatch, library):
+    """The control in the same test: reachable, the same title resolves."""
+    library.items = [item("K1", doi="10.5555/a")]
+    assert zotero.resolve(TITLE)["available"] is True
+
+    def unreachable(*a, **kw):
+        raise LookupUnavailable("Zotero returned 503; try again later")
+
+    monkeypatch.setattr(zotero, "library", unreachable)
+
+    assert zotero.resolve(TITLE) == {
+        "doi": None,
+        "grounded": False,
+        "available": False,
+        "evidence": "Zotero unreachable (Zotero returned 503; try again later) -- this is NOT a miss",
+        "candidates": [],
+    }
