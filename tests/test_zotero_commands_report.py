@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import http
 import json
+import os
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -268,3 +269,58 @@ def test_sync_without_credentials_fails_and_writes_nothing(api, capsys, tmp_path
     rc, out, err = _run(capsys, "sync")
     assert (rc, err) == (0, ""), err
     assert out.splitlines()[2] == "3 item(s), 3 resolvable to a DOI", out
+
+
+# --------------------------------------------------------- zotero configure
+
+CONFIGURE = ["configure", "--api-key", KEY, "--library-id", LIB, "--type", "group"]
+
+
+def _wrote(config) -> str:
+    return (
+        f"wrote {config} (mode 0600)\n"
+        "  background processes read this file directly. The clipboard watcher "
+        "is started by a Windows launcher whose shell inherits no exports, so a "
+        "shell-only export would leave the watcher unable to resolve anything.\n"
+    )
+
+
+def test_configure_writes_the_file_then_proves_it_with_a_fresh_fetch(api, capsys, tmp_path):
+    """A snapshot from a minute ago holds one item; Zotero holds three. Only a
+    fetch made in spite of the snapshot (`max_age_hours=0`) can report 3."""
+    config = tmp_path / "config" / "zotero.json"
+    snapshot = tmp_path / "zotero-cache" / f"group-{LIB}.json"
+    snapshot.parent.mkdir()
+    snapshot.write_text(json.dumps({"items": [{"key": "OLD", "title": "t", "doi": ""}]}))
+    a_minute_ago = snapshot.stat().st_mtime - 60
+    os.utime(snapshot, (a_minute_ago, a_minute_ago))
+    api.items = FIELD_ONLY
+
+    assert _run(capsys, *CONFIGURE) == (0, _wrote(config) + "  verified: 3 item(s) readable\n", "")
+    assert json.loads(config.read_text(encoding="utf-8")) == {
+        "api_key": KEY,
+        "library_id": LIB,
+        "library_type": "group",
+    }
+    assert config.stat().st_mode & 0o777 == 0o600
+    assert api.asked == [ITEMS_URL]
+    # The credentials just written are what `status` now reads.
+    assert _run(capsys, "status")[1].startswith(f"Zotero: configured  -> groups/{LIB}\n")
+
+
+def test_configure_keeps_the_file_but_says_the_key_was_refused(api, capsys, tmp_path):
+    config = tmp_path / "config" / "zotero.json"
+    api.status = 403
+
+    assert _run(capsys, *CONFIGURE) == (
+        1,
+        _wrote(config),
+        "  but the library could not be read: Zotero refused the API key (403). "
+        "The key may lack access to this library.\n",
+    )
+    assert json.loads(config.read_text(encoding="utf-8"))["api_key"] == KEY
+
+    # Positive control: once Zotero accepts the key, the same command verifies.
+    api.status = 200
+    api.items = MIXED
+    assert _run(capsys, *CONFIGURE) == (0, _wrote(config) + "  verified: 4 item(s) readable\n", "")
