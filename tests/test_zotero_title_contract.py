@@ -18,6 +18,7 @@ stand-in that keeps what it was asked.
 
 from __future__ import annotations
 
+import inspect
 
 import pytest
 
@@ -97,3 +98,106 @@ def test_the_title_is_cut_from_a_zotero_file_name_in_any_case(name):
 @pytest.mark.parametrize("nothing", ["", None, "  ", ".pdf"])
 def test_no_file_name_gives_no_title(nothing):
     assert zotero.title_from_pdf_name(nothing) == ""
+
+
+# ---------------------------------------------------------- resolve_page_title
+
+
+PAPER = {
+    "key": "AAA",
+    "title": "A conserved ARF-DNA interface underlies auxin response",
+    "doi": "10.1073/pnas.2501915122",
+    "doi_source": "doi-field",
+    "url": "",
+    "date": "2025-06-01",
+    "itemType": "journalArticle",
+    "creators": ["Rienstra", "Smith", "Jones"],
+}
+GROUNDED_EVIDENCE = "exact unique title match in Zotero (AAA): Rienstra et al. 2025"
+CANDIDATE = {
+    "doi": "10.1073/pnas.2501915122",
+    "title": "A conserved ARF-DNA interface underlies auxin response",
+    "year": 2025,
+    "container": "journalArticle",
+    "type": "journalArticle",
+    "score": 100.0,
+    "zotero_key": "AAA",
+    "short_cite": "Rienstra et al. 2025",
+    "source": "zotero",
+}
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """`library` replaced by a stand-in bound to its real signature, which
+    answers with the one paper and keeps the age limit of every call."""
+    calls: list[float | None] = []
+    sig = inspect.signature(zotero.library)
+
+    def library(*a, **kw):
+        bound = sig.bind(*a, **kw)
+        bound.apply_defaults()
+        calls.append(bound.arguments["max_age_hours"])
+        return [PAPER]
+
+    monkeypatch.setattr(zotero, "library", library)
+    return calls
+
+
+def test_the_age_limit_reaches_every_lookup(asked):
+    """A caller that asks for a snapshot no older than an hour gets one for
+    the literal title and for each trimmed form, not the week-long default."""
+    r = zotero.resolve_page_title("Quantum badger husbandry | Journal | Publisher", 1.5)
+
+    assert asked == [1.5, 1.5, 1.5]
+    assert r == {
+        "doi": None,
+        "grounded": False,
+        "evidence": "no Zotero item titled like "
+        "'Quantum badger husbandry | Journal | Publisher' (1 searched)",
+        "candidates": [],
+        "available": True,
+    }
+
+
+def test_a_literal_title_that_grounds_names_no_variant(asked):
+    r = zotero.resolve_page_title(PAPER["title"], max_age_hours=0.25)
+
+    assert asked == [0.25]
+    assert r == {
+        "doi": "10.1073/pnas.2501915122",
+        "grounded": True,
+        "evidence": GROUNDED_EVIDENCE,
+        "candidates": [CANDIDATE],
+        "available": True,
+    }
+
+
+def test_a_trimmed_title_that_grounds_names_the_form_it_matched_on(asked):
+    r = zotero.resolve_page_title(PAPER["title"] + " | PNAS")
+
+    assert asked == [None, None]
+    assert r == {
+        "doi": "10.1073/pnas.2501915122",
+        "grounded": True,
+        "evidence": GROUNDED_EVIDENCE + f" (matched on {PAPER['title']!r})",
+        "candidates": [CANDIDATE],
+        "available": True,
+    }
+
+
+@pytest.mark.parametrize("nothing", ["", "   "])
+def test_an_empty_tab_title_is_refused_as_too_short_without_a_lookup(asked, nothing):
+    """No variant to try, so the title itself is resolved, and refused by
+    name before the library is read. The control: a real title is looked up."""
+    assert zotero.resolve_page_title(nothing, max_age_hours=2) == {
+        "doi": None,
+        "grounded": False,
+        "evidence": f"title {nothing!r} too short to search the library with",
+        "candidates": [],
+        "available": True,
+    }
+    assert asked == []
+
+    assert zotero.resolve_page_title(PAPER["title"], max_age_hours=2)["grounded"] is True
+    assert asked == [2]
