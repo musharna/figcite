@@ -401,3 +401,36 @@ def test_install_with_no_start_leaves_powershell_one_question(monkeypatch, tmp_p
     assert got == {"ok": True, "vbs": VBS_WIN, "log": str(log), "hours": 3, "started": False}
     assert vbs.read_bytes() == _expected_vbs(log, "3").encode("ascii")
     assert seen == [ASK_STARTUP]
+
+
+# ---------------------------------------------------------------------- stop
+
+
+STOP_SCRIPT = (
+    "\n"
+    + autostart._MATCH_SUPERVISOR
+    + " |\n"
+    + "  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\n"
+    + "Start-Sleep -Milliseconds 500\n"
+    + autostart._MATCH_WATCHERS
+    + " |\n"
+    + "  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\n"
+    + 'Write-Output "STOPPED"\n'
+)
+
+
+def test_stop_sends_the_supervisor_kill_then_the_watcher_kill_and_reads_the_sentinel(
+    monkeypatch,
+):
+    """The whole script (the supervisor first, or its loop revives the
+    watcher), and the whole result: confirmed, then a run that never reached
+    its last line, with PowerShell's stderr trimmed."""
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout="STOPPED\r\n", stderr="  \r\n"),
+        _cp(stdout="", stderr="  Get-CimInstance : Access denied\r\n", returncode=1),
+    )
+
+    assert autostart.stop() == {"ok": True, "stderr": ""}
+    assert autostart.stop() == {"ok": False, "stderr": "Get-CimInstance : Access denied"}
+    assert seen == [(STOP_SCRIPT, 120)] * 2
