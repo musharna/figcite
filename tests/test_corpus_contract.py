@@ -19,14 +19,18 @@ answers from a queue, and conftest blocks sockets besides.
 from __future__ import annotations
 
 import http
+import io
+import random
 import sqlite3
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 import requests
+from PIL import Image, ImageDraw
 from requests.adapters import HTTPAdapter
 
-from figcite import corpus, pmc
+from figcite import corpus, match, pmc
 
 
 @pytest.fixture()
@@ -258,3 +262,88 @@ def test_can_compare_dhash_refuses_a_hash_with_no_signal_and_accepts_one_with_an
     test handed either in; a stored row can carry both (an image that failed
     to hash, a hand-edited audit row)."""
     assert corpus.can_compare_dhash(dh) is comparable
+
+
+# -------------------------------------------------------- write_descriptors
+
+needs_cv2 = pytest.mark.skipif(not match.opencv_available(), reason="opencv not installed")
+
+
+def _textured(seed: int, size: tuple[int, int] = (480, 480), shapes: int = 300) -> Image.Image:
+    """Enough edges that ORB finds more keypoints than its default cap of 500
+    keeps, so a detector built without figcite's own cap is visibly another."""
+    rnd = random.Random(seed)
+    im = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(im)
+    for _ in range(shapes):
+        x, y = rnd.randrange(size[0] - 30), rnd.randrange(size[1] - 30)
+        w, h = rnd.randrange(6, 30), rnd.randrange(6, 30)
+        col = (rnd.randrange(256), rnd.randrange(256), rnd.randrange(256))
+        (d.rectangle if rnd.random() < 0.5 else d.ellipse)([x, y, x + w, y + h], fill=col)
+    return im
+
+
+def _png(img: Image.Image) -> bytes:
+    b = io.BytesIO()
+    img.save(b, "PNG")
+    return b.getvalue()
+
+
+def _orb(blob: bytes):
+    """What a query computes for the same bytes, the reference the cache must equal."""
+    import cv2
+
+    return cv2.ORB.create(nfeatures=match.ORB_FEATURES).detectAndCompute(match._decode(blob), None)
+
+
+@needs_cv2
+def test_write_descriptors_caches_exactly_what_a_query_would_compute(where):
+    """The file holds two arrays, `desc` and `pts`, equal to what `match`
+    computes from the same bytes with the same keypoint cap, and the points
+    as float32 pairs. A detector built with OpenCV's default cap (500) and
+    points stored as float64 both survived: no test looked inside the file."""
+    import numpy as np
+
+    blob = _png(_textured(1))
+    kp, desc = _orb(blob)
+    assert len(kp) > 500, "premise: more keypoints than ORB's default cap keeps"
+
+    assert corpus.write_descriptors("PMC1/f1.png", blob) is True
+
+    path = where["DESCRIPTOR_DIR"] / "PMC1" / "f1.png.npz"
+    assert corpus.descriptor_path("PMC1/f1.png") == path
+    assert sorted(p.relative_to(where["DESCRIPTOR_DIR"]) for p in _files(where)) == [
+        Path("PMC1/f1.png.npz")
+    ]
+    with np.load(path) as z:
+        assert sorted(z.files) == ["desc", "pts"]
+        assert z["desc"].dtype == np.uint8
+        assert np.array_equal(z["desc"], desc)
+        assert z["pts"].dtype == np.float32
+        assert z["pts"].shape == (len(kp), 2)
+        assert np.array_equal(z["pts"], np.asarray([k.pt for k in kp], dtype=np.float32))
+
+
+@needs_cv2
+def test_a_second_figure_of_the_same_paper_is_cached_beside_the_first(where):
+    """The paper's folder already exists the second time; that is not an error."""
+    assert corpus.write_descriptors("PMC1/f1.png", _png(_textured(1))) is True
+    assert corpus.write_descriptors("PMC1/f2.png", _png(_textured(2))) is True
+    assert sorted(p.name for p in _files(where)) == ["f1.png.npz", "f2.png.npz"]
+
+
+@needs_cv2
+def test_bytes_that_are_not_an_image_cache_nothing_and_say_so(where):
+    """Undecodable bytes are "could not look", reported False with no file,
+    not True with no file. Positive control in the same test: an image
+    written next to it is cached and reported True."""
+    assert corpus.write_descriptors("PMC1/broken.png", b"<html>Not Found</html>") is False
+    assert _files(where) == []
+
+    assert corpus.write_descriptors("PMC1/f1.png", _png(_textured(1))) is True
+    assert [p.name for p in _files(where)] == ["f1.png.npz"]
+
+
+def _files(where) -> list[Path]:
+    root = where["DESCRIPTOR_DIR"]
+    return sorted(p for p in root.rglob("*") if p.is_file()) if root.exists() else []
