@@ -35,8 +35,24 @@ def _stage(tmp_path, monkeypatch, inference, name="clip-1"):
     return png
 
 
+def _refuse_record_for(monkeypatch):
+    """`record_for` for a test whose confirm must be refused before it runs.
+
+    The real one asks CrossRef for any DOI. conftest's socket guard admits
+    loopback, so behind a loopback HTTPS proxy a guard that let the confirm
+    through sent a real request, and the test failed on the network error,
+    not on its own assertion (mutants 3-6, 9 and 62 of `confirm`, issue #19).
+    """
+
+    def reached(*a, **kw):
+        raise AssertionError(f"a refused confirm reached record_for{a!r}")
+
+    monkeypatch.setattr(service, "record_for", reached)
+
+
 def test_a_guessed_doi_is_refused_without_an_explicit_doi(tmp_path, monkeypatch):
     """Merely displaying a guess must never be enough to confirm it."""
+    _refuse_record_for(monkeypatch)
     _stage(
         tmp_path,
         monkeypatch,
@@ -81,8 +97,14 @@ def _fake_record_for(doi, cite, url, *, confirmed, kind, detail, adapted_from=No
 )
 def test_confirm_refuses_more_than_one_selector(tmp_path, monkeypatch, kwargs):
     _stage(tmp_path, monkeypatch, {"candidates": [{"doi": "10.1/a"}]})
+    _refuse_record_for(monkeypatch)
     with pytest.raises(ValueError):
         service.confirm("staged:clip-1.png", **kwargs)
+
+    # Positive control: the first of the two, alone, is accepted.
+    monkeypatch.setattr(service, "record_for", _fake_record_for)
+    one = dict([next(iter(kwargs.items()))])
+    assert service.confirm("staged:clip-1.png", **one).record.doi == "10.1/a"
 
 
 def test_zero_selectors_means_use_this_item_s_own_grounded_doi(tmp_path, monkeypatch):
@@ -146,6 +168,7 @@ def test_confirm_refuses_to_file_with_nothing_to_confirm_with(tmp_path, monkeypa
         monkeypatch,
         {"kind": "browser", "candidates": [], "error": "CrossRef unreachable"},
     )
+    _refuse_record_for(monkeypatch)
     pending_json = Path(str(png)[:-4] + ".pending.json")
     assert pending_json.exists(), "fixture sanity check"
 
