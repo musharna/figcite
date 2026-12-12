@@ -142,3 +142,48 @@ def test_dismiss_refuses_a_confirmed_record_and_names_what_was_accepted(citation
     # Positive control: unconfirmed again, the same call dismisses it.
     _filed()
     assert service.dismiss(f"filed:{SHA}", reason="oops").dismissed == "oops"
+
+
+# -------------------------------------------------------------- _raw_staged
+
+
+def _staging(tmp_path, monkeypatch, *names):
+    import json
+
+    from PIL import Image
+
+    staging = tmp_path / "staging"
+    staging.mkdir(exist_ok=True)
+    for name in names:
+        png = staging / name
+        Image.new("RGB", (6, 4), (200, 40, 40)).save(png)
+        (staging / (name[:-4] + ".pending.json")).write_text(
+            json.dumps({"png": str(png), "capture": {"process": name}, "inference": {}}),
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(service.clipboard, "staging_dirs", lambda: (None, staging))
+    return staging
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "staged:clip-2.png:x",  # a split at every colon reads clip-2.png out of this
+        "staged:staged:clip-2.png",  # a split at the last colon reads clip-2.png out of this
+        "staged:clip-2",
+        "staged:",
+    ],
+)
+def test_raw_staged_takes_exactly_the_name_after_the_first_colon(tmp_path, monkeypatch, bad):
+    staging = _staging(tmp_path, monkeypatch, "clip-1.png", "clip-2.png")
+
+    with pytest.raises(KeyError) as e:
+        service._raw_staged(bad)
+    assert e.value.args == (f"no staged capture {bad!r}",)
+
+    # Positive control: the ref it was made from names that capture, whole.
+    assert service._raw_staged("staged:clip-2.png") == {
+        "png": str(staging / "clip-2.png"),
+        "capture": {"process": "clip-2.png"},
+        "inference": {},
+    }
