@@ -214,6 +214,10 @@ def test_six_records_of_six_dois_are_ambiguous_with_five_candidates(library):
         candidates=[cand(f"K{n}", f"10.5555/{n}", 100.0) for n in range(1, 6)],
     )
 
+    # The control: the same title, once one record with a DOI holds it, grounds.
+    library.items = [item("K1", doi="10.5555/a")]
+    assert zotero.resolve_title(TITLE)["grounded"] is True
+
 
 def test_an_exact_title_with_no_doi_is_one_candidate_with_no_doi(library):
     library.items = [item("K1", date="")]
@@ -222,6 +226,10 @@ def test_an_exact_title_with_no_doi_is_one_candidate_with_no_doi(library):
         evidence="exact title match in Zotero (K1) but that item has no DOI recorded",
         candidates=[cand("K1", "", 100.0, year=None, cite="Brock")],
     )
+
+    # The control: the same title, once one record with a DOI holds it, grounds.
+    library.items = [item("K1", doi="10.5555/a")]
+    assert zotero.resolve_title(TITLE)["grounded"] is True
 
 
 def test_six_partial_matches_are_five_candidates_to_confirm(library):
@@ -238,6 +246,10 @@ def test_six_partial_matches_are_five_candidates_to_confirm(library):
         ],
     )
 
+    # The control: the same title, once one record with a DOI holds it, grounds.
+    library.items = [item("K1", doi="10.5555/a")]
+    assert zotero.resolve_title(TITLE)["grounded"] is True
+
 
 def test_a_miss_quotes_the_first_sixty_characters_of_the_title(library):
     library.items = [item("K1", doi="10.5555/a")]
@@ -249,6 +261,9 @@ def test_a_miss_quotes_the_first_sixty_characters_of_the_title(library):
         "'Quantum badger husbandry in zero gravity, with an appendix o' (1 searched)"
     )
     assert library.asked == [0]
+
+    # The control: the title the same library does hold grounds.
+    assert zotero.resolve_title(TITLE)["grounded"] is True
 
 
 def test_an_empty_library_is_said_to_be_empty(library):
