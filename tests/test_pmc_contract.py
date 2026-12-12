@@ -434,3 +434,72 @@ def test_retry_does_not_ask_again_after_a_failure_that_is_not_a_status(net, erro
     net.clock.now = 200.0
     assert pmc._get_with_retry(NCBI) == b"ok"
     assert net.log == [get(NCBI), get(NCBI)]
+
+
+# =============================================================== figures_of
+
+FULLTEXT_URL = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5383700/fullTextXML"
+
+# The parts of a JATS fullTextXML that `figures_of` reads, in Europe PMC's
+# shape. Figure 1's caption links out with an `ext-link` that carries an
+# xlink:href of its own, and its thumbnail comes BEFORE the image, as some
+# publishers order them.
+FULLTEXT = b"""<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+<body><sec><title>Results</title>
+<fig id="F1" position="float">
+  <label>Figure 1</label>
+  <caption>
+    <title>Evolution of the thing.</title>
+    <p>Data are at <ext-link ext-link-type="uri" xlink:href="https://example.org/data">example.org</ext-link> and in <italic>Table 1</italic></p>
+  </caption>
+  <graphic content-type="thumb" xlink:href="fpls-08-00491-g0001.gif"/>
+  <graphic xlink:href="fpls-08-00491-g0001.jpg"/>
+  <graphic xlink:href="fpls-08-00491-g0001-hires.jpg"/>
+</fig>
+<fig id="F2" position="float">
+  <caption><p>Unlabelled.</p></caption>
+  <graphic/>
+  <graphic xlink:href="fpls-08-00491-g0002.jpg"/>
+</fig>
+<fig id="F3"><label>Figure 3</label><graphic content-type="thumb" xlink:href="g3.gif"/></fig>
+<fig id="F4"><label>Figure 4</label><caption><p>Described, not drawn.</p></caption></fig>
+</sec></body>
+</article>"""
+
+
+def test_figures_of_lists_each_figure_once_with_its_label_caption_and_image(net):
+    """One FigureRef per figure that has an image: the first graphic that is
+    not a thumbnail and carries a file name, never a link in the caption.
+    A figure with no label has an empty one; the caption is every piece of
+    the figure's text, label included, joined by single spaces. A figure
+    with only a thumbnail, or no graphic at all, is not listed."""
+    net.wire.replies = [(200, FULLTEXT)]
+
+    assert pmc.figures_of("PMC5383700") == [
+        pmc.FigureRef(
+            label="Figure 1",
+            filename="fpls-08-00491-g0001.jpg",
+            caption=("Figure 1 Evolution of the thing. Data are at example.org and in Table 1"),
+        ),
+        pmc.FigureRef(label="", filename="fpls-08-00491-g0002.jpg", caption="Unlabelled."),
+    ]
+    assert net.log == [get(FULLTEXT_URL)]
+
+
+def test_figures_of_raises_when_the_full_text_cannot_be_fetched(net):
+    """No full text is a failure for `corpus.build` to report, not an article
+    without figures. Positive control in the same test: the next article's
+    figures are read."""
+    net.wire.replies = [(404, b""), (200, FULLTEXT)]
+
+    with pytest.raises(requests.exceptions.HTTPError) as failed:
+        pmc.figures_of("PMC5383700")
+    assert str(failed.value) == http_error(404, FULLTEXT_URL)
+
+    net.clock.now += 10.0
+    assert [f.filename for f in pmc.figures_of("PMC5383700")] == [
+        "fpls-08-00491-g0001.jpg",
+        "fpls-08-00491-g0002.jpg",
+    ]
+    assert net.log == [get(FULLTEXT_URL), get(FULLTEXT_URL)]
