@@ -146,3 +146,74 @@ def test_an_xmp_step_that_hands_find_dois_a_non_string_is_not_swallowed(tmp_path
 
     monkeypatch.undo()
     assert discover_doi(pdf) == (XMP_DOI, "pdf XMP packet")  # positive control
+
+
+class _Work:
+    """CrossRef's reply to `/works/{doi}`, the network replaced."""
+
+    status_code = 200
+
+    def __init__(self, doi):
+        self._doi = doi
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return {
+            "status": "ok",
+            "message-type": "work",
+            "message": {
+                "DOI": self._doi,
+                "type": "journal-article",
+                "title": ["A paper whose DOI is in its XMP"],
+                "author": [{"given": "Ada", "family": "Okafor"}],
+                "issued": {"date-parts": [[2024]]},
+                "container-title": ["Journal of Provenance"],
+            },
+        }
+
+
+def test_figcite_grab_files_the_xmp_doi_confirmed(tmp_path, monkeypatch, capsys):
+    """Through the command a user runs: the XMP DOI is the one CrossRef is
+    asked about and the one filed, with its evidence. Positive control and
+    refusal: the same page with no packet still exits 1, "no DOI found"."""
+    from figcite import cli, crossref
+    from figcite.provenance import read_embedded
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(cli.TRACEBACK_ENV, raising=False)
+    monkeypatch.setattr(crossref, "CACHE", tmp_path / "crossref-cache")
+    asked = []
+
+    def fake_get(url, **kw):
+        asked.append(url)
+        return _Work(url.rpartition("/works/")[2])
+
+    monkeypatch.setattr(crossref, "throttled_get", fake_get)
+    _pdf(tmp_path / "xmp.pdf", xmp=_xmp(XMP_DOI))
+    _pdf(tmp_path / "plain.pdf")
+
+    rc = cli.main(["grab", "xmp.pdf", "--page", "1", "--dpi", "72", "-o", "fig.png"])
+    out, err = capsys.readouterr()
+
+    assert (rc, err) == (0, ""), out
+    assert out.splitlines()[0] == f"DOI {XMP_DOI}  (found in pdf XMP packet)"
+    assert asked == [f"https://api.crossref.org/works/{XMP_DOI}"]
+    rec = read_embedded((tmp_path / "fig.png").read_bytes())
+    assert rec is not None
+    assert (rec.doi, rec.confirmed, rec.source_kind, rec.source_detail["doi_evidence"]) == (
+        XMP_DOI,
+        True,
+        "pdf-crop",
+        "pdf XMP packet",
+    )
+
+    rc = cli.main(["grab", "plain.pdf", "--page", "1", "--dpi", "72", "-o", "plain.png"])
+    out, err = capsys.readouterr()
+
+    assert (rc, err) == (1, "")
+    assert out.splitlines()[0] == (
+        "no DOI found: no DOI in metadata, XMP, or the first 2 pages of text"
+    )
+    assert asked == [f"https://api.crossref.org/works/{XMP_DOI}"]
