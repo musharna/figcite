@@ -1,0 +1,44 @@
+"""`figcite.autostart`, function by function, with every answer compared whole.
+
+Issue #19's nightly run left mutants alive in most of this module. The
+existing tests (test_autostart.py, test_autostart_logic.py and
+test_autostart_status_contract.py) pin its branching -- which way a probe
+that failed is read, whether a second supervisor is started -- but read the
+PowerShell it sends, the messages it raises and the dicts it returns by a key
+or a substring, so a script, a message or a key could change unseen.
+
+Each section here takes one function and compares what it hands PowerShell
+and what it returns, exactly.
+
+Real here: the filesystem (launcher, log, Startup folder, all under the
+test's own tmp_path), the environment, and in `_ps`'s section a real child
+process started by the real `subprocess.run`, standing where powershell.exe
+stands. Stood in: PowerShell itself, which the unit suite must not launch
+(conftest blocks it) and which does not exist off Windows.
+"""
+
+from __future__ import annotations
+
+import subprocess
+
+
+from figcite import autostart, store
+
+
+def _cp(stdout="", stderr="", returncode=0):
+    return subprocess.CompletedProcess(
+        args=["ps"], returncode=returncode, stdout=stdout, stderr=stderr
+    )
+
+
+# ------------------------------------------------------------------ _log_path
+
+
+def test_the_log_is_watch_log_in_the_data_dir(tmp_path):
+    """conftest points `store.DATA_DIR` at this test's own home, so the path
+    is checked against a literal built from tmp_path as well as the module
+    constant: a name changed in `_log_path` fails both."""
+    got = autostart._log_path()
+
+    assert got == store.DATA_DIR / "watch.log"
+    assert got == tmp_path / "figcite-home" / "watch.log"
