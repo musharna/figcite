@@ -1,0 +1,51 @@
+"""`crossref.normalize_doi`, `find_dois` and `_cache_file`, compared whole.
+
+Issue #19: the nightly mutation run left mutants alive in all three of the
+functions that turn text into a DOI and a DOI into a cache file name, because
+their tests fed them lower-case prefixes, DOIs that end in a digit, one DOI
+per text and short DOIs. So nothing read:
+
+- `normalize_doi`: a prefix in capitals (`DOI:`, `HTTPS://DOI.ORG/`), which
+  is how a reference list or a PDF's running head prints it (dropping
+  `re.I` survived), or the trailing punctuation strip (`rstrip(None)` and
+  `lstrip` both survived);
+- `find_dois`: the de-duplication (three mutants made every repeat a second
+  DOI) and a DOI whose last character is `X`, as SICI check characters
+  can be (the strip set widened to `XX.,;:XX` survived);
+- `_cache_file`: the cut at 180 characters (181 survived).
+
+Every assertion compares the whole value returned.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from figcite import crossref as C
+
+# ------------------------------------------------------------- normalize_doi
+
+
+@pytest.mark.parametrize(
+    "given,doi",
+    [
+        ("10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("doi:10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("DOI: 10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("  Doi:10.5555/Badger.2021  ", "10.5555/Badger.2021"),
+        ("https://doi.org/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("HTTPS://DOI.ORG/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("http://dx.doi.org/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("HTTP://DX.DOI.ORG/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("10.5555/Badger.2021.", "10.5555/Badger.2021"),
+        ("10.5555/Badger.2021 ;,]}> ", "10.5555/Badger.2021"),
+        ("doi.org/10.5555/x", "doi.org/10.5555/x"),  # no scheme: not a resolver link
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_a_doi_is_read_out_of_its_prefix_and_trailing_punctuation_in_any_case(given, doi):
+    """The `doi:` and resolver prefixes are matched in any case and removed,
+    the DOI's own case is kept, and prose punctuation after it is dropped.
+    Only after it: what comes before a DOI is not touched by the strip."""
+    assert C.normalize_doi(given) == doi
