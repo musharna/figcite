@@ -136,3 +136,32 @@ def test_git_head_that_times_out_is_no_commit(monkeypatch, tmp_path):
     assert mplhook._git_head(str(tmp_path)) is None
     # Positive control: the same stand-in's next answer is a commit, and is used.
     assert mplhook._git_head(str(tmp_path)) == "def456"
+
+
+# ------------------------------------------------------- _busy and _handling
+
+
+def test_busy_is_false_not_merely_falsy_on_a_thread_that_never_claimed_it():
+    """`_busy() -> bool`. A thread that never claimed the flag has no
+    `in_hook` attribute at all, so the answer there is the getattr default;
+    `None` would pass every `if _busy():` and still break the annotation the
+    function promises (and `_handling` would then restore `None`)."""
+    import threading
+
+    seen = []
+
+    def probe():
+        seen.append(mplhook._busy())
+        with mplhook._handling():
+            seen.append(mplhook._busy())
+            with mplhook._handling():
+                seen.append(mplhook._busy())
+            seen.append(mplhook._busy())
+        seen.append(mplhook._busy())
+        seen.append(getattr(mplhook._state, "in_hook", "absent"))
+
+    t = threading.Thread(target=probe)
+    t.start()
+    t.join()
+    assert seen == [False, True, True, True, False, False]
+    assert [type(v) for v in seen] == [bool] * 6
