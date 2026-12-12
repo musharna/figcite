@@ -578,3 +578,66 @@ def test_embed_image_stages_its_png_beside_the_destination_and_removes_it(tmp_pa
         P.embed_image(Image.new("RGB", (12, 12)), str(tmp_path / "bad.png"), bad)
     assert saved == [(str(tmp_path / "bad.png.tmp.png"), "PNG")]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["out.png", "out.png.figcite.json"]
+
+
+# ----------------------------------------------------------- read_embedded
+
+
+def _png_with(chunk: str | None, description: str | None) -> bytes:
+    from PIL import PngImagePlugin
+
+    im = Image.new("RGB", (24, 16), (40, 90, 140))
+    meta = PngImagePlugin.PngInfo()
+    if chunk is not None:
+        meta.add_text(P.TEXT_KEY, chunk)
+    ex = im.getexif()
+    if description is not None:
+        ex[P.EXIF_IMAGE_DESCRIPTION] = description
+    buf = io.BytesIO()
+    im.save(buf, "PNG", pnginfo=meta, exif=ex.tobytes())
+    return buf.getvalue()
+
+
+def _recovered(citation: str, blob: bytes) -> P.Record:
+    return P.Record(
+        citation=citation,
+        confirmed=False,
+        note="recovered from JPEG EXIF; full record not embeddable in JPEG",
+        sha256=P.sha256_bytes(blob),
+        dhash=P.dhash_bytes(blob),
+    )
+
+
+def test_read_embedded_recovers_a_jpeg_citation_as_an_unconfirmed_record_of_its_bytes(tmp_path):
+    """The note's wording and the record's hashes (`r.sha256 = None`,
+    `r.dhash = None`) survived: the JPEG test read the citation, the flag and
+    the word JPEG. The hashes are what lets the recovered record be matched
+    to the file and to its re-encoded copies."""
+    src = tmp_path / "in.jpg"
+    Image.new("RGB", (24, 16), (200, 120, 40)).save(src, "JPEG")
+    out = tmp_path / "out.jpg"
+    P.embed(src, out, P.Record(citation="Ng (2020). Cells 1: 2.", confirmed=True))
+    blob = out.read_bytes()
+
+    assert P.read_embedded(blob) == _recovered("Ng (2020). Cells 1: 2.", blob)
+
+
+@pytest.mark.parametrize(
+    "chunk",
+    ['{"doi": "10.1/x"', '{"doi": ["10.1/x"]}', '["not", "a", "record"]'],
+    ids=["not-json", "wrong-type", "not-an-object"],
+)
+def test_read_embedded_falls_back_past_a_figcite_chunk_that_is_not_a_record(chunk):
+    """`r = ""` in place of `r = None` after a chunk that does not parse
+    survived (the next line then reads `"".sha256` and raises): no test
+    embedded a broken chunk. A chunk that is not a record is no record, so
+    the EXIF description, when there is one, is read instead."""
+    with_desc = _png_with(chunk, "Ng (2020).")
+    without = _png_with(chunk, None)
+
+    assert P.read_embedded(with_desc) == _recovered("Ng (2020).", with_desc)
+    assert P.read_embedded(without) is None
+    # Positive control: a chunk that IS a record is read, and wins over EXIF.
+    good = _png_with('{"doi": "10.1/x"}', "Ng (2020).")
+    expected = P.Record(doi="10.1/x", sha256=P.sha256_bytes(good), dhash=P.dhash_bytes(good))
+    assert P.read_embedded(good) == expected
