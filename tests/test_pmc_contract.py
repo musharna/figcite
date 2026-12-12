@@ -503,3 +503,72 @@ def test_figures_of_raises_when_the_full_text_cannot_be_fetched(net):
         "fpls-08-00491-g0002.jpg",
     ]
     assert net.log == [get(FULLTEXT_URL), get(FULLTEXT_URL)]
+
+
+# =============================================================== s3_prefix
+
+S3 = "https://pmc-oa-opendata.s3.amazonaws.com"
+PREFIXES_URL = f"{S3}/?list-type=2&delimiter=/&prefix=PMC5383700."
+
+
+def listing(*prefixes: bytes, name: bytes = b"pmc-oa-opendata") -> bytes:
+    """An S3 ListObjectsV2 reply for `prefix=PMC5383700.` with delimiter `/`:
+    the request's own prefix echoed, then one CommonPrefixes per folder."""
+    common = b"".join(b"<CommonPrefixes><Prefix>%s</Prefix></CommonPrefixes>" % p for p in prefixes)
+    return (
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<Name>%s</Name><Prefix>PMC5383700.</Prefix><KeyCount>%d</KeyCount>"
+        b"<MaxKeys>1000</MaxKeys><Delimiter>/</Delimiter><IsTruncated>false</IsTruncated>"
+        b"%s</ListBucketResult>" % (name, len(prefixes), common)
+    )
+
+
+def test_s3_prefix_is_the_highest_version_by_number_not_by_spelling(net):
+    """Version 10 is newer than version 9, though "9" sorts after "10"."""
+    net.wire.replies = [
+        (200, listing(b"PMC5383700.1/", b"PMC5383700.10/", b"PMC5383700.2/", b"PMC5383700.9/"))
+    ]
+
+    assert pmc.s3_prefix("PMC5383700") == "PMC5383700.10/"
+    assert net.log == [get(PREFIXES_URL)]
+
+
+def test_s3_prefix_skips_every_folder_whose_name_does_not_end_in_a_version(net):
+    """Only `<anything>.<digits>/` is a version. The request's own echo
+    (`PMC5383700.`), a version with letters in it and a folder with no dot
+    at all are skipped, not read as a version and not crashed on. A reply
+    that is not clean UTF-8 is still read: the bad byte is replaced, not
+    raised."""
+    net.wire.replies = [
+        (
+            200,
+            listing(
+                b"PMC5383700.2/",
+                b"PMC5383700.30X/",
+                b"PMC5383700.4a/",
+                b"PMC5383700./",
+                b"unversioned/",
+                name=b"pmc-oa-opendata \xff\xfe latin-1 \xe9",
+            ),
+        )
+    ]
+
+    assert pmc.s3_prefix("PMC5383700") == "PMC5383700.2/"
+    assert net.log == [get(PREFIXES_URL)]
+
+
+def test_s3_prefix_is_none_for_an_article_with_no_version_in_the_bucket(net):
+    """Absence is an answer: an article outside the open-access bucket has
+    no prefix. The PMCID is quoted into the query, so it cannot add
+    parameters of its own. Positive control in the same test: an article
+    that is in the bucket has its prefix."""
+    net.wire.replies = [(200, listing()), (200, listing(b"PMC5383700.1/"))]
+
+    assert pmc.s3_prefix("PMC1&delimiter=x") is None
+    net.clock.now += 10.0
+    assert pmc.s3_prefix("PMC5383700") == "PMC5383700.1/"
+    assert net.log == [
+        get(f"{S3}/?list-type=2&delimiter=/&prefix=PMC1%26delimiter%3Dx."),
+        get(PREFIXES_URL),
+    ]
