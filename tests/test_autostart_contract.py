@@ -35,6 +35,22 @@ def _cp(stdout="", stderr="", returncode=0):
     )
 
 
+def _ps_answers(monkeypatch, *answers):
+    """Stand in for `_ps`: each call gets the next answer, in order, and the
+    script and timeout it was handed are kept. Running out of answers fails
+    the test: an unexpected extra call to PowerShell is a finding."""
+    seen = []
+    queue = list(answers)
+
+    def fake(script, timeout=120):
+        seen.append((script, timeout))
+        assert queue, f"an unexpected PowerShell call: {script!r}"
+        return queue.pop(0)
+
+    monkeypatch.setattr(autostart, "_ps", fake)
+    return seen
+
+
 # ------------------------------------------------------------------ _log_path
 
 
@@ -148,3 +164,24 @@ def test_ps_runs_the_shell_with_its_flags_and_returns_text(monkeypatch, tmp_path
     autostart._ps("Get-Date", timeout=7)
 
     assert timeouts == [120, 7]
+
+
+# ---------------------------------------------------------- _startup_dir_win
+
+
+def test_the_startup_folder_is_asked_of_windows_by_name(monkeypatch):
+    """The exact question, and the folder it answers with, trimmed. A refusal
+    is an error that carries PowerShell's own stderr, trimmed, in the same
+    test as the answer that succeeds."""
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout="  C:\\Users\\Jane Doe\\Startup\r\n"),
+        _cp(stdout="", stderr="  Access is denied.\r\n", returncode=1),
+    )
+
+    assert autostart._startup_dir_win() == "C:\\Users\\Jane Doe\\Startup"
+    with pytest.raises(RuntimeError) as err:
+        autostart._startup_dir_win()
+
+    assert str(err.value) == "could not locate the Startup folder: Access is denied."
+    assert seen == [("[Environment]::GetFolderPath('Startup')", 120)] * 2
