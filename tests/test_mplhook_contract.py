@@ -16,13 +16,20 @@ repository: it is the one other process this module talks to.
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import subprocess
+import sys
+import types
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
-from figcite import mplhook
+from figcite import mplhook, store
+from figcite.provenance import Record
 
 # --------------------------------------------------------------------- helpers
 
@@ -62,6 +69,103 @@ def repo(tmp_path) -> tuple[Path, str]:
     head = _git(r, "rev-parse", "HEAD")
     assert len(head) == 40, head
     return r, head
+
+
+def _png() -> bytes:
+    """A small PNG with structure in it, so its dhash is not all zeros."""
+    im = Image.new("RGB", (32, 24))
+    im.putdata(
+        [((x * 8) % 256, (y * 10) % 256, ((x + y) * 5) % 256) for y in range(24) for x in range(32)]
+    )
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture
+def mpl(monkeypatch):
+    """A stand-in `matplotlib.figure` whose `Figure.savefig` writes a real PNG.
+
+    It records every call it receives and returns a value of its own, so what
+    the patch passes through and hands back can be compared exactly. The
+    module's patch state is restored afterwards whatever a test did to it.
+    """
+    calls: list = []
+
+    class Figure:
+        def savefig(self, fname, *args, **kwargs):
+            calls.append((self, fname, args, kwargs))
+            data = _png()
+            if isinstance(fname, (str, os.PathLike)):
+                Path(fname).write_bytes(data)
+            else:
+                fname.write(data)
+            return f"returned-{len(calls)}"
+
+    fig_mod = types.ModuleType("matplotlib.figure")
+    fig_mod.Figure = Figure  # type: ignore[attr-defined]
+    mpl_mod = types.ModuleType("matplotlib")
+    mpl_mod.figure = fig_mod  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "matplotlib", mpl_mod)
+    monkeypatch.setitem(sys.modules, "matplotlib.figure", fig_mod)
+    monkeypatch.setattr(mplhook, "_ORIGINAL", None)
+    monkeypatch.setattr(mplhook, "_DEFAULTS", {})
+    return SimpleNamespace(Figure=Figure, original=Figure.savefig, calls=calls)
+
+
+@pytest.fixture
+def manifest(tmp_path, monkeypatch) -> Path:
+    """A manifest of this test's own, so every row in it is this test's."""
+    home = tmp_path / "home"
+    monkeypatch.setattr(store, "DATA_DIR", home)
+    monkeypatch.setattr(store, "MANIFEST", home / "manifest.jsonl")
+    monkeypatch.setattr(store, "STAGING", home / "staging")
+    monkeypatch.setattr(store, "LIBRARY", home / "library")
+    return home / "manifest.jsonl"
+
+
+def _rows(manifest: Path) -> list[dict]:
+    if not manifest.exists():
+        return []
+    return [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+
+
+HEAD = "0123456789abcdef0123456789abcdef01234567"
+UTC, LOCAL = "2026-03-04T05:06:07+00:00", "2026-03-04T06:06:07+01:00"
+
+
+@pytest.fixture
+def ctx(tmp_path, monkeypatch):
+    """Fixed build context: cwd, commit, clock and the running script.
+
+    `_git_head` is replaced by a recorder (the real one is pinned above), so
+    which directory each caller asks about is observed rather than assumed.
+    """
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    asked: list = []
+
+    def fake_head(cwd):
+        asked.append(cwd)
+        return HEAD
+
+    monkeypatch.setattr(mplhook, "_git_head", fake_head)
+    monkeypatch.setattr(mplhook, "now_stamps", lambda: (UTC, LOCAL))
+    main = types.ModuleType("__main__")
+    main.__file__ = os.path.join("scripts", "plot_panels.py")  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "__main__", main)
+    return SimpleNamespace(
+        work=work,
+        asked=asked,
+        main=main,
+        script=str(work / "scripts" / "plot_panels.py"),
+    )
+
+
+def _record(**over) -> dict:
+    """A manifest row as JSON: Record's defaults, with these fields set."""
+    return {**json.loads(Record().to_json()), **over}
 
 
 # ------------------------------------------------------------------ _git_head
@@ -165,3 +269,80 @@ def test_busy_is_false_not_merely_falsy_on_a_thread_that_never_claimed_it():
     t.join()
     assert seen == [False, True, True, True, False, False]
     assert [type(v) for v in seen] == [bool] * 6
+
+
+# ------------------------------------------- install, uninstall, installed
+
+
+def test_install_patches_figure_savefig_once_and_uninstall_restores_it(mpl):
+    Figure = mpl.Figure
+    assert mplhook.installed() is False
+
+    mplhook.install()
+    assert Figure.savefig is mplhook._wrapped
+    assert mplhook._ORIGINAL is mpl.original
+    assert mplhook.installed() is True
+
+    # Idempotent: a second install keeps the real function as the original,
+    # so uninstall cannot restore a wrapper.
+    mplhook.install(cite="Again")
+    assert mplhook._ORIGINAL is mpl.original
+
+    mplhook.uninstall()
+    assert Figure.savefig is mpl.original
+    assert mplhook._ORIGINAL is None
+    assert mplhook.installed() is False
+
+    # Uninstalling when nothing is installed leaves matplotlib alone.
+    mplhook.uninstall()
+    assert Figure.savefig is mpl.original
+
+
+def test_install_defaults_are_this_work_no_dataset_no_note_strict(mpl):
+    """What a bare `install()` files under, and that it fails loudly.
+
+    "This work" is the citation bibtex and the deck writers key own work on;
+    strict is the promise that a provenance failure is never silent.
+    """
+    mplhook.install()
+    assert mplhook._DEFAULTS == {"cite": "This work", "dataset": None, "note": "", "strict": True}
+
+
+def test_install_keeps_what_it_was_given_and_a_reinstall_replaces_it(mpl):
+    mplhook.install(cite="Smith 2020", dataset="rnaseq_v3", note="panel A", strict=False)
+    assert mplhook._DEFAULTS == {
+        "cite": "Smith 2020",
+        "dataset": "rnaseq_v3",
+        "note": "panel A",
+        "strict": False,
+    }
+    mplhook.install(cite="Jones 2021")
+    assert mplhook._DEFAULTS == {"cite": "Jones 2021", "dataset": None, "note": "", "strict": True}
+
+
+def test_a_bare_install_files_this_work_and_fails_loudly(mpl, manifest, ctx, tmp_path, monkeypatch):
+    """The defaults above, observed where they matter: in the row filed and in
+    what a failure does."""
+    mplhook.install()
+    fig = mpl.Figure()
+    out = tmp_path / "a.png"
+    fig.savefig(str(out))
+    [row] = _rows(manifest)
+    assert (row["citation"], row["short_cite"], row["note"]) == ("This work", "This work", "")
+    assert row["source_detail"]["dataset"] is None
+
+    def boom(*_a, **_kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "register_existing", boom)
+    with pytest.raises(mplhook.RegistrationError):
+        fig.savefig(str(tmp_path / "b.png"))
+
+
+# ---------------------------------------------------------------- _target_path
+
+
+def test_target_path_is_the_path_for_a_name_and_none_for_a_stream(tmp_path):
+    assert mplhook._target_path("x/y.png") == "x/y.png"
+    assert mplhook._target_path(tmp_path / "z.png") == str(tmp_path / "z.png")
+    assert mplhook._target_path(io.BytesIO()) is None
