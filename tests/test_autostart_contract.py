@@ -51,6 +51,27 @@ def _ps_answers(monkeypatch, *answers):
     return seen
 
 
+def _probe(match: str) -> str:
+    """The script `_enumerate` sends for a match, written out here rather than
+    rebuilt from the module, so a change to its tail fails by name."""
+    return (
+        match
+        + " |\n"
+        + '  ForEach-Object { Write-Output ("PROC " + $_.ProcessId + " " + $_.CreationDate) }\n'
+        + 'Write-Output "PROBE_OK"\n'
+    )
+
+
+STARTUP = "C:\\Users\\REX\\Startup"
+VBS_WIN = "C:\\Users\\REX\\Startup\\figcite-watch.vbs"
+# What `install` and `start` ask PowerShell to run: the launcher, hidden.
+START_SCRIPT = (
+    "Start-Process wscript.exe -ArgumentList "
+    "'\"C:\\Users\\REX\\Startup\\figcite-watch.vbs\"' -WindowStyle Hidden; Write-Output STARTED"
+)
+ASK_STARTUP = ("[Environment]::GetFolderPath('Startup')", 120)
+
+
 # ------------------------------------------------------------------ _log_path
 
 
@@ -285,3 +306,98 @@ def test_the_installed_launcher_is_found_in_startup_only_when_it_is_there(monkey
     monkeypatch.setattr(autostart, "_startup_dir_win", no_startup)
     assert autostart.installed_path() is None
     assert len(asked) == 2
+
+
+# ------------------------------------------------------------------- install
+
+
+def _install_machine(monkeypatch, tmp_path):
+    """A machine with no Startup folder on the WSL side yet and a data dir two
+    levels below anything that exists, so every `mkdir` must make parents.
+    Returns the launcher's WSL path, the log, and the Windows paths that were
+    turned into WSL ones."""
+    _vbs_machine(monkeypatch)
+    home = tmp_path / "two" / "levels" / "home"
+    monkeypatch.setattr(store, "DATA_DIR", home)
+    vbs = tmp_path / "mnt" / "c" / "Users" / "REX" / "Startup" / autostart.VBS_NAME
+    asked = []
+
+    def to_wsl(p):
+        asked.append(p)
+        return str(vbs)
+
+    monkeypatch.setattr(autostart, "win_to_wsl", to_wsl)
+    assert not (tmp_path / "two").exists() and not (tmp_path / "mnt").exists()
+    return vbs, home / "watch.log", asked
+
+
+def test_install_writes_the_launcher_and_the_log_then_starts_it(monkeypatch, tmp_path):
+    """The first install on a machine: every PowerShell call in order, the
+    launcher's bytes, an empty log, and the whole result. Then the same
+    install again with the supervisor it started running: the launcher is
+    rewritten, the log is kept, and nothing is started twice."""
+    vbs, log, asked = _install_machine(monkeypatch, tmp_path)
+    sup = _probe(autostart._MATCH_SUPERVISOR)
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout=STARTUP + "\r\n"),
+        _cp(stdout="PROBE_OK\r\n"),
+        _cp(stdout="STARTED\r\n"),
+        _cp(stdout=STARTUP + "\r\n"),
+        _cp(stdout="PROC 4240 12/10/2026 09:14:58\r\nPROBE_OK\r\n"),
+    )
+
+    got = autostart.install(hours=1.5, start_now=True)
+
+    assert got == {"ok": True, "vbs": VBS_WIN, "log": str(log), "hours": 1.5, "started": True}
+    assert vbs.read_bytes() == _expected_vbs(log, "1.5").encode("ascii")
+    assert log.read_bytes() == b""
+    assert asked == [VBS_WIN]
+    assert seen == [ASK_STARTUP, (sup, 120), (START_SCRIPT, 120)]
+
+    log.write_text("=== figcite watch session 2026-12-10T09:14:58+00:00 ===\n", encoding="utf-8")
+    again = autostart.install(hours=1.5, start_now=True)
+
+    assert again == {**got, "started": False}
+    assert vbs.read_bytes() == _expected_vbs(log, "1.5").encode("ascii")
+    assert log.read_text(encoding="utf-8").startswith("=== figcite watch session")
+    assert seen[3:] == [ASK_STARTUP, (sup, 120)]
+
+
+def test_install_defaults_to_a_24h_deadline_and_starting_now(monkeypatch, tmp_path):
+    """`install()` as the CLI's defaults reach it: a 24h deadline in the
+    launcher and the result, and a supervisor started. A Start-Process that
+    does not confirm is reported as not started, in the same test as the one
+    that does."""
+    vbs, log, _ = _install_machine(monkeypatch, tmp_path)
+    sup = _probe(autostart._MATCH_SUPERVISOR)
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout=STARTUP),
+        _cp(stdout="PROBE_OK"),
+        _cp(stdout="STARTED"),
+        _cp(stdout=STARTUP),
+        _cp(stdout="PROBE_OK"),
+        _cp(stdout="", stderr="The system cannot find the file specified.", returncode=1),
+    )
+
+    got = autostart.install()
+
+    assert got == {"ok": True, "vbs": VBS_WIN, "log": str(log), "hours": 24.0, "started": True}
+    assert vbs.read_bytes() == _expected_vbs(log, "24").encode("ascii")
+
+    assert autostart.install()["started"] is False
+    assert seen == [ASK_STARTUP, (sup, 120), (START_SCRIPT, 120)] * 2
+
+
+def test_install_with_no_start_leaves_powershell_one_question(monkeypatch, tmp_path):
+    """`--no-start`: the launcher is written and nothing is probed or
+    started; the only PowerShell call is the Startup lookup."""
+    vbs, log, _ = _install_machine(monkeypatch, tmp_path)
+    seen = _ps_answers(monkeypatch, _cp(stdout=STARTUP))
+
+    got = autostart.install(hours=3, start_now=False)
+
+    assert got == {"ok": True, "vbs": VBS_WIN, "log": str(log), "hours": 3, "started": False}
+    assert vbs.read_bytes() == _expected_vbs(log, "3").encode("ascii")
+    assert seen == [ASK_STARTUP]
