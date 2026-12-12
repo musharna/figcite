@@ -563,3 +563,246 @@ def test_register_written_file_returns_the_record_it_filed(mpl, manifest, ctx):
     assert isinstance(rec, Record)
     assert _rows(manifest) == [json.loads(rec.to_json())]
     assert _rows(manifest) == [_auto_row(ctx, out, cite="Smith 2020", dataset="d", note="n")]
+
+
+# --------------------------------------------------------------------- savefig
+
+
+class _StubFig:
+    """Anything with `savefig(path, **kw)`: what the helper asks of a figure.
+    Records each call and whether figcite had claimed the save at the time."""
+
+    def __init__(self):
+        self.calls: list = []
+
+    def savefig(self, path, **kwargs):
+        self.calls.append((path, kwargs, mplhook._busy()))
+        Path(path).write_bytes(_png())
+
+
+def _helper_row(ctx, out: Path, **over) -> dict:
+    blob = out.read_bytes()
+    base = dict(
+        sha256=sha256_bytes(blob),
+        dhash=dhash_bytes(blob),
+        citation="This work",
+        short_cite="This work",
+        source_kind="generated",
+        source_detail={
+            "generated_by": ctx.script,
+            "cwd": str(ctx.work),
+            "git_commit": HEAD,
+            "dataset": None,
+        },
+        captured_utc=UTC,
+        captured_local=LOCAL,
+        confirmed=True,
+    )
+    return _record(**{**base, **over})
+
+
+def test_savefig_stamps_files_and_sidecars_one_exact_record(manifest, ctx):
+    fig = _StubFig()
+    (ctx.work / "figs").mkdir()
+    rec = mplhook.savefig(
+        fig,
+        os.path.join("figs", "out.png"),
+        cite="Smith 2020",
+        doi="10.1234/abc",
+        dataset="rnaseq_v3",
+        note="panel A",
+    )
+    assert fig.calls == [
+        (
+            os.path.join("figs", "out.png"),
+            {
+                "metadata": {
+                    "Software": "figcite",
+                    "Copyright": "Smith 2020",
+                    "Comment": "panel A",
+                    "Creation Time": LOCAL,
+                    "Source": "https://doi.org/10.1234/abc",
+                    "Title": "git:0123456789ab",
+                },
+                "dpi": 300,
+                "bbox_inches": "tight",
+            },
+            True,
+        )
+    ]
+    assert mplhook._busy() is False, "the claim on the save ends with it"
+    assert ctx.asked == [str(ctx.work)]
+
+    out = ctx.work / "figs" / "out.png"
+    want = _helper_row(
+        ctx,
+        out,
+        doi="10.1234/abc",
+        citation="Smith 2020",
+        short_cite="Smith 2020",
+        source_detail={
+            "generated_by": ctx.script,
+            "cwd": str(ctx.work),
+            "git_commit": HEAD,
+            "dataset": "rnaseq_v3",
+        },
+        note="panel A",
+    )
+    assert isinstance(rec, Record)
+    assert json.loads(rec.to_json()) == want
+    assert _rows(manifest) == [want]
+    sidecar = ctx.work / "figs" / "out.png.figcite.json"
+    assert json.loads(sidecar.read_text(encoding="utf-8")) == want
+    assert sorted(os.listdir(ctx.work / "figs")) == ["out.png", "out.png.figcite.json"]
+    assert os.listdir(ctx.work) == ["figs"], "nothing is written anywhere else"
+
+
+def test_savefig_defaults_with_no_doi_and_no_repository(manifest, ctx, monkeypatch):
+    """No DOI and no commit: no Source or Title chunk at all (not an empty
+    one), "This work" as the citation, and the row says there was no commit."""
+    monkeypatch.setattr(mplhook, "_git_head", lambda cwd: ctx.asked.append(cwd))
+    fig = _StubFig()
+    rec = mplhook.savefig(fig, "out.png")
+    assert fig.calls == [
+        (
+            "out.png",
+            {
+                "metadata": {
+                    "Software": "figcite",
+                    "Copyright": "This work",
+                    "Comment": "",
+                    "Creation Time": LOCAL,
+                },
+                "dpi": 300,
+                "bbox_inches": "tight",
+            },
+            True,
+        )
+    ]
+    want = _helper_row(
+        ctx,
+        ctx.work / "out.png",
+        source_detail={
+            "generated_by": ctx.script,
+            "cwd": str(ctx.work),
+            "git_commit": None,
+            "dataset": None,
+        },
+    )
+    assert json.loads(rec.to_json()) == want
+    assert _rows(manifest) == [want]
+
+
+def test_savefig_empty_cite_is_this_work_and_a_commit_titles_the_png(manifest, ctx):
+    fig = _StubFig()
+    rec = mplhook.savefig(fig, "out.png", cite="")
+    assert fig.calls[0][1]["metadata"] == {
+        "Software": "figcite",
+        "Copyright": "This work",
+        "Comment": "",
+        "Creation Time": LOCAL,
+        "Title": "git:0123456789ab",
+    }
+    assert json.loads(rec.to_json()) == _helper_row(ctx, ctx.work / "out.png")
+
+
+def test_savefig_keeps_the_callers_savefig_options(manifest, ctx):
+    fig = _StubFig()
+    mplhook.savefig(fig, "out.png", dpi=72, bbox_inches=None, transparent=True)
+    [(_path, kwargs, _busy)] = fig.calls
+    assert {k: v for k, v in kwargs.items() if k != "metadata"} == {
+        "dpi": 72,
+        "bbox_inches": None,
+        "transparent": True,
+    }
+
+
+def test_savefig_names_the_script_it_is_given_and_can_skip_the_manifest(manifest, ctx):
+    """`script=` is recorded as given; `register=False` still stamps, sidecars
+    and returns the record, and only the manifest is left alone."""
+    fig = _StubFig()
+    rec = mplhook.savefig(fig, "out.png", script="analysis/run.py", register=False)
+    want = _helper_row(
+        ctx,
+        ctx.work / "out.png",
+        source_detail={
+            "generated_by": "analysis/run.py",
+            "cwd": str(ctx.work),
+            "git_commit": HEAD,
+            "dataset": None,
+        },
+    )
+    assert json.loads(rec.to_json()) == want
+    assert json.loads((ctx.work / "out.png.figcite.json").read_text(encoding="utf-8")) == want
+    assert _rows(manifest) == []
+    # Positive control: the same call with the default files the row.
+    mplhook.savefig(fig, "out.png", script="analysis/run.py")
+    assert _rows(manifest) == [want]
+
+
+@pytest.mark.parametrize("main_file", [None, ""], ids=["no __file__", "empty __file__"])
+def test_savefig_in_an_interactive_session_is_generated_by_interactive(
+    manifest, ctx, monkeypatch, main_file
+):
+    if main_file is None:
+        monkeypatch.delattr(ctx.main, "__file__")
+    else:
+        monkeypatch.setattr(ctx.main, "__file__", main_file)
+    rec = mplhook.savefig(_StubFig(), "out.png")
+    assert rec.source_detail["generated_by"] == str(ctx.work / "interactive")
+    assert _rows(manifest) == [
+        _helper_row(
+            ctx,
+            ctx.work / "out.png",
+            source_detail={
+                "generated_by": str(ctx.work / "interactive"),
+                "cwd": str(ctx.work),
+                "git_commit": HEAD,
+                "dataset": None,
+            },
+        )
+    ]
+
+
+# ------------------------------------------------------- the real matplotlib
+
+
+def test_real_matplotlib_writes_exactly_the_stamped_chunks(manifest, ctx):
+    """The stand-ins above encode a belief about matplotlib; this reads back
+    what matplotlib actually writes into the PNG for that metadata."""
+    pytest.importorskip("matplotlib")
+    from matplotlib.figure import Figure
+
+    fig = Figure(figsize=(2, 1.5))
+    fig.subplots().plot([1, 2, 3], [3, 1, 2])
+    rec = mplhook.savefig(fig, "out.png", cite="Smith 2020", doi="10.1234/abc", note="panel A")
+    with Image.open(ctx.work / "out.png") as im:
+        assert im.text == {
+            "Software": "figcite",
+            "Copyright": "Smith 2020",
+            "Comment": "panel A",
+            "Creation Time": LOCAL,
+            "Source": "https://doi.org/10.1234/abc",
+            "Title": "git:0123456789ab",
+        }
+        assert [round(v) for v in im.info["dpi"]] == [300, 300]
+    assert _rows(manifest) == [json.loads(rec.to_json())]
+    assert rec.sha256 == sha256_bytes((ctx.work / "out.png").read_bytes())
+
+
+def test_real_matplotlib_figure_savefig_files_one_whole_row(manifest, ctx):
+    pytest.importorskip("matplotlib")
+    from matplotlib.figure import Figure
+
+    pristine = Figure.savefig
+    mplhook.install(cite="Smith 2020", dataset="d", note="n")
+    try:
+        fig = Figure(figsize=(2, 1.5))
+        fig.subplots().plot([1, 2, 3], [3, 1, 2])
+        assert fig.savefig("a.png") is None
+    finally:
+        mplhook.uninstall()
+    assert Figure.savefig is pristine
+    assert _rows(manifest) == [
+        _auto_row(ctx, ctx.work / "a.png", cite="Smith 2020", dataset="d", note="n")
+    ]
