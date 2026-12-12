@@ -14,11 +14,13 @@ input is accepted.
 
 from __future__ import annotations
 
+import io
 import json
 import time
 from datetime import datetime, timezone
 
 import pytest
+from PIL import Image
 
 from figcite import provenance as P
 
@@ -244,3 +246,32 @@ def test_display_with_no_citation_shows_the_capture_context():
     assert P.Record().display() == "(no citation)  [UNCONFIRMED]"
     # ...and a citation, when there is one, is what is shown.
     assert P.Record(citation="Ng (2020).", confirmed=True).display() == "Ng (2020)."
+
+
+# ------------------------------------------------------------- dhash_bytes
+
+
+def _stripes(period: int, w: int = 90, h: int = 40) -> bytes:
+    im = Image.new("L", (w, h))
+    im.putdata([255 if (x // period) % 2 else 0 for _y in range(h) for x in range(w)])
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_dhash_of_fine_stripes_is_the_lanczos_hash():
+    """`resize(..., None)` and `resize(...)` (Pillow's default filter,
+    bicubic) survived: every test image was flat or a ramp, which every
+    filter shrinks alike.
+
+    Stripes 7 pixels wide, shrunk from 90 to 9 columns, alias differently
+    under each filter: bicubic gives 3333333333333333, 24 bits from the
+    Lanczos hash. Every dhash in an existing manifest and corpus was made
+    with Lanczos, so a hash made any other way stops matching them.
+    """
+    assert P.dhash_bytes(_stripes(7)) == "5151515151515151"
+    # The same picture hashed the same way again: the value is the picture's.
+    assert P.dhash_bytes(_stripes(7)) == "5151515151515151"
+    # Positive control that the stripes are what is read: another width
+    # hashes to another value.
+    assert P.dhash_bytes(_stripes(6)) == "4141414141414141"
