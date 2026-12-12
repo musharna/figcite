@@ -98,3 +98,49 @@ def test_a_short_cite_has_no_year_when_the_record_has_none(creators, date, cite)
     """A record with no year in its date is cited by its authors alone, not
     "Brock None"."""
     assert zotero._short_cite(item("K", date=date, creators=creators)) == cite
+
+
+# ------------------------------------------------------------------- _candidate
+
+
+def test_a_candidate_carries_every_field_of_its_record():
+    rec = item("K1", doi="10.5555/a", date="c. 1998", itype="book", creators=("Brock", "Dachs"))
+
+    assert zotero._candidate(rec, "exact-title") == cand(
+        "K1", "10.5555/a", 100.0, year=1998, itype="book", cite="Brock & Dachs 1998"
+    )
+    assert zotero._candidate(rec, "contains-title") == cand(
+        "K1", "10.5555/a", 60.0, year=1998, itype="book", cite="Brock & Dachs 1998"
+    )
+    assert zotero._candidate(rec, "anything else") == cand(
+        "K1", "10.5555/a", 40.0, year=1998, itype="book", cite="Brock & Dachs 1998"
+    )
+
+
+def test_a_candidate_of_a_bare_record_is_empty_not_a_placeholder():
+    """A snapshot written by an older figcite, or edited by hand, can lack any
+    of these fields. A missing one is empty, never text that could be shown
+    as a title or matched as a DOI."""
+    assert zotero._candidate({}, "exact-title") == {
+        "doi": "",
+        "title": "",
+        "year": None,
+        "container": "",
+        "type": "",
+        "score": 100.0,
+        "zotero_key": "",
+        "short_cite": "",
+        "source": "zotero",
+    }
+    nulls = {"key": None, "title": None, "doi": None, "date": None, "itemType": None}
+    assert zotero._candidate(nulls, "contains-title") == {
+        "doi": "",
+        "title": "",
+        "year": None,
+        "container": "",
+        "type": "",
+        "score": 60.0,
+        "zotero_key": "",
+        "short_cite": "",
+        "source": "zotero",
+    }
