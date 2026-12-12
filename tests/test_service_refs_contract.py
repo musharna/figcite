@@ -214,3 +214,91 @@ def test_a_thumbnail_is_an_rgb_png_scaled_to_fit(tmp_path, monkeypatch):
     with pytest.raises(KeyError) as e:
         service.thumbnail("staged:clip-9.png")
     assert e.value.args == ("no staged capture 'staged:clip-9.png'",)
+
+
+# ---------------------------------------------------- _resolve_ref_to_path
+
+
+def _in_library(sha, name="okafor-2019--fig2.png", **record):
+    """A library image and the sidecar `provenance.embed` would write for it."""
+    from PIL import Image
+
+    from figcite.provenance import write_sidecar
+
+    store.LIBRARY.mkdir(parents=True, exist_ok=True)
+    img = store.LIBRARY / name
+    Image.new("RGB", (8, 6), (0, 90, 0)).save(img)
+    rec = Record(sha256=sha, dhash="0f" * 8, source_kind="pdf-crop", confirmed=True, **record)
+    write_sidecar(img, rec)
+    store.put(rec)
+    return img
+
+
+def test_a_filed_or_sha_ref_resolves_to_the_library_file_its_sidecar_names():
+    """The record itself stores no path; the sidecar carrying its sha is the
+    only pointer to the file."""
+    _in_library("11" * 32, name="other.png")
+    img = _in_library(SHA)
+
+    assert service._resolve_ref_to_path(f"filed:{SHA}") == img
+    assert service._resolve_ref_to_path(f"sha:{SHA}") == img
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        f"filed:{SHA}:x",  # a split at every colon reads SHA out of this
+        f"sha:{SHA}:x",
+        f"sha:sha:{SHA}",  # a split at the last colon reads SHA out of this
+        f"filed:filed:{SHA}",
+    ],
+)
+def test_a_ref_with_more_than_the_sha_names_no_record(bad):
+    img = _in_library(SHA)
+
+    with pytest.raises(KeyError) as e:
+        service._resolve_ref_to_path(bad)
+    assert e.value.args == (f"no manifest record {bad!r}",)
+
+    assert service._resolve_ref_to_path(f"sha:{SHA}") == img
+
+
+@pytest.mark.parametrize("bad", [SHA, f"library:{SHA}", "", "staged", "Filed:" + SHA])
+def test_a_ref_of_no_known_kind_is_refused_by_name(bad):
+    """No prefix, an unknown one, or one in the wrong case: none is guessed at."""
+    img = _in_library(SHA)
+
+    with pytest.raises(KeyError) as e:
+        service._resolve_ref_to_path(bad)
+    assert e.value.args == (f"unrecognized ref {bad!r}",)
+
+    assert service._resolve_ref_to_path(f"filed:{SHA}") == img
+
+
+def test_a_registered_figure_resolves_to_the_file_it_was_registered_from(tmp_path):
+    """`figcite register` records a figure without copying it, so there is
+    no library file; the path its record stores is the answer, while that
+    file exists, and LibraryFileMissing once it does not."""
+    from PIL import Image
+
+    original = tmp_path / "project" / "fig2.png"
+    original.parent.mkdir()
+    Image.new("RGB", (8, 6), (0, 0, 90)).save(original)
+    store.put(
+        Record(
+            sha256=SHA,
+            dhash="0f" * 8,
+            source_kind="generated",
+            confirmed=True,
+            source_detail={"original_file": str(original)},
+        )
+    )
+
+    assert service._resolve_ref_to_path(f"sha:{SHA}") == original
+
+    original.unlink()
+    with pytest.raises(service.LibraryFileMissing) as e:
+        service._resolve_ref_to_path(f"sha:{SHA}")
+    assert e.value.args == (
+        f"manifest has a record for sha256={SHA!r} but no library file carries it",
+    )
