@@ -8,8 +8,10 @@ reproduced from an earlier paper; use --adapted-from for that.
 
 from __future__ import annotations
 
+import html
 import math
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -34,13 +36,21 @@ def discover_doi(pdf: str | os.PathLike, scan_pages: int = 2) -> tuple[Optional[
             hits = find_dois(v)
             if hits:
                 return hits[0], f"pdf metadata field '{k}'"
+        # The packet's TEXT. `xref_xml_metadata()` is its xref number, an int,
+        # which this step once read and lost in the handler below (issue #19).
+        # Only the library call is guarded: PyMuPDF can raise reading it, and
+        # the page text may still hold the DOI. tests/test_pdf_xmp_doi.py
         try:
-            xmp = doc.xref_xml_metadata()
-            hits = find_dois(xmp or "")
-            if hits:
-                return hits[0], "pdf XMP packet"
+            xmp = doc.get_xml_metadata()
         except Exception:
-            pass
+            xmp = ""
+        # Markup to spaces, then entities decoded. A DOI may hold `<` and `>`
+        # (SICI DOIs do), so read raw, `<prism:doi>10.1/x</prism:doi>` is the
+        # "DOI" `10.1/x</prism:doi>`; in XML a literal `<` or `>` is markup,
+        # and one inside a value is written `&lt;`/`&gt;`, which decodes after.
+        hits = find_dois(html.unescape(re.sub(r"[<>\"']", " ", xmp)))
+        if hits:
+            return hits[0], "pdf XMP packet"
         for pno in range(min(scan_pages, doc.page_count)):
             hits = find_dois(str(doc[pno].get_text()))
             if hits:
