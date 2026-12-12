@@ -326,3 +326,93 @@ def test_the_real_matcher_finds_a_real_indexed_figure(tmp_path, no_tabs):
             "evidence": True,
         }
     ]
+
+
+# --------------------------------------------------------------- duplicates
+
+FLAT_REASON = (
+    "this image has too little gradient to compare -- a flat fill hashes the "
+    "same as any other flat fill, so a match would mean nothing"
+)
+
+
+@pytest.fixture
+def dup_calls(monkeypatch):
+    sig = inspect.signature(corpus.duplicates_of)
+    real = corpus.duplicates_of
+    seen: list[dict] = []
+
+    def spy(*a, **kw):
+        bound = sig.bind(*a, **kw)
+        bound.apply_defaults()
+        seen.append(dict(bound.arguments))
+        return real(*a, **kw)
+
+    monkeypatch.setattr(corpus, "duplicates_of", spy)
+    return seen
+
+
+def _index_shared_figure(blob):
+    conn = corpus.connect()
+    for pmcid, doi, lic in (("PMC1", "10.1/credited", "CC BY"), ("PMC2", "10.1/elsewhere", "CC0")):
+        corpus.upsert(conn, _row(pmcid, "Figure 1", "", doi=doi, blob=blob, licence=lic))
+
+
+def test_a_figure_in_another_paper_is_reported_whole(tmp_path, dup_calls):
+    blob = _textured(1)
+    _index_shared_figure(blob)
+    q = _query(tmp_path, blob)
+
+    assert service.duplicates(str(q), credited_doi="10.1/credited") == {
+        "others": [
+            {"doi": "10.1/elsewhere", "pmcid": "PMC2", "label": "Figure 1", "licence": "CC0"}
+        ],
+        "reason": "",
+    }
+    assert dup_calls == [{"image_bytes": blob, "credited_doi": "10.1/credited"}]
+
+
+def test_with_no_credited_doi_every_paper_is_another(tmp_path, dup_calls):
+    blob = _textured(1)
+    _index_shared_figure(blob)
+
+    got = service.duplicates(str(_query(tmp_path, blob)))
+
+    assert [o["doi"] for o in got["others"]] == ["10.1/credited", "10.1/elsewhere"]
+    assert dup_calls == [{"image_bytes": blob, "credited_doi": ""}]
+
+
+def test_no_other_paper_says_so(tmp_path, dup_calls):
+    _index_shared_figure(_textured(1))
+
+    assert service.duplicates(str(_query(tmp_path, _textured(2)))) == {
+        "others": [],
+        "reason": "no other indexed paper carries this figure",
+    }
+
+
+def test_a_flat_image_is_not_compared_and_says_why(tmp_path, dup_calls):
+    _index_shared_figure(_textured(1))
+    flat = io.BytesIO()
+    Image.new("RGB", (64, 64), "red").save(flat, "PNG")
+
+    assert service.duplicates(str(_query(tmp_path, flat.getvalue()))) == {
+        "others": [],
+        "reason": FLAT_REASON,
+    }
+    assert dup_calls == []
+
+
+def test_a_ref_is_looked_up_and_its_file_compared(tmp_path, dup_calls):
+    blob = _textured(1)
+    _index_shared_figure(blob)
+    sha = _in_library(blob)
+
+    for ref in (f"sha:{sha}", f"filed:{sha}"):
+        got = service.duplicates(ref, credited_doi="10.1/credited")
+        assert [o["doi"] for o in got["others"]] == ["10.1/elsewhere"]
+    assert [c["image_bytes"] for c in dup_calls] == [blob, blob]
+
+    with pytest.raises(KeyError) as e:
+        service.duplicates("staged:nothing.png")
+    assert e.value.args == ("no staged capture 'staged:nothing.png'",)
