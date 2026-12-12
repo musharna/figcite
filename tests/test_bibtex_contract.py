@@ -108,3 +108,15 @@ def test_cite_key_tries_each_suffix_once_in_order_and_claims_the_first_free():
 
 def test_cite_key_without_a_taken_set_gives_the_bare_key_every_time():
     assert [bibtex.cite_key(_rec()) for _ in range(3)] == ["harris2020"] * 3
+
+
+# ----------------------------------------------------------- _authors_field
+
+
+def test_authors_field_joins_escaped_names_with_and_and_is_empty_without_any():
+    rec = _rec(authors=["Harris, Charles R.", "O'Neil & Sons, Ltd_", "van der Waals, J."])
+    assert bibtex._authors_field(rec) == (
+        "Harris, Charles R. and O'Neil \\& Sons, Ltd\\_ and van der Waals, J."
+    )
+    assert bibtex._authors_field(_rec(authors=["Solo, Han"])) == "Solo, Han"
+    assert bibtex._authors_field(_rec(authors=[])) == ""
