@@ -725,3 +725,28 @@ def test_write_sidecar_writes_utf8_whatever_the_locale(tmp_path):
     assert out["record"] is None
     assert (tmp_path / "fig.jpg.figcite.json").read_bytes() == expected
     assert P.read_sidecar(image) == _ACCENTED
+
+
+def test_read_sidecar_reads_utf8_whatever_the_locale(tmp_path):
+    """`encoding=None` and no encoding survived. In a C locale they decode
+    the UTF-8 file as ASCII, fail, and the failure is read as "no sidecar":
+    the record is silently not found.
+
+    Positive control in the same test: a missing sidecar and one that is
+    not a record both read as None in both processes, and a present one
+    reads as itself in both.
+    """
+    image = tmp_path / "fig.png"
+    P.write_sidecar(image, _ACCENTED)
+    absent = tmp_path / "absent.png"
+    broken = tmp_path / "broken.png"
+    (tmp_path / "broken.png.figcite.json").write_text('{"doi": [1]}', encoding="utf-8")
+
+    assert P.read_sidecar(image) == _ACCENTED
+    assert P.read_sidecar(absent) is None
+    assert P.read_sidecar(broken) is None
+
+    there = json.loads(_ACCENTED.to_json())
+    assert _sidecar_under_ascii_locale("read", str(image))["record"] == there
+    assert _sidecar_under_ascii_locale("read", str(absent))["record"] is None
+    assert _sidecar_under_ascii_locale("read", str(broken))["record"] is None
