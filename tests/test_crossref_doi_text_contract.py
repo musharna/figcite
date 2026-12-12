@@ -80,3 +80,28 @@ def test_a_doi_that_ends_in_x_keeps_its_x_and_only_prose_punctuation_is_trimmed(
 @pytest.mark.parametrize("text", ["", None, "no identifier here", "10.12/too-short-a-prefix"])
 def test_text_with_no_doi_lists_none(text):
     assert C.find_dois(text) == []
+
+
+# ------------------------------------------------------------- _cache_file
+
+
+def test_the_cache_file_is_the_lower_cased_doi_made_safe_and_cut_at_180_characters(
+    tmp_path, monkeypatch
+):
+    """One file per DOI under `CACHE`: the DOI lower-cased, every character
+    but letters, digits, `.`, `_` and `-` made `_`, cut at 180 characters so
+    a long SICI DOI still makes a legal file name. A cut at 181 survived."""
+    monkeypatch.setattr(C, "CACHE", tmp_path)
+
+    assert C._cache_file("10.5555/Badger.2021") == tmp_path / "10.5555_badger.2021.json"
+    assert (
+        C._cache_file("10.1002/(SICI)1097-0177(200005)218:1<235::AID-DVDY21>3.0.CO;2-X")
+        == tmp_path / "10.1002__sici_1097-0177_200005_218_1_235__aid-dvdy21_3.0.co_2-x.json"
+    )
+
+    long = "10.5555/" + "Ab" * 100  # 208 characters
+    name = ("10.5555_" + "ab" * 100)[:180]
+    assert len(name) == 180
+    assert C._cache_file(long) == tmp_path / f"{name}.json"
+    # Exactly 180 is not cut.
+    assert C._cache_file(long[:180]) == tmp_path / f"{name}.json"
