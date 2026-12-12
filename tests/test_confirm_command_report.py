@@ -1,0 +1,140 @@
+"""`figcite confirm`, asserted whole, through the real service.
+
+Issue #19 (the nightly mutation run) counted 8 of `cmd_confirm`'s mutants
+alive, and mutmut 3.8.1 run on `figcite.cli`, before this file, left the same
+8. tests/test_cli_confirm_characterization.py reads this command's output by
+substring, which a line wrapped in other text still contains, and a refused
+`--pick` read as `str(KeyError)` -- the message in quotes -- still contains
+its message. Nothing passed `--own-work` or `-o` to `confirm` at all, so
+dropping either on the way to the service went unseen.
+
+Here a capture really sits in a staging folder (the documented
+`FIGCITE_STAGING_WIN` override), the store is the test's own (conftest), and
+the service and its filing are the real code. None of these routes asks
+CrossRef: own work and a typed citation are filed without it, and a refused
+pick is refused before it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import inspect
+import json
+
+import pytest
+from PIL import Image
+
+from figcite import cli, service, store
+from figcite.provenance import Record, now_stamps
+
+
+@pytest.fixture
+def staged(tmp_path, monkeypatch):
+    """One capture waiting in staging, with one CrossRef candidate."""
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    monkeypatch.setenv("FIGCITE_STAGING_WIN", str(staging))
+    png = staging / "clip-1.png"
+    Image.new("RGB", (40, 40), (10, 90, 140)).save(png)
+    (staging / "clip-1.pending.json").write_text(
+        json.dumps(
+            {
+                "png": str(png),
+                "capture": {"process": "firefox", "title": "A paper"},
+                "inference": {
+                    "kind": "browser",
+                    "candidates": [{"score": 88, "doi": "10.5555/figcite.pick", "title": "T"}],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return png
+
+
+def _run(capsys, *argv):
+    rc = cli.main(["confirm", *argv])
+    got = capsys.readouterr()
+    return rc, got.out, got.err
+
+
+def test_own_work_is_filed_where_out_says(staged, tmp_path, capsys):
+    (tmp_path / "out").mkdir()
+    dest = tmp_path / "out" / "fig.png"
+
+    rc, out, err = _run(capsys, "0", "--own-work", "-o", str(dest))
+
+    assert (rc, err) == (0, ""), err
+    sha = hashlib.sha256(dest.read_bytes()).hexdigest()
+    assert out == (
+        f"tagged -> {dest}\n"
+        "  This work\n"
+        "  license: not stated by publisher (unknown)\n"
+        f"  sha256: {sha[:16]}...  (insert THIS file into your deck)\n"
+    )
+    rec = store.all_records()[sha]
+    assert (rec.citation, rec.confirmed, rec.source_kind) == ("This work", True, "clipboard")
+    assert not staged.exists()
+
+
+def test_a_pick_with_no_such_candidate_is_refused_in_its_own_words(staged, capsys):
+    assert _run(capsys, "0", "--pick", "7") == (
+        2,
+        "",
+        "no candidate 7 on staged:clip-1.png\n",
+    )
+    assert staged.exists(), "a refusal must not consume the capture"
+
+    # Positive control: the same capture, confirmed with a typed citation.
+    rc, out, err = _run(capsys, "0", "--cite", "Band et al. 2014")
+    assert (rc, err) == (0, ""), err
+    assert out.splitlines()[1] == "  Band et al. 2014"
+    assert not staged.exists()
+
+
+def test_a_key_error_with_no_message_is_refused_not_a_traceback(staged, monkeypatch, capsys):
+    """`except KeyError` reads the message from `args`, and a KeyError raised
+    with none still exits 2 with an empty line rather than a traceback. Stood
+    in for `service.confirm` through its real signature, since no real route
+    raises a bare KeyError."""
+    real = service.confirm
+    sig = inspect.signature(real)
+
+    def confirm(*args, **kwargs):
+        sig.bind(*args, **kwargs)
+        raise KeyError
+
+    monkeypatch.setattr(service, "confirm", confirm)
+    assert _run(capsys, "0", "--cite", "Band et al. 2014") == (2, "", "\n")
+    assert staged.exists()
+
+    # Positive control: the real service, given the same arguments, files it.
+    monkeypatch.setattr(service, "confirm", real)
+    rc, out, err = _run(capsys, "0", "--cite", "Band et al. 2014")
+    assert (rc, err) == (0, ""), err
+    assert out.startswith("tagged -> ")
+
+
+def test_a_filed_capture_is_resolved_in_place(staged, capsys):
+    u, loc = now_stamps()
+    filed = Record(
+        sha256="c" * 64,
+        dhash="2" * 16,
+        source_kind="clipboard",
+        confirmed=False,
+        captured_utc=u,
+        captured_local=loc,
+        source_detail={"clipboard_capture": {"process": "firefox", "title": "A paper"}},
+    )
+    store.put(filed)
+
+    assert _run(capsys, "m0", "--cite", "Resolved et al. 2020") == (
+        0,
+        "resolved m0: Resolved et al. 2020\n"
+        "  (the image file itself is unchanged; the manifest now carries the citation)\n",
+        "",
+    )
+    rec = store.get("c" * 64)
+    assert rec is not None
+    assert (rec.citation, rec.confirmed) == ("Resolved et al. 2020", True)
+    assert staged.exists(), "resolving a filed capture leaves the staged one queued"
