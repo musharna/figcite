@@ -641,3 +641,87 @@ def test_read_embedded_falls_back_past_a_figcite_chunk_that_is_not_a_record(chun
     good = _png_with('{"doi": "10.1/x"}', "Ng (2020).")
     expected = P.Record(doi="10.1/x", sha256=P.sha256_bytes(good), dhash=P.dhash_bytes(good))
     assert P.read_embedded(good) == expected
+
+
+# ------------------------------------------------- write_sidecar / read_sidecar
+
+_SIDECAR_DRIVER = r"""
+import json, locale, sys
+from figcite import provenance as P
+
+mode, path = sys.argv[1], sys.argv[2]
+if mode == "write":
+    P.write_sidecar(path, P.Record.from_dict(json.loads(sys.argv[3])))
+    got = None
+else:
+    r = P.read_sidecar(path)
+    got = None if r is None else json.loads(r.to_json())
+print(json.dumps({
+    "encoding": locale.getpreferredencoding(False),
+    "utf8_mode": sys.flags.utf8_mode,
+    "record": got,
+}))
+"""
+
+
+def _sidecar_under_ascii_locale(*args: str) -> dict:
+    """Run the driver against this checkout's `figcite` (under mutmut, the
+    mutated copy, with the same mutant active) in a C locale with UTF-8 mode
+    off: the locale a Windows code page or a bare container gives."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("LC_", "PYTHON"))}
+    env.update(
+        LANG="C",
+        LC_ALL="C",
+        PYTHONUTF8="0",
+        PYTHONCOERCECLOCALE="0",
+        PYTHONPATH=str(Path(P.__file__).resolve().parents[1]),
+    )
+    # The timeout is only a hang guard; the driver touches no network.
+    done = subprocess.run(
+        [sys.executable, "-c", _SIDECAR_DRIVER, *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, f"the driver failed:\n{done.stderr}"
+    out = json.loads(done.stdout)
+    # The control that this ran where it matters.
+    assert out["utf8_mode"] == 0
+    assert "utf" not in out["encoding"].lower().replace("-", ""), out["encoding"]
+    return out
+
+
+_ACCENTED = P.Record(
+    doi="10.1234/x",
+    citation="Gómez, J. & Müller, Ö. (2020). Ökologie — 5: 1–9.",
+    authors=["Gómez, J", "Müller, Ö"],
+    confirmed=True,
+)
+
+
+def test_write_sidecar_writes_utf8_whatever_the_locale(tmp_path):
+    """`encoding=None` and no encoding survived: every test ran in a UTF-8
+    process. In a C locale they write the locale's encoding, which cannot
+    hold `ó`: the write raises, and a JPEG's only full record is lost.
+
+    Written there, the file is the record's JSON in UTF-8, byte for byte,
+    and it reads back here.
+    """
+    image = tmp_path / "fig.jpg"
+    expected = _ACCENTED.to_json().encode("utf-8")
+
+    # In this process (which mutmut traces), the same call and bytes.
+    assert P.write_sidecar(image, _ACCENTED) == str(image) + ".figcite.json"
+    assert (tmp_path / "fig.jpg.figcite.json").read_bytes() == expected
+    (tmp_path / "fig.jpg.figcite.json").unlink()
+
+    out = _sidecar_under_ascii_locale("write", str(image), json.dumps(json.loads(expected)))
+    assert out["record"] is None
+    assert (tmp_path / "fig.jpg.figcite.json").read_bytes() == expected
+    assert P.read_sidecar(image) == _ACCENTED
