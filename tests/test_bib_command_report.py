@@ -27,11 +27,12 @@ ghostcite's own message wording. Every release from 0.1.0 to 0.6.5 emits
 ...}], and none emits a `key`. So the fallbacks `cmd_bib` reads those keys
 with -- `.get(.., {})`, `.get(.., [])`, `0`, `'?'`, `''`, and the
 `f.get('key')` lookup -- differ only on JSON no ghostcite has ever printed.
-They are deliberately not exercised: the only way to reach them is to invent
-an output, and pinning what figcite does with one would turn a guess into a
-contract (for a missing `findings`, the guess that an unreadable answer is a
-clean one). A JSON `null` doi is different: that is a value ghostcite does
-emit, for an entry whose DOI it could not read.
+They are not exercised here. That guess -- for a missing `findings`, that an
+unreadable answer is a clean one -- was the defect: tests/test_bib_ghostcite_answer.py
+now feeds the real `run_ghostcite` answers without them, and pins that such
+an answer is an error and that a value it leaves out shows as unknown. A JSON
+`null` doi is different: that is a value ghostcite does emit, for an entry
+whose DOI it could not read.
 """
 
 from __future__ import annotations

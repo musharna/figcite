@@ -157,8 +157,10 @@ def test_an_answer_with_no_verdict_in_it_is_not_a_clean_bibliography(checker, ma
         {"findings": []},
         {"summary": None, "findings": []},
         {"summary": {"total": 1}, "findings": None},
+        # Quoted up to 300 characters, so a long one cannot flood the terminal.
+        {"error": "upstream said: " + "x" * 400},
     ],
-    ids=["no-findings", "no-summary", "null-summary", "null-findings"],
+    ids=["no-findings", "no-summary", "null-summary", "null-findings", "long"],
 )
 def test_either_half_of_the_verdict_missing_is_an_error(checker, manifest, capsys, reply):
     checker(reply)
@@ -168,5 +170,32 @@ def test_either_half_of_the_verdict_missing_is_an_error(checker, manifest, capsy
     assert (rc, out) == (1, "wrote refs.bib\n"), out
     assert err.splitlines()[1] == (
         "error: could not read a verdict in ghostcite's answer (it has no summary "
-        f"and findings): {json.dumps(reply)}"
+        f"and findings): {json.dumps(reply)[:300]}"
     ), err
+
+
+def test_what_a_verdict_leaves_out_is_shown_as_unknown(checker, manifest, capsys):
+    """A summary without its counts, and findings without a tier or message,
+    one naming its entry by `key` as well as its DOI. ghostcite 0.6.5 prints
+    all of these; what `cmd_bib` shows for one that does not is `?` for an
+    unknown count or tier, nothing for a missing message, and the entry's key
+    before its DOI, never `None` and never a 0 that reads as "none found"."""
+    checker(
+        {
+            "summary": {},
+            "findings": [
+                {"key": "mueller2020", "doi": "10.1/aaa"},
+                {"tier": "U", "doi": None, "message": "no confident CrossRef match"},
+            ],
+        }
+    )
+
+    assert _check(capsys, manifest) == (
+        1,
+        "wrote refs.bib\n\nghostcite: ? entr(ies), ? with a DOI, ? finding(s)\n"
+        "  [?] mueller2020\n"
+        "      \n"
+        "  [U] \n"
+        "      no confident CrossRef match\n",
+        "  1 entr(ies) written\n",
+    )
