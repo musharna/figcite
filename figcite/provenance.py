@@ -333,7 +333,11 @@ def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record
 
 def embed_image(im: Image.Image, dst: str, rec: Record) -> Record:
     tmp = dst + ".tmp.png"
-    im.convert("RGB").save(tmp, "PNG")
+    # PNG holds alpha, so keep it: converting a transparent WebP or TIFF to
+    # RGB turned its background opaque black. A palette image's transparent
+    # index ("transparency") is kept as alpha too.
+    alpha = any(b in ("A", "a") for b in im.getbands()) or "transparency" in im.info
+    im.convert("RGBA" if alpha else "RGB").save(tmp, "PNG")
     try:
         return embed(tmp, dst, rec)
     finally:

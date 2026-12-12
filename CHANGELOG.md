@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A transparent WebP or TIFF figure stays transparent when tagged.**
+  figcite converts those formats to PNG so they can carry the record, and
+  converted them to RGB on the way, so a transparent background came out
+  opaque black: a black box around the plot on a light slide. The PNG now
+  keeps the alpha channel. An opaque figure is written as RGB, as before; a
+  transparent GIF, which kept its transparency as a colour key, now keeps
+  it as an alpha channel.
 - **A JPEG keeps a citation's non-ASCII letters.** figcite writes a JPEG's
   citation into its EXIF description and copyright, and Pillow stored any
   letter outside ASCII as `?`, so `Müller`, `Gómez` and every en dash were
