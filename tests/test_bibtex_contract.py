@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import stat
+import subprocess
 import sys
 
 import pytest
@@ -320,9 +321,107 @@ def ghostcite(tmp_path, monkeypatch):
     return prints
 
 
+@pytest.fixture
+def runs(monkeypatch):
+    """Every `subprocess.run` call, recorded on its way to the real one."""
+    calls: list = []
+    real = subprocess.run
+
+    def recording(*args, **kwargs):
+        calls.append((args, kwargs))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", recording)
+    return calls
+
+
+# ghostcite 0.6.5 prints its report with `json.dumps(..., indent=2,
+# ensure_ascii=False)`, so a byline outside ASCII arrives as itself.
+ANSWER = {
+    "schema_version": 1,
+    "summary": {"total": 1, "with_doi": 1, "findings": 1, "retraction_source": None},
+    "findings": [{"tier": "A", "doi": "10.1/a", "message": "CrossRef first author is Müller"}],
+}
+
+
 def test_ghostcite_available_is_the_executable_on_path_or_none(ghostcite, tmp_path, monkeypatch):
     assert bibtex.ghostcite_available() == ghostcite.exe
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setenv("PATH", str(empty))
     assert bibtex.ghostcite_available() is None
+
+
+def test_run_ghostcite_runs_it_once_on_the_file_and_returns_its_answer(ghostcite, runs, tmp_path):
+    bib = tmp_path / "refs.bib"
+    bib.write_text("@article{a, doi = {10.1/a}}\n", encoding="utf-8")
+    ghostcite(json.dumps(ANSWER, indent=2, ensure_ascii=False) + "\n", code=1)
+
+    assert bibtex.run_ghostcite(bib) == ANSWER
+    assert runs == [
+        (
+            ([ghostcite.exe, "--json", str(bib)],),
+            {"capture_output": True, "text": True, "timeout": 600},
+        )
+    ]
+    assert ghostcite.argvs() == [["--json", str(bib)]]
+
+    # A path given as text and a timeout of the caller's own go through as given.
+    runs.clear()
+    assert bibtex.run_ghostcite(str(bib), timeout=7) == ANSWER
+    assert runs == [
+        (
+            ([ghostcite.exe, "--json", str(bib)],),
+            {"capture_output": True, "text": True, "timeout": 7},
+        )
+    ]
+
+
+def test_a_missing_ghostcite_is_an_error_not_a_clean_answer(ghostcite, runs, tmp_path, monkeypatch):
+    bib = tmp_path / "refs.bib"
+    bib.write_text("@article{a}\n", encoding="utf-8")
+    ghostcite(json.dumps(ANSWER))
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+
+    with pytest.raises(RuntimeError) as e:
+        bibtex.run_ghostcite(bib)
+    assert str(e.value) == (
+        "ghostcite is not on PATH; install it with `pipx install ghostcite` "
+        "(a missing checker is not a clean bibliography)"
+    )
+    assert runs == []
+
+    # Positive control: with it on PATH, the same file is checked.
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    assert bibtex.run_ghostcite(bib) == ANSWER
+
+
+@pytest.mark.parametrize(
+    "stdout,stderr,code,shown",
+    [
+        # What it said on stderr, trimmed, is what the error shows.
+        ("not json", "  Traceback: boom  \n", 3, "Traceback: boom"),
+        # ...cut at 300 characters.
+        ("not json", "e" * 299 + "Ef" + "g" * 50, 2, "e" * 299 + "E"),
+        # Nothing on stderr: the first 300 characters of stdout, untrimmed.
+        (" " + "s" * 298 + "St" + "u" * 50, " \n ", 0, " " + "s" * 298 + "S"),
+        ("", "", 0, ""),
+    ],
+)
+def test_an_answer_that_is_not_json_is_an_error_naming_what_it_said(
+    ghostcite, tmp_path, stdout, stderr, code, shown
+):
+    bib = tmp_path / "refs.bib"
+    bib.write_text("@article{a}\n", encoding="utf-8")
+    ghostcite(stdout, stderr, code)
+
+    with pytest.raises(RuntimeError) as e:
+        bibtex.run_ghostcite(bib)
+    assert str(e.value) == f"could not parse ghostcite output (exit {code}): {shown}"
+    assert isinstance(e.value.__cause__, json.JSONDecodeError)
+
+    # Positive control: the same executable's JSON answer is returned.
+    ghostcite(json.dumps(ANSWER), stderr, code)
+    assert bibtex.run_ghostcite(bib) == ANSWER
