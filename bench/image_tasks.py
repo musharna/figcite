@@ -229,7 +229,7 @@ def imagehash_nearest(fn_name: str, threshold: int) -> Index:
 
     fn = getattr(imagehash, fn_name)
 
-    def build(reg, work):
+    def build(reg, _work):  # Index.build's shape; hashes need no scratch dir
         return [(fid, fn(_open(b))) for fid, b in reg.items()]
 
     def q(ix, blob):
@@ -244,7 +244,7 @@ def imagehash_crop_resistant() -> Index:
     """imagehash.crop_resistant_hash with its documented default match test."""
     import imagehash
 
-    def build(reg, work):
+    def build(reg, _work):  # Index.build's shape; hashes need no scratch dir
         return [(fid, imagehash.crop_resistant_hash(_open(b))) for fid, b in reg.items()]
 
     def q(ix, blob):

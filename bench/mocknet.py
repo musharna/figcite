@@ -130,7 +130,7 @@ class MockNet:
         real_send = HTTPAdapter.send
         real_getaddrinfo = socket.getaddrinfo
 
-        def send(adapter, request, **kw):
+        def send(_adapter, request, **_kw):  # HTTPAdapter.send's shape
             u = urlsplit(request.url)
             resp = net.answer(request)
             net.calls.append(Call(net.tool, u.hostname or "", u.path, resp is not None))
@@ -138,7 +138,7 @@ class MockNet:
                 raise requests.ConnectionError(f"bench mock: no route to {u.hostname}")
             return resp
 
-        def getaddrinfo(host, *a, **kw):
+        def getaddrinfo(host, *_a, **_kw):
             net.blocked_hosts.append((net.tool, str(host)))
             raise OSError(f"bench mock: real network blocked ({host})")
 
