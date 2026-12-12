@@ -10,9 +10,8 @@ dropping either on the way to the service went unseen.
 
 Here a capture really sits in a staging folder (the documented
 `FIGCITE_STAGING_WIN` override), the store is the test's own (conftest), and
-the service and its filing are the real code. None of these routes asks
-CrossRef: own work and a typed citation are filed without it, and a refused
-pick is refused before it.
+the service and its filing are the real code. Own work and a typed citation
+are filed without asking CrossRef, and a refused pick is refused before it.
 """
 
 from __future__ import annotations
@@ -138,3 +137,22 @@ def test_a_filed_capture_is_resolved_in_place(staged, capsys):
     assert rec is not None
     assert (rec.citation, rec.confirmed) == ("Resolved et al. 2020", True)
     assert staged.exists(), "resolving a filed capture leaves the staged one queued"
+
+
+# ------------------------------------------------------- what the service says
+
+
+def test_a_confirm_with_nothing_to_go_on_names_the_real_flags(staged, capsys):
+    """The service's advice names its keyword arguments; the command says the
+    flags a shell accepts instead, every one of them."""
+    assert _run(capsys, "0") == (
+        2,
+        "",
+        "nothing to confirm with: pass --doi, --pick N, --cite, or --own-work\n",
+    )
+    assert staged.exists()
+
+    # Positive control: given one of them, the same capture is filed.
+    rc, out, err = _run(capsys, "0", "--own-work")
+    assert (rc, err) == (0, ""), err
+    assert out.splitlines()[1] == "  This work"
