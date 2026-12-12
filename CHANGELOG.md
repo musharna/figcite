@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A JPEG keeps a citation's non-ASCII letters.** figcite writes a JPEG's
+  citation into its EXIF description and copyright, and Pillow stored any
+  letter outside ASCII as `?`, so `Müller`, `Gómez` and every en dash were
+  written as `M?ller`, `G?mez` and `?`, and the citation recovered from a
+  JPEG whose sidecar was lost read the same. The values are now stored as
+  UTF-8, which is how other programs read them, and are read back as UTF-8.
+  A description that is not valid UTF-8 (one written in a Windows code page
+  by another program) reads as before. ASCII citations are stored byte for
+  byte as before.
 - **`figcite grab` and `watch` find a DOI that a PDF carries only in its XMP
   metadata.** The XMP step read the packet's object number instead of its
   text, failed, and silently moved on, so a paper whose publisher stamped its

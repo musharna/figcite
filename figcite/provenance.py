@@ -313,8 +313,11 @@ def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record
         im.save(dst, "PNG", pnginfo=meta)
     elif fmt in ("JPEG", "JPG") or dst.lower().endswith((".jpg", ".jpeg")):
         exif = im.getexif()
-        exif[EXIF_IMAGE_DESCRIPTION] = (rec.citation or rec.short_cite)[:900]
-        exif[EXIF_COPYRIGHT] = (rec.citation or "")[:900]
+        # As UTF-8 bytes: Pillow writes a `str` EXIF value as ASCII with
+        # "replace", so `Müller` was stored as `M?ller`. Cut by characters
+        # first, so the cut never splits a character's bytes.
+        exif[EXIF_IMAGE_DESCRIPTION] = (rec.citation or rec.short_cite)[:900].encode("utf-8")
+        exif[EXIF_COPYRIGHT] = (rec.citation or "")[:900].encode("utf-8")
         im.save(dst, "JPEG", exif=exif.tobytes(), quality=95, subsampling=0)
     else:
         # Anything else gets converted to PNG so it can carry metadata at all.
@@ -370,7 +373,7 @@ def read_embedded(blob: bytes) -> Optional[Record]:
     desc = exif.get(EXIF_IMAGE_DESCRIPTION) if exif else None
     if desc:
         r = Record(
-            citation=str(desc),
+            citation=_exif_text(desc),
             confirmed=False,
             note="recovered from JPEG EXIF; full record not embeddable in JPEG",
         )
@@ -378,6 +381,22 @@ def read_embedded(blob: bytes) -> Optional[Record]:
         r.dhash = dhash_bytes(blob)
         return r
     return None
+
+
+def _exif_text(v: Any) -> str:
+    """An EXIF ASCII value as the text it was written as.
+
+    Pillow decodes the value's bytes as latin-1, one character per byte, so
+    `encode("latin-1")` gives back exactly the stored bytes. `embed` stores
+    UTF-8, as most programs that write EXIF do; bytes that are not valid
+    UTF-8 were written in some 8-bit code page and keep Pillow's latin-1
+    reading.
+    """
+    s = str(v)
+    try:
+        return s.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return s
 
 
 def sidecar_path(image_path: str | os.PathLike) -> str:
