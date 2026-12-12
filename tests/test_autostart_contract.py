@@ -497,3 +497,24 @@ def test_enumerate_reads_each_process_line_and_names_what_it_could_not_count(mon
         "'nothing running'. stderr=" + "x" * 299 + "Y"
     )
     assert seen == [(_probe("MATCH"), 120)] * 2
+
+
+# --------------------------------------------------------- watcher_processes
+
+
+def test_the_watcher_probe_asks_for_watchers_and_names_them_when_it_fails(monkeypatch):
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout="PROC 4242 12/10/2026 09:15:02\nPROBE_OK\n"),
+        _cp(stdout="", stderr="denied", returncode=1),
+    )
+
+    assert autostart.watcher_processes() == [{"pid": "4242", "started": "12/10/2026 09:15:02"}]
+    with pytest.raises(RuntimeError) as err:
+        autostart.watcher_processes()
+
+    assert str(err.value) == (
+        "could not enumerate clipboard watcher processes; treat this as UNKNOWN, "
+        "not as 'nothing running'. stderr=denied"
+    )
+    assert seen == [(_probe(autostart._MATCH_WATCHERS), 120)] * 2
