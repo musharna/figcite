@@ -185,3 +185,19 @@ def test_the_startup_folder_is_asked_of_windows_by_name(monkeypatch):
 
     assert str(err.value) == "could not locate the Startup folder: Access is denied."
     assert seen == [("[Environment]::GetFolderPath('Startup')", 120)] * 2
+
+
+# ---------------------------------------------------------- _win_figcite_dir
+
+
+def test_the_windows_figcite_dir_sits_in_the_profile_or_is_a_named_error(monkeypatch):
+    """A profile ending in X: stripping the trailing backslash must strip
+    only backslashes, not a letter of the user's name. The unreadable profile
+    is an error with its exact message, beside the readable one."""
+    monkeypatch.setattr(autostart, "_win_userprofile", lambda: "C:\\Users\\REX\\")
+    assert autostart._win_figcite_dir() == "C:\\Users\\REX\\.figcite"
+
+    monkeypatch.setattr(autostart, "_win_userprofile", lambda: "")
+    with pytest.raises(RuntimeError) as err:
+        autostart._win_figcite_dir()
+    assert str(err.value) == "could not read %USERPROFILE% via powershell.exe"
