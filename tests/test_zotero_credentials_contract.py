@@ -23,6 +23,9 @@ from __future__ import annotations
 import json
 import os
 import stat
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -133,3 +136,110 @@ def test_saving_over_a_loosened_file_tightens_it(config, umask_022):
 
     assert stat.S_IMODE(config.stat().st_mode) == 0o600
     assert zotero.credentials() == ("new-key", "7", "user")
+
+
+# ------------------------------------------------------------------ _from_file
+
+
+def test_an_unreadable_config_names_the_file_and_the_parse_error(config):
+    """A truncated or hand-mangled file is "not configured", and the message
+    says which file and what is wrong with it. The control: the same path,
+    once valid, is read."""
+    config.parent.mkdir(parents=True)
+    fd = os.open(config, os.O_WRONLY | os.O_CREAT, 0o600)
+    os.close(fd)
+    torn = '{"api_key": "k", '
+    config.write_text(torn, encoding="utf-8")
+    # The parser's own words for this text, which differ between Pythons.
+    with pytest.raises(json.JSONDecodeError) as parse:
+        json.loads(torn)
+
+    with pytest.raises(zotero.NotConfigured) as e:
+        zotero.credentials()
+    assert str(e.value) == f"could not read {config}: {parse.value}"
+    assert isinstance(e.value.__cause__, json.JSONDecodeError)
+
+    config.write_text('{"api_key": "k", "library_id": "5"}', encoding="utf-8")
+    assert zotero.credentials() == ("k", "5", "user")
+
+
+def test_a_loosened_config_is_refused_with_the_fix_and_tightened_is_read(config):
+    zotero.save_credentials("k", "1", "group")
+    config.chmod(0o640)
+
+    with pytest.raises(zotero.NotConfigured) as e:
+        zotero.credentials()
+    assert str(e.value) == (
+        f"{config} is mode 640 and holds a live API key; "
+        f"refusing to read it. Fix with: chmod 600 {config}"
+    )
+
+    config.chmod(0o600)
+    assert zotero.credentials() == ("k", "1", "group")
+
+
+# A second Python reads the config the way the clipboard watcher does: no
+# exported variables, the file alone. It prints what `credentials()` returned,
+# or the refusal.
+DRIVER = """
+import json
+from figcite import zotero
+try:
+    print(json.dumps({"credentials": list(zotero.credentials())}))
+except zotero.NotConfigured as e:
+    print(json.dumps({"refused": str(e)}))
+"""
+
+
+def read_under_ascii_locale(cfg: Path) -> dict:
+    """Run DRIVER against this checkout's `figcite` (under mutmut, the mutated
+    copy, with the same mutant active) in a C locale with UTF-8 mode off, so
+    the locale encoding is ASCII."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("LC_", "PYTHON")) and k not in ALL_VARS
+    }
+    env.update(
+        LANG="C",
+        LC_ALL="C",
+        PYTHONUTF8="0",
+        PYTHONCOERCECLOCALE="0",
+        PYTHONPATH=str(Path(zotero.__file__).resolve().parents[1]),
+        FIGCITE_ZOTERO_CONFIG=str(cfg),
+    )
+    probe = "import locale, sys; print(sys.flags.utf8_mode, locale.getpreferredencoding(False))"
+    # The control that this runs where it matters: not in UTF-8 mode, and
+    # under a locale encoding that is not UTF-8. The timeouts are hang guards.
+    mode = subprocess.run(
+        [sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=60
+    )
+    utf8_mode, encoding = mode.stdout.split()
+    assert utf8_mode == "0"
+    assert "utf" not in encoding.lower().replace("-", ""), encoding
+
+    done = subprocess.run(
+        [sys.executable, "-c", DRIVER], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, f"the driver failed:\n{done.stderr}"
+    return json.loads(done.stdout)
+
+
+def test_a_utf8_config_is_read_under_a_non_utf8_locale(config):
+    """The config is JSON, and JSON is UTF-8. A file another tool wrote with
+    its text unescaped (here a note beside the key) cannot be decoded in an
+    ASCII locale, so read in the locale's encoding it was refused as
+    "could not read", and the watcher, which reads nothing else, never
+    resolved against the library. `encoding=None` survived."""
+    zotero.save_credentials("k", "1", "group")
+    config.write_bytes(
+        '{"api_key": "k", "library_id": "1", "library_type": "group", '
+        '"note": "Gruppe für Größe"}'.encode("utf-8")
+    )
+
+    # The control: this process, in UTF-8 mode, reads it either way. (It also
+    # tells mutmut this test covers `_from_file`; the second Python is not
+    # traced.)
+    assert zotero.credentials() == ("k", "1", "group")
+
+    assert read_under_ascii_locale(config) == {"credentials": ["k", "1", "group"]}
