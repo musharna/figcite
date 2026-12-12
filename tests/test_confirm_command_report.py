@@ -11,19 +11,25 @@ dropping either on the way to the service went unseen.
 Here a capture really sits in a staging folder (the documented
 `FIGCITE_STAGING_WIN` override), the store is the test's own (conftest), and
 the service and its filing are the real code. Own work and a typed citation
-are filed without asking CrossRef, and a refused pick is refused before it.
+are filed without asking CrossRef, and a refused pick is refused before it;
+the one route that asks it (`--doi`) is answered at requests' transport
+adapter.
 """
 
 from __future__ import annotations
 
 import hashlib
+import http
 import inspect
 import json
+from typing import Any
 
 import pytest
+import requests
 from PIL import Image
+from requests.adapters import HTTPAdapter
 
-from figcite import cli, service, store
+from figcite import cli, crossref, service, store
 from figcite.provenance import Record, now_stamps
 
 
@@ -156,3 +162,57 @@ def test_a_confirm_with_nothing_to_go_on_names_the_real_flags(staged, capsys):
     rc, out, err = _run(capsys, "0", "--own-work")
     assert (rc, err) == (0, ""), err
     assert out.splitlines()[1] == "  This work"
+
+
+RETRACTED = "10.5555/figcite.retracted"
+
+
+class Unexpected(BaseException):
+    """A request no test planned for; `fetch_work`'s `except Exception`
+    cannot swallow it."""
+
+
+def test_a_retracted_source_is_flagged_where_it_is_filed(staged, tmp_path, monkeypatch, capsys):
+    asked: list[str] = []
+
+    def send(adapter, request, **_kw: Any) -> requests.Response:
+        asked.append(request.url)
+        if request.url != f"https://api.crossref.org/works/{RETRACTED}":
+            raise Unexpected(request.url)
+        work = {
+            "DOI": RETRACTED,
+            "type": "journal-article",
+            "title": ["Badgers in orbit"],
+            "author": [{"given": "Ada", "family": "Okafor"}],
+            "issued": {"date-parts": [[2019]]},
+            "container-title": ["Annals of Improbable Reviews"],
+            "update-to": [{"type": "retraction", "DOI": "10.5555/notice"}],
+        }
+        response = requests.Response()
+        response.status_code = 200
+        response.reason = http.HTTPStatus(200).phrase
+        response._content = json.dumps({"status": "ok", "message": work}).encode()
+        response.encoding = "utf-8"
+        response.url = request.url
+        response.request = request
+        return response
+
+    monkeypatch.setattr(HTTPAdapter, "send", send)
+    monkeypatch.setattr(crossref, "CACHE", tmp_path / "crossref-cache")
+    monkeypatch.setattr(crossref, "_MIN_INTERVAL", 0.0)
+    (tmp_path / "out").mkdir()
+    dest = tmp_path / "out" / "fig.png"
+
+    rc, out, err = _run(capsys, "0", "--doi", RETRACTED, "-o", str(dest))
+
+    assert (rc, err) == (0, ""), err
+    sha = hashlib.sha256(dest.read_bytes()).hexdigest()
+    assert out == (
+        f"tagged -> {dest}\n"
+        f"  RETRACTED — Okafor, Ada (2019). Badgers in orbit. Annals of Improbable Reviews. "
+        f"https://doi.org/{RETRACTED}\n"
+        "  license: not stated by publisher (unknown-ask-publisher)\n"
+        "  ** THIS WORK IS FLAGGED AS RETRACTED IN CROSSREF **\n"
+        f"  sha256: {sha[:16]}...  (insert THIS file into your deck)\n"
+    )
+    assert asked == [f"https://api.crossref.org/works/{RETRACTED}"]
