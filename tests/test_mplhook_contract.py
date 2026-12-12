@@ -29,7 +29,7 @@ import pytest
 from PIL import Image
 
 from figcite import mplhook, store
-from figcite.provenance import Record
+from figcite.provenance import Record, dhash_bytes, sha256_bytes
 
 # --------------------------------------------------------------------- helpers
 
@@ -486,3 +486,80 @@ def test_non_strict_warning_points_at_the_line_that_called_savefig(
         line = inspect.currentframe().f_lineno + 1  # type: ignore[union-attr]
         fig.savefig(str(tmp_path / "k.png"))
     assert [(w.category, w.filename, w.lineno) for w in caught] == [(UserWarning, __file__, line)]
+
+
+# ----------------------------------------------------- _register_written_file
+
+
+def _auto_row(ctx, out: Path, *, cite="This work", dataset=None, note="", generated_by=None):
+    blob = out.read_bytes()
+    return _record(
+        sha256=sha256_bytes(blob),
+        dhash=dhash_bytes(blob),
+        citation=cite,
+        short_cite=cite,
+        source_kind="generated",
+        source_detail={
+            "generated_by": generated_by or ctx.script,
+            "cwd": str(ctx.work),
+            "git_commit": HEAD,
+            "dataset": dataset,
+            "auto_registered": True,
+            "path": str(out),
+        },
+        captured_utc=UTC,
+        captured_local=LOCAL,
+        confirmed=True,
+        note=note,
+    )
+
+
+def test_an_auto_registered_row_is_compared_whole(mpl, manifest, ctx):
+    """Every field of the row filed for a plain `fig.savefig(...)`.
+
+    The path is given relative, so the row's absolute one is observed; the
+    running script is given relative too, for the same reason.
+    """
+    mplhook.install(cite="Smith 2020", dataset="rnaseq_v3", note="panel A")
+    (ctx.work / "figs").mkdir()
+    mpl.Figure().savefig(os.path.join("figs", "a.png"))
+    out = ctx.work / "figs" / "a.png"
+    assert _rows(manifest) == [
+        _auto_row(ctx, out, cite="Smith 2020", dataset="rnaseq_v3", note="panel A")
+    ]
+    assert ctx.asked == [str(ctx.work)], "the commit is the one of the directory plotted in"
+    assert os.listdir(ctx.work / "figs") == ["a.png"], "nothing is written beside the figure"
+    assert out.read_bytes() == _png(), "the figure is hashed as written, not rewritten"
+
+
+def test_an_empty_cite_and_note_file_this_work_and_no_note(mpl, manifest, ctx):
+    mplhook.install(cite="", note="")
+    mpl.Figure().savefig("a.png")
+    assert _rows(manifest) == [_auto_row(ctx, ctx.work / "a.png")]
+
+
+@pytest.mark.parametrize("main_file", [None, ""], ids=["no __file__", "empty __file__"])
+def test_a_figure_saved_interactively_is_generated_by_interactive(
+    mpl, manifest, ctx, monkeypatch, main_file
+):
+    """A notebook or REPL has no script; the row says so rather than crashing
+    or naming a file that does not exist."""
+    if main_file is None:
+        monkeypatch.delattr(ctx.main, "__file__")
+    else:
+        monkeypatch.setattr(ctx.main, "__file__", main_file)
+    mplhook.install()
+    mpl.Figure().savefig("a.png")
+    assert _rows(manifest) == [
+        _auto_row(ctx, ctx.work / "a.png", generated_by=str(ctx.work / "interactive"))
+    ]
+
+
+def test_register_written_file_returns_the_record_it_filed(mpl, manifest, ctx):
+    mplhook.install(cite="Smith 2020", dataset="d", note="n")
+    out = ctx.work / "a.png"
+    out.write_bytes(_png())
+    rec = mplhook._register_written_file(str(out))
+    assert isinstance(rec, Record)
+    assert _rows(manifest) == [json.loads(rec.to_json())]
+    assert _rows(manifest) == [_auto_row(ctx, out, cite="Smith 2020", dataset="d", note="n")]
