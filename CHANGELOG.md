@@ -14,6 +14,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   (`10.3389/fpls.2017.00491/full`), which CrossRef does not have, so a snip
   from that page, or an open tab at that address, was not grounded from its
   address. The view is now cut whether or not a slash follows it.
+- **A Nature article's DOI is found from its address when a query or anchor
+  follows the article id**, as in `…/articles/s41598-019-42976-3#Fig1` (a
+  figure on the page) or Nature's own `?error=cookies_not_supported`
+  redirect. figcite matched the article id only at the very end of the
+  address, so those addresses gave no DOI.
 - **`figcite corpus build` no longer skips papers whose DOI is in Zotero's
   DOI field.** It read the library snapshot as if it were raw Zotero API
   items, so it found a DOI only where an item's url was a doi.org link. Every

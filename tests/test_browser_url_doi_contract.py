@@ -107,3 +107,34 @@ def test_a_pii_is_written_in_capitals_without_punctuation_whatever_case_it_came_
     # And the address pattern does hand it a lower-case PII.
     url = "https://www.cell.com/molecular-plant/fulltext/s1674-2052(18)30156-4"
     assert [m.group(1) for m in B.PII_IN_URL.finditer(url)] == ["s1674-2052(18)30156-4"]
+
+
+# ------------------------------------------------ doi_from_publisher_pattern
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # A figure's anchor: what a snip of one figure of the article is on.
+        "https://www.nature.com/articles/s41598-019-42976-3#Fig1",
+        # The query Nature itself appends when it redirects a first visit.
+        "https://www.nature.com/articles/s41598-019-42976-3?error=cookies_not_supported&code=7f",
+        "https://www.nature.com/articles/s41598-019-42976-3/?utm_source=rss",
+        "https://www.nature.com/articles/s41598-019-42976-3.pdf#page=2",
+    ],
+)
+def test_a_nature_article_is_recognised_with_a_query_or_anchor_after_it(url):
+    """Nature's article address maps to its DOI by Nature's own scheme. The
+    pattern was anchored at the end of the whole address, so a query string
+    or a `#Fig1` anchor after the article id, neither of which is part of
+    the path, made the address match nothing, and the article's DOI was not
+    found from its address.
+
+    Positive control and refusal in the same test: the bare address gives
+    the same DOI, and an address that is not an article gives none.
+    """
+    assert B.doi_from_publisher_pattern(url.split("#")[0].split("?")[0]) == (
+        "10.1038/s41598-019-42976-3"
+    )
+    assert B.doi_from_publisher_pattern(url) == "10.1038/s41598-019-42976-3"
+    assert B.doi_from_publisher_pattern("https://www.nature.com/search?q=s41598#articles") is None

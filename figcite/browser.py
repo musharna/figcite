@@ -195,8 +195,10 @@ def doi_from_url_text(url: str) -> Optional[str]:
 
 PUBLISHER_PATTERNS: list[tuple[re.Pattern, str]] = [
     # nature.com/articles/s41598-019-42976-3 -> 10.1038/s41598-019-42976-3
+    # The id ends the PATH; a query (Nature's own ?error=cookies_not_supported
+    # redirect) or a figure's #Fig1 anchor may follow it.
     (
-        re.compile(r"nature\.com/articles/([a-z0-9][\w.\-]+?)(?:\.pdf)?/?$", re.I),
+        re.compile(r"nature\.com/articles/([a-z0-9][\w.\-]+?)(?:\.pdf)?/?(?:[?#].*)?$", re.I),
         "10.1038/{0}",
     ),
 ]
