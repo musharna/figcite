@@ -254,3 +254,34 @@ def test_the_launcher_source_is_compared_whole(monkeypatch):
     assert autostart.vbs_source(2.5) == _expected_vbs(log, "2.5")
     assert autostart.vbs_source() == _expected_vbs(log, "24")
     assert converted == [log, log]
+
+
+# ------------------------------------------------------------ installed_path
+
+
+def test_the_installed_launcher_is_found_in_startup_only_when_it_is_there(monkeypatch, tmp_path):
+    """The Windows path asked about, exactly; the WSL path it maps to, when
+    the file exists; None when it does not, and None when the Startup folder
+    itself cannot be found (a status probe must not raise for that)."""
+    vbs = tmp_path / "Startup" / autostart.VBS_NAME
+    asked = []
+
+    def to_wsl(p):
+        asked.append(p)
+        return str(vbs)
+
+    monkeypatch.setattr(autostart, "win_to_wsl", to_wsl)
+    monkeypatch.setattr(autostart, "_startup_dir_win", lambda: "C:\\Users\\REX\\Startup")
+
+    assert autostart.installed_path() is None
+    vbs.parent.mkdir()
+    vbs.write_text("' launcher\n", encoding="ascii")
+    assert autostart.installed_path() == vbs
+    assert asked == ["C:\\Users\\REX\\Startup\\figcite-watch.vbs"] * 2
+
+    def no_startup():
+        raise RuntimeError("could not locate the Startup folder: Access is denied.")
+
+    monkeypatch.setattr(autostart, "_startup_dir_win", no_startup)
+    assert autostart.installed_path() is None
+    assert len(asked) == 2
