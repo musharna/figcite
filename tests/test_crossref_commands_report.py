@@ -139,3 +139,54 @@ def test_resolve_names_a_doi_crossref_does_not_know(crossref_api, capsys):
     rc, out, err = _run(capsys, "resolve", OPEN)
     assert (rc, err) == (0, ""), err
     assert out.startswith("Okafor, Ada & Moreau, Lin (2024).")
+
+
+# ---------------------------------------------------------------- search
+
+LONG_TITLE = (
+    "Leaf venation in Capsicum annuum under drought, salinity and shade: "
+    "a quantitative atlas of every vein order"
+)
+
+
+def test_search_lists_each_candidate_and_warns_about_ranking(crossref_api, capsys):
+    assert len(LONG_TITLE) > 91  # premise: where the title is cut shows
+    crossref_api.items = [
+        {
+            "DOI": "10.5555/figcite.search.review",
+            "score": 41.25,
+            "title": [LONG_TITLE],
+            "container-title": ["Journal of Improbable Botany"],
+            "issued": {"date-parts": [[2025, 3]]},
+            "type": "journal-article",
+        },
+        {"DOI": "10.5555/figcite.search.bare", "score": 7},
+    ]
+
+    assert _run(capsys, "search", "capsicum venation", "--rows", "2") == (
+        0,
+        "[0] score   41.2  10.5555/figcite.search.review\n"
+        f"     {LONG_TITLE[:90]}\n"
+        "     Journal of Improbable Botany 2025 [journal-article]\n"
+        "[1] score    7.0  10.5555/figcite.search.bare\n"
+        "     \n"
+        # A candidate CrossRef gives no year prints "None", as `pending` does:
+        # what the command prints today, pinned, not a judgement that it is
+        # right (raised on the PR for issue #19).
+        "      None []\n"
+        "\n"
+        "note: CrossRef title search ranks reviews/commentaries above the paper "
+        "itself surprisingly often -- read the type field before picking.\n",
+        "",
+    )
+    assert crossref_api.searches == [{"query.bibliographic": ["capsicum venation"], "rows": ["2"]}]
+
+
+def test_search_with_no_candidates_still_warns(crossref_api, capsys):
+    assert _run(capsys, "search", "nothing like it") == (
+        0,
+        "\nnote: CrossRef title search ranks reviews/commentaries above the paper "
+        "itself surprisingly often -- read the type field before picking.\n",
+        "",
+    )
+    assert crossref_api.searches == [{"query.bibliographic": ["nothing like it"], "rows": ["5"]}]
