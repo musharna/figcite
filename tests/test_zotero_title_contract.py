@@ -52,3 +52,26 @@ def test_a_title_with_nothing_in_it_folds_to_the_empty_key(nothing):
     """`resolve_title` refuses a key shorter than 8 characters; an empty title
     must give an empty key, not a placeholder that could be searched for."""
     assert zotero.normalize_title(nothing) == ""
+
+
+# -------------------------------------------------------------- title_variants
+
+
+def test_a_tab_title_offers_at_most_three_forms():
+    """The trimming stops after three forms, most literal first: the bare
+    title of a four-segment tab is not offered."""
+    assert zotero.title_variants("Root hair growth | Plant Cell | Oxford Academic | Archive") == [
+        "Root hair growth | Plant Cell | Oxford Academic | Archive",
+        "Root hair growth | Plant Cell | Oxford Academic",
+        "Root hair growth | Plant Cell",
+    ]
+    assert zotero.title_variants("Root hair growth | Plant Cell | Oxford Academic") == [
+        "Root hair growth | Plant Cell | Oxford Academic",
+        "Root hair growth | Plant Cell",
+        "Root hair growth",
+    ]
+
+
+@pytest.mark.parametrize("nothing", ["", None, "   "])
+def test_an_empty_tab_title_offers_nothing(nothing):
+    assert zotero.title_variants(nothing) == []
