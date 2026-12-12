@@ -232,3 +232,29 @@ def test_download_of_a_missing_figure_raises_rather_than_answering_the_error_pag
     wire.replies.append((200, b"figure"))
     assert corpus._download(FIG_URL) == b"figure"
     assert [s.url for s in wire.sent] == [FIG_URL, FIG_URL]
+
+
+# -------------------------------------------------------- can_compare_dhash
+
+
+@pytest.mark.parametrize(
+    ("dh", "comparable"),
+    [
+        # The refusals: nothing to read, not hex, or no gradient at all.
+        ("", False),
+        ("not-a-hash", False),
+        ("zzzzzzzzzzzzzzzz", False),
+        ("0000000000000000", False),  # a flat fill: no bit set
+        ("ffffffffffffffff", False),  # the same degeneracy from the other end
+        # And beside them, in the same test, the hashes that carry signal,
+        # one bit inside each end of the range.
+        ("0000000000000001", True),
+        ("7fffffffffffffff", True),
+        ("00ff00ff00ff00ff", True),
+    ],
+)
+def test_can_compare_dhash_refuses_a_hash_with_no_signal_and_accepts_one_with_any(dh, comparable):
+    """An empty hash and a non-hex one survived as "comparable" because no
+    test handed either in; a stored row can carry both (an image that failed
+    to hash, a hand-edited audit row)."""
+    assert corpus.can_compare_dhash(dh) is comparable
