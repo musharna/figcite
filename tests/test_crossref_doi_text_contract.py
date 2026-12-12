@@ -49,3 +49,34 @@ def test_a_doi_is_read_out_of_its_prefix_and_trailing_punctuation_in_any_case(gi
     the DOI's own case is kept, and prose punctuation after it is dropped.
     Only after it: what comes before a DOI is not touched by the strip."""
     assert C.normalize_doi(given) == doi
+
+
+# ------------------------------------------------------------- find_dois
+
+
+def test_a_doi_met_twice_in_any_case_is_listed_once_in_the_order_first_met():
+    """DOIs are case-insensitive, so one paper cited as `10.1234/abc` and
+    `10.1234/ABC` is one DOI, kept as first written. Three mutants of the
+    `seen` set (`add(None)`, `add(d.upper())`, `d.upper() not in seen`)
+    listed every repeat again."""
+    text = (
+        "As shown (10.1234/abc), and later (doi:10.5555/Def.9); "
+        "see also https://doi.org/10.1234/ABC and 10.1234/abc. Also 10.5555/def."
+    )
+
+    assert C.find_dois(text) == ["10.1234/abc", "10.5555/Def.9", "10.5555/def"]
+
+
+def test_a_doi_that_ends_in_x_keeps_its_x_and_only_prose_punctuation_is_trimmed():
+    """A SICI DOI ends in a check character, which can be `X`. Only `.,;:`
+    after a DOI is prose. Widening that set to `XX.,;:XX` cut the check
+    character off, giving a DOI that resolves to nothing."""
+    sici = "10.1002/(SICI)1097-0177(200005)218:1<235::AID-DVDY21>3.0.CO;2-X"
+
+    assert C.find_dois(f"from {sici}.") == [sici]
+    assert C.find_dois(f"from {sici}:, and 10.1234/abc;") == [sici, "10.1234/abc"]
+
+
+@pytest.mark.parametrize("text", ["", None, "no identifier here", "10.12/too-short-a-prefix"])
+def test_text_with_no_doi_lists_none(text):
+    assert C.find_dois(text) == []
