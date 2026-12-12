@@ -53,10 +53,13 @@ CITATION_DOI_META = re.compile(
 )
 CONTENT_ATTR = re.compile(r"""content\s*=\s*["']([^"']+)["']""", re.I)
 
-# Suffixes publishers bolt onto a DOI inside a URL path.
+# Suffixes publishers bolt onto a DOI inside a URL path. The path can end in a
+# slash after them (".../full/"), and the slash must not hide the suffix: it
+# was anchored at the very end, so "10.3389/x/full/" kept "/full" as part of
+# a DOI CrossRef does not have.
 URL_DOI_TAIL = re.compile(
     r"(?:/(?:full|abstract|pdf|epdf|meta|full-text|article-info|supplementary)|"
-    r"\.(?:pdf|full|long|abstract)|v\d+)+$",
+    r"\.(?:pdf|full|long|abstract)|v\d+)+/*$",
     re.I,
 )
 

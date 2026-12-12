@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A DOI is read correctly from an address that ends in a slash after the
+  publisher's view.** For `…/10.3389/fpls.2017.00491/full/` (and `/abstract/`,
+  `.pdf/`, `v1.full/`) figcite kept the view as part of the DOI
+  (`10.3389/fpls.2017.00491/full`), which CrossRef does not have, so a snip
+  from that page, or an open tab at that address, was not grounded from its
+  address. The view is now cut whether or not a slash follows it.
 - **`figcite corpus build` no longer skips papers whose DOI is in Zotero's
   DOI field.** It read the library snapshot as if it were raw Zotero API
   items, so it found a DOI only where an item's url was a doi.org link. Every

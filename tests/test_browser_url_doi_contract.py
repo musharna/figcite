@@ -54,3 +54,36 @@ def test_only_the_end_of_a_doi_is_cleaned_and_only_of_those_characters():
 
     # Refusal in the same test: an address with no DOI in it has none.
     assert B.doi_from_url_text("https://academic.oup.com/plphys/article/194/1/258/7273633") is None
+
+
+@pytest.mark.parametrize(
+    ("url", "doi"),
+    [
+        (
+            "https://www.frontiersin.org/journals/plant-science/articles/10.3389/fpls.2017.00491/full/",
+            "10.3389/fpls.2017.00491",
+        ),
+        (
+            "https://nph.onlinelibrary.wiley.com/doi/10.1111/nph.71477/abstract/",
+            "10.1111/nph.71477",
+        ),
+        ("https://link.springer.com/content/pdf/10.1038/msb.2013.40.pdf/", "10.1038/msb.2013.40"),
+        (
+            "https://www.biorxiv.org/content/10.1101/2023.01.01.522000v1.full/",
+            "10.1101/2023.01.01.522000",
+        ),
+    ],
+)
+def test_a_publisher_suffix_is_cut_when_the_address_ends_in_a_slash(url, doi):
+    """Publishers put a view after the DOI (`/full`, `/abstract`, `.pdf`,
+    `v1.full`), and an address can end in a slash after it. The suffix was
+    only recognised at the very end of the address, so with the slash there
+    `/full` was kept as part of the DOI: `10.3389/fpls.2017.00491/full`,
+    which CrossRef does not have, so the page's real DOI was not verified
+    from its address at all.
+
+    Positive control in the same test: without the slash, the same address
+    gives the same DOI, as it always did.
+    """
+    assert B.doi_from_url_text(url.rstrip("/")) == doi
+    assert B.doi_from_url_text(url) == doi
