@@ -68,18 +68,30 @@ def selfcheck(net: MockNet) -> list[str]:
 
     bad = []
     # the scorer separates every outcome
-    want = [
-        ("10.1/a", Answer(doi="10.1/A"), "ok"),
-        ("10.1/a", Answer(doi="10.1/b"), "WRONG"),
-        ("10.1/a", Answer(), "miss"),
-        ("10.1/a", Answer(other="pmid:1"), "partial"),
-        (None, Answer(), "ok"),
-        (None, Answer(doi="10.1/a"), "WRONG"),
-        ("10.1/a", Answer(error="boom"), "error"),
+    want = [  # (key DOI, key non-DOI id, answer, outcome)
+        ("10.1/a", None, Answer(doi="10.1/A"), "ok"),
+        ("10.1/a", None, Answer(doi="10.1/b"), "WRONG"),
+        ("10.1/a", None, Answer(), "miss"),
+        ("10.1/a", "pmid:1", Answer(other="PMID:1"), "partial"),
+        ("10.1/a", "pmid:1", Answer(other="pmid:2"), "WRONG"),
+        ("10.1/a", "pmid:1", Answer(other="pmcid:PMC1"), "WRONG"),
+        ("10.1/a", None, Answer(other="vip:2017/08/09"), "WRONG"),
+        (None, None, Answer(), "ok"),
+        (None, None, Answer(doi="10.1/a"), "WRONG"),
+        (None, None, Answer(other="pmid:1"), "WRONG"),
+        (None, "arxiv:2101.00001", Answer(other="arxiv:2101.00001"), "ok"),
+        (None, "arxiv:2101.00001", Answer(other="arxiv:2101.00002"), "WRONG"),
+        (None, "arxiv:2101.00001", Answer(), "ok"),
+        ("10.1/a", None, Answer(error="boom"), "error"),
     ]
-    for exp, ans, out in want:
-        if score(exp, ans) != out:
-            bad.append(f"scorer: {exp!r} {ans} -> {score(exp, ans)}, expected {out}")
+    for exp, other, ans, out in want:
+        if score(exp, ans, other) != out:
+            got = score(exp, ans, other)
+            bad.append(f"scorer: {exp!r} {other!r} {ans} -> {got}, expected {out}")
+    # the key gives every non-DOI id as "type:value", the form the adapters report
+    for c in [*URL_CASES, *PDF_CASES]:
+        if c.other_id is not None and ":" not in c.other_id:
+            bad.append(f"key: {c.id} other_id {c.other_id!r} has no type prefix")
     from image_tasks import outcome
 
     for (exp, got), out in {

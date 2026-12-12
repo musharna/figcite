@@ -84,6 +84,7 @@ class UrlCase:
     doi: Optional[str]  # None: no DOI can be read from this address offline
     source: str
     note: str = ""
+    other_id: Optional[str] = None  # "type:value" of a non-DOI id the address carries
 
 
 URL_CASES = [
@@ -145,7 +146,12 @@ URL_CASES = [
         "high-res figure link",
     ),
     UrlCase(
-        "u10", "https://pubmed.ncbi.nlm.nih.gov/16107481/", "10.1242/dev.01955", "repo-live", "PMID"
+        "u10",
+        "https://pubmed.ncbi.nlm.nih.gov/16107481/",
+        "10.1242/dev.01955",
+        "repo-live",
+        "PMID",
+        other_id="pmid:16107481",
     ),
     UrlCase(
         "u11",
@@ -153,6 +159,7 @@ URL_CASES = [
         "10.1104/pp.19.01474",
         "repo-live",
         "PMCID",
+        other_id="pmcid:PMC7140940",
     ),
     UrlCase(
         "u12",
@@ -233,6 +240,7 @@ URL_CASES = [
         "10.48550/arXiv.2101.00001",
         "convention",
         "arXiv DataCite DOI",
+        other_id="arxiv:2101.00001",
     ),
 ]
 
@@ -256,7 +264,7 @@ class PdfCase:
     what: str
     doi: Optional[str]
     build: Callable[[Path], None]
-    other_id: Optional[str] = None  # a non-DOI identifier that also counts as found
+    other_id: Optional[str] = None  # "type:value" of the non-DOI id the paper has
 
 
 def _doc(pages: list[str]):
@@ -408,7 +416,7 @@ PDF_CASES = [
         "10.3390/horticulturae6040087",
         _b_trailing_punct,
     ),
-    PdfCase("p11", "arXiv preprint, no DOI printed", None, _b_arxiv, other_id="2101.00001"),
+    PdfCase("p11", "arXiv preprint, no DOI printed", None, _b_arxiv, other_id="arxiv:2101.00001"),
     PdfCase("p12", "DataCite (Zenodo) DOI on page 1", ZENODO, _b_zenodo),
     PdfCase("p13", "scanned page, DOI only as pixels", OWN, _b_image_only),
     PdfCase("p14", "repo demo board export, no DOI", None, _b_repo_board),

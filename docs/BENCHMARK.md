@@ -34,7 +34,8 @@ tools for single steps of it, so each step was benchmarked against those tools.
   that metapub, citation-url and a plain regex all accepted, because figcite
   checks every DOI against CrossRef only. citation-url was the only tool that
   read old-style bioRxiv addresses. metapub and citation-url each produced
-  wrong DOIs on common publisher URLs.
+  wrong DOIs on common publisher URLs, and metapub read the date in an old
+  bioRxiv address as a volume, issue and page.
 - **Recognising a figure after export.** On re-encoding, rescaling and PDF
   export, figcite's dhash and imagehash's dhash/phash agree, with no wrong
   answers. imagehash matched one image that figcite refused by design: a page
@@ -94,8 +95,9 @@ so the case is not counted as a capability the tool lacks.
 **Scoring.** *ok* means the right DOI, or nothing where there is no DOI. *wrong*
 means any other DOI, including a DOI where there should be none. A wrong
 answer is worse than a miss, because a wrong DOI is what ends up on a slide.
-*other id only* means the tool returned a PMID, PMCID or arXiv id where a DOI
-was asked for.
+*other id only* means the tool returned the right PMID, PMCID or arXiv id
+where a DOI was asked for. A non-DOI id that differs from the answer key, or
+one returned where the key has none, counts as wrong, the same as a DOI.
 
 **Inputs.**
 
@@ -136,11 +138,11 @@ URL and image timings come from one pass. Absolute numbers depend on the host.
 
 | Tool | ok | wrong | missed | other id only | median ms/file |
 |---|---:|---:|---:|---:|---:|
-| figcite | 8 | 3 | 4 | 0 | 1.1 |
+| figcite | 8 | 3 | 4 | 0 | 1.0 |
 | figcite + its CrossRef check (what `figcite grab` files) | 7 | 2 | 6 | 0 | |
-| pdf2doi | 10 | 2 | 3 | 0 | 0.8 |
+| pdf2doi | 10 | 2 | 3 | 0 | 0.9 |
 | pdf2doi + its doi.org check | 10 | 1 | 4 | 0 | |
-| pydfdoi | 8 | 5 | 2 | 0 | 0.8 |
+| pydfdoi | 8 | 5 | 2 | 0 | 1.0 |
 | pydfdoi + its CrossRef check | 7 | 3 | 5 | 0 | |
 
 Where the competitors win:
@@ -173,10 +175,10 @@ and with validation on it needs export.arxiv.org.
 
 | Tool | ok | wrong | missed | other id only | checks before answering | median ms/URL |
 |---|---:|---:|---:|---:|---|---:|
-| figcite | 19 | 0 | 5 | 0 | every answer (CrossRef) | 0.80 |
+| figcite | 19 | 0 | 5 | 0 | every answer (CrossRef) | 0.79 |
 | figcite, URL text only (no lookups) | 15 | 0 | 9 | 0 | no | 0.02 |
-| metapub | 13 | 2 | 7 | 2 | some publishers (doi.org) | 0.15 |
-| citation-url | 7 | 3 | 13 | 1 | no | 0.27 |
+| metapub | 13 | 3 | 7 | 1 | some publishers (doi.org) | 0.18 |
+| citation-url | 7 | 3 | 13 | 1 | no | 0.37 |
 | plain DOI regex (pydfdoi's, on the decoded URL) | 12 | 3 | 9 | 0 | no | 0.04 |
 
 Where the competitors win:
@@ -184,7 +186,8 @@ Where the competitors win:
 - **u23, a Zenodo DOI** (DataCite): metapub, citation-url and the regex return
   it. figcite rejects it because CrossRef does not hold it.
 - **u14, the old bioRxiv path** `content/early/…/174094`: only citation-url
-  derives `10.1101/174094`.
+  derives `10.1101/174094`. metapub reads the date in the path as volume
+  2017, issue 08, page 09 and returns that, which is scored wrong.
 - **u17, a percent-encoded DOI in the query string** (`id=10.1371%2F…`): only
   the regex baseline finds it, and only because the benchmark decodes the URL
   before applying it. figcite's URL regex runs before decoding, so it then
@@ -227,8 +230,8 @@ credited to the wrong source.
 | unregistered image | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | unregistered, JPEG q75 | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | **total correct / wrong** | **135 / 0** | **195 / 0** | **144 / 0** | **145 / 1** | **143 / 0** | **146 / 9** | **177 / 29** |
-| index ms (whole corpus) | 151 | 382 | 148 | 121 | 340 | 467 | 3070 |
-| median ms/query | 3.2 | 12.9 | 3.1 | 3.0 | 3.7 | 10.1 | 177.7 |
+| index ms (whole corpus) | 158 | 393 | 154 | 145 | 340 | 520 | 3522 |
+| median ms/query | 3.3 | 13.8 | 3.2 | 3.3 | 3.8 | 11.9 | 186.1 |
 
 The imagehash thresholds were not tuned on this data. 10 is imagededup's
 documented default for hash methods, 6 is figcite's own dhash threshold, and
@@ -257,7 +260,7 @@ registered source.
 | downscaled 50% | 0/5 | 0/5 |
 | PDF export, re-rasterised 96dpi | 0/5 | 0/5 |
 | record copied onto a different image | 5/5 report the donor's DOI, none flagged | 5/5 report it, **5/5 marked Invalid** |
-| median ms to embed | 91 (also writes a sidecar) | 47 (signs) |
+| median ms to embed | 97 (also writes a sidecar) | 58 (signs) |
 
 The two embedded layers behave the same until a record is moved onto pixels it
 does not describe. C2PA's hash binding catches that. figcite's audit

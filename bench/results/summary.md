@@ -6,11 +6,11 @@ Versions: figcite 0.2.2, pdf2doi 1.7, pydfdoi 0.1.4, metapub 0.7.5, citation-url
 
 | Tool | ok | wrong | missed | other id only | error | median ms/file |
 |---|---:|---:|---:|---:|---:|---:|
-| figcite | 8 | 3 | 4 | 0 | 0 | 1.1 |
+| figcite | 8 | 3 | 4 | 0 | 0 | 1.0 |
 | figcite+verify | 7 | 2 | 6 | 0 | 0 | n/a |
-| pdf2doi | 10 | 2 | 3 | 0 | 0 | 0.8 |
+| pdf2doi | 10 | 2 | 3 | 0 | 0 | 0.9 |
 | pdf2doi+verify | 10 | 1 | 4 | 0 | 0 | n/a |
-| pydfdoi | 8 | 5 | 2 | 0 | 0 | 0.8 |
+| pydfdoi | 8 | 5 | 2 | 0 | 0 | 1.0 |
 | pydfdoi+verify | 7 | 3 | 5 | 0 | 0 | n/a |
 
 15 files. `+verify` = the tool's own registry check after extraction (CrossRef for figcite and pydfdoi, doi.org for pdf2doi), against the mock.
@@ -37,10 +37,10 @@ Versions: figcite 0.2.2, pdf2doi 1.7, pydfdoi 0.1.4, metapub 0.7.5, citation-url
 
 | Tool | ok | wrong | missed | other id only | error | verifies? | median ms/URL |
 |---|---:|---:|---:|---:|---:|---|---:|
-| figcite | 19 | 0 | 5 | 0 | 0 | every answer (CrossRef) | 0.80 |
+| figcite | 19 | 0 | 5 | 0 | 0 | every answer (CrossRef) | 0.79 |
 | figcite (URL text only) | 15 | 0 | 9 | 0 | 0 | no | 0.02 |
-| metapub | 13 | 2 | 7 | 2 | 0 | some publishers (doi.org) | 0.15 |
-| citation-url | 7 | 3 | 13 | 1 | 0 | no | 0.27 |
+| metapub | 13 | 3 | 7 | 1 | 0 | some publishers (doi.org) | 0.18 |
+| citation-url | 7 | 3 | 13 | 1 | 0 | no | 0.37 |
 | regex baseline | 12 | 3 | 9 | 0 | 0 | no | 0.04 |
 
 24 addresses.
@@ -60,7 +60,7 @@ Versions: figcite 0.2.2, pdf2doi 1.7, pydfdoi 0.1.4, metapub 0.7.5, citation-url
 | u11 PMCID | `10.1104/pp.19.01474` | ok | - | id only `pmcid:PMC7140940` | - | - |
 | u12 DOI only on the page itself | `none` | ok | ok | ok | ok | ok |
 | u13 negative control | `none` | ok | ok | ok | ok | ok |
-| u14 old bioRxiv path | `10.1101/174094` | - (wanted live fetch) | - | id only `volume/issue/page` | ok | - |
+| u14 old bioRxiv path | `10.1101/174094` | - (wanted live fetch) | - | **WRONG** `vip:2017/08/09` | ok | - |
 | u15 eLife article number | `10.7554/eLife.48571` | - (wanted live fetch) | - | - | - | - |
 | u16 url-text | `10.1111/nph.71477` | ok | ok | ok | - | ok |
 | u17 percent-encoded | `10.1371/journal.pone.0154075` | - (wanted live fetch) | - | - | - | ok |
@@ -94,8 +94,8 @@ Corpus: 17 registered figures; 12 unregistered images as negatives. Cell = corre
 | unregistered image (any answer is false) | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | unregistered, JPEG q75 | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | **total correct / wrong** | **135 / 0** | **195 / 0** | **144 / 0** | **145 / 1** | **143 / 0** | **146 / 9** | **177 / 29** |
-| index ms (whole corpus) | 151 | 382 | 148 | 121 | 340 | 467 | 3070 |
-| median ms/query | 3.2 | 12.9 | 3.1 | 3.0 | 3.7 | 10.1 | 177.7 |
+| index ms (whole corpus) | 158 | 393 | 154 | 145 | 340 | 520 | 3522 |
+| median ms/query | 3.3 | 13.8 | 3.2 | 3.3 | 3.8 | 11.9 | 186.1 |
 
 ### D. Does the embedded source record survive?
 
@@ -110,7 +110,7 @@ Corpus: 17 registered figures; 12 unregistered images as negatives. Cell = corre
 | downscaled 50% | 0/5 | 0/5 |
 | PDF export, re-rasterised 96dpi | 0/5 | 0/5 |
 | record copied onto a different image | 5/5 report the donor's DOI, 0 flagged | 5/5 report it, **5/5 flagged Invalid** |
-| median ms to embed | 91 (also writes a sidecar) | 47 (signs) |
+| median ms to embed | 97 (also writes a sidecar) | 58 (signs) |
 
 ### Network requests the mock refused, by tool
 

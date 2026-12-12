@@ -32,16 +32,23 @@ def _norm(d: Optional[str]) -> Optional[str]:
 
 
 def score(expected: Optional[str], ans: Answer, other_expected: Optional[str] = None) -> str:
-    """ok | partial | miss | WRONG | error. A DOI other than the key is WRONG,
-    including any DOI where the key says there is none."""
+    """ok | partial | miss | WRONG | error.
+
+    A DOI other than the key is WRONG, including any DOI where the key says
+    there is none. A non-DOI id ("type:value") is held to the key's
+    `other_expected` the same way: one that differs from it, or any where the
+    key has none, is WRONG. The right non-DOI id is "partial" when the paper
+    also has a DOI the tool did not give, and "ok" when it has none."""
     if ans.error:
         return "error"
     if ans.doi:
         return "ok" if _norm(ans.doi) == _norm(expected) else "WRONG"
+    if ans.other:
+        if _norm(ans.other) != _norm(other_expected):
+            return "WRONG"
+        return "ok" if expected is None else "partial"
     if expected is None:
         return "ok"
-    if ans.other:
-        return "partial"
     return "miss"
 
 
@@ -79,7 +86,9 @@ def pdf2doi_pdf(path: Path, verify: bool) -> Answer:
         return Answer(note="no identifier")
     if kind.lower() == "doi":
         return Answer(doi=ident, note=r.get("method") or "")
-    return Answer(other=ident, note=f"{kind} via {r.get('method')}")
+    kind = kind.lower()
+    other = ident if ident.lower().startswith(f"{kind}:") else f"{kind}:{ident}"
+    return Answer(other=other, note=f"{kind} via {r.get('method')}")
 
 
 def pydfdoi_pdf(path: Path, verify: bool) -> Answer:
@@ -146,6 +155,7 @@ def run_pdf(net, pdfs: dict[str, Path], repeats: int) -> dict:
             per_case = []
             for c in PDF_CASES:
                 copy = scratch / name / f"{c.id}.pdf"
+                shutil.copyfile(pdfs[c.id], copy)  # what the correctness pass left is not the input
                 ts = []
                 for _ in range(repeats):
                     t0 = time.perf_counter()
@@ -188,7 +198,8 @@ def metapub_url(url: str) -> Answer:
     if fmt in ("pmid", "pmcid"):
         return Answer(other=f"{fmt}:{info.get(fmt)}", note=fmt)
     if fmt == "vip":
-        return Answer(other="volume/issue/page", note="vip")
+        vip = "/".join(str(info.get(k)) for k in ("volume", "issue", "first_page"))
+        return Answer(other=f"vip:{vip}", note="vip")
     return Answer(note=str(fmt))
 
 
@@ -253,7 +264,7 @@ def run_url(net) -> dict:
             totals[name].append((time.perf_counter() - t0) * 1000)
             row["tools"][name] = {
                 **ans.__dict__,
-                "score": score(c.doi, ans),
+                "score": score(c.doi, ans, c.other_id),
                 "refused": net.refused_since(mark),
             }
         res["cases"].append(row)

@@ -682,39 +682,39 @@
   "corpus_size": 17,
   "timing_ms": {
    "figcite dhash": {
-    "index_total": 151.07385999999678,
-    "query_max": 70.25704100010444,
-    "query_median": 3.189527999893471
+    "index_total": 157.67249200001743,
+    "query_max": 69.28651200001923,
+    "query_median": 3.309675999958017
    },
    "figcite whereis (dhash+ORB)": {
-    "index_total": 382.4583309999525,
-    "query_max": 232.53986400004578,
-    "query_median": 12.852687000076912
+    "index_total": 393.01907999998775,
+    "query_max": 322.4714469999981,
+    "query_median": 13.75809799998251
    },
    "imagehash crop_resistant": {
-    "index_total": 3070.4773270001624,
-    "query_max": 271.029905999967,
-    "query_median": 177.74622799993267
+    "index_total": 3522.499541000002,
+    "query_max": 279.4738580000171,
+    "query_median": 186.1278529999595
    },
    "imagehash dhash <=10": {
-    "index_total": 121.25587100013036,
-    "query_max": 71.82782399991083,
-    "query_median": 3.0208659998152143
+    "index_total": 144.7127010000031,
+    "query_max": 70.59050899999875,
+    "query_median": 3.262238999980127
    },
    "imagehash dhash <=6": {
-    "index_total": 148.08781799979442,
-    "query_max": 74.53208399988398,
-    "query_median": 3.1439420001788676
+    "index_total": 153.5466119999569,
+    "query_max": 71.32243099999869,
+    "query_median": 3.2039839999811193
    },
    "imagehash phash <=10": {
-    "index_total": 339.60826800012,
-    "query_max": 71.70808999990186,
-    "query_median": 3.6776109998299944
+    "index_total": 339.51085500001454,
+    "query_max": 79.06868700001723,
+    "query_median": 3.8206410000043434
    },
    "imagehash whash <=10": {
-    "index_total": 466.8330289998721,
-    "query_max": 182.54825600001823,
-    "query_median": 10.117541999989044
+    "index_total": 520.0490329999639,
+    "query_max": 217.126597999993,
+    "query_median": 11.920610999993642
    }
   },
   "totals": {
@@ -1619,16 +1619,16 @@
   ],
   "timing_ms": {
    "figcite": {
-    "max": 2.8712569999242987,
-    "median": 1.0949929999242158
+    "max": 2.508674000011979,
+    "median": 0.9592250000309832
    },
    "pdf2doi": {
-    "max": 160.22359599992342,
-    "median": 0.845906999984436
+    "max": 162.57289600002878,
+    "median": 0.8984300000065559
    },
    "pydfdoi": {
-    "max": 3.200406999894767,
-    "median": 0.7842630000141071
+    "max": 3.6308819999817388,
+    "median": 1.0039410000217686
    }
   }
  },
@@ -1734,12 +1734,12 @@
   },
   "timing_ms": {
    "c2pa": {
-    "embed_median": 47.03296699995008,
-    "read_median": 27.88349200011453
+    "embed_median": 58.090545000027305,
+    "read_median": 28.907512999978735
    },
    "figcite": {
-    "embed_median": 90.70283199980622,
-    "read_median": 40.10249699990709
+    "embed_median": 97.46734200001583,
+    "read_median": 40.42677550000917
    }
   },
   "transplant": {
@@ -2440,9 +2440,9 @@
       "doi": null,
       "error": null,
       "note": "vip",
-      "other": "volume/issue/page",
+      "other": "vip:2017/08/09",
       "refused": [],
-      "score": "partial"
+      "score": "WRONG"
      },
      "regex baseline": {
       "doi": null,
@@ -2954,24 +2954,24 @@
   ],
   "timing_ms": {
    "citation-url": {
-    "max": 77.84271600007742,
-    "median": 0.2691320000849373
+    "max": 83.6127420000139,
+    "median": 0.3742750000128581
    },
    "figcite": {
-    "max": 3.6265900000671536,
-    "median": 0.7987755000158359
+    "max": 3.5477139999784413,
+    "median": 0.7867890000170519
    },
    "figcite (URL text only)": {
-    "max": 0.15189800001280673,
-    "median": 0.018599999975776882
+    "max": 0.02742399999533518,
+    "median": 0.01510299998130904
    },
    "metapub": {
-    "max": 64.70159199989212,
-    "median": 0.1530179999917891
+    "max": 70.47873900000923,
+    "median": 0.1754849999713315
    },
    "regex baseline": {
-    "max": 0.08799700003692124,
-    "median": 0.0378184998908182
+    "max": 0.08171000001766515,
+    "median": 0.044741500005329726
    }
   }
  }
