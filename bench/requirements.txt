@@ -1,0 +1,13 @@
+# Benchmark-only dependencies: the competitors and the public test images.
+# Installed into bench/.venv by bench/run.sh, never into the project
+# environment, so uv.lock is untouched. figcite's own dependencies are
+# constrained to the versions in uv.lock at install time (run.sh does that).
+#
+# Python 3.14: pydfdoi 0.1.4 requires it.
+pdf2doi==1.7
+pydfdoi==0.1.4
+metapub==0.7.5
+citation-url==0.2.2
+imagehash==4.3.2
+c2pa-python==0.39.1
+scikit-image==0.26.0
