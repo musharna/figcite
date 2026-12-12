@@ -243,3 +243,77 @@ def test_a_utf8_config_is_read_under_a_non_utf8_locale(config):
     assert zotero.credentials() == ("k", "1", "group")
 
     assert read_under_ascii_locale(config) == {"credentials": ["k", "1", "group"]}
+
+
+# ----------------------------------------------------------------- credentials
+
+
+def test_the_unprefixed_zotero_variables_are_read(config, monkeypatch):
+    """`ZOTERO_API_KEY` and friends are what other Zotero tools already use, so
+    a shell that has them set needs nothing more. Nothing set this file up."""
+    monkeypatch.setenv("ZOTERO_API_KEY", "plain-key")
+    monkeypatch.setenv("ZOTERO_LIBRARY_ID", "77")
+    monkeypatch.setenv("ZOTERO_LIBRARY_TYPE", "group")
+
+    assert zotero.credentials() == ("plain-key", "77", "group")
+    assert not config.exists()
+
+
+def test_each_source_is_overridden_by_the_one_before_it(config, monkeypatch):
+    """FIGCITE_* over ZOTERO_* over the file, field by field."""
+    zotero.save_credentials("file-key", "111", "user")
+    assert zotero.credentials() == ("file-key", "111", "user")
+
+    monkeypatch.setenv("ZOTERO_API_KEY", "plain-key")
+    monkeypatch.setenv("ZOTERO_LIBRARY_ID", "222")
+    monkeypatch.setenv("ZOTERO_LIBRARY_TYPE", "group")
+    assert zotero.credentials() == ("plain-key", "222", "group")
+
+    monkeypatch.setenv("FIGCITE_ZOTERO_API_KEY", "figcite-key")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_ID", "333")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_TYPE", "user")
+    assert zotero.credentials() == ("figcite-key", "333", "user")
+
+
+def test_the_library_type_is_read_in_any_case_and_defaults_to_user(config, monkeypatch):
+    monkeypatch.setenv("FIGCITE_ZOTERO_API_KEY", "k")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_ID", "1")
+    assert zotero.credentials() == ("k", "1", "user")
+
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_TYPE", "Group")
+    assert zotero.credentials() == ("k", "1", "group")
+
+
+NOT_CONFIGURED = (
+    "no Zotero credentials. Run `figcite zotero configure --api-key ... "
+    "--library-id ... --type group`, or set FIGCITE_ZOTERO_API_KEY and "
+    "FIGCITE_ZOTERO_LIBRARY_ID"
+)
+
+
+@pytest.mark.parametrize("missing", ["FIGCITE_ZOTERO_API_KEY", "FIGCITE_ZOTERO_LIBRARY_ID"])
+def test_a_missing_key_or_library_says_how_to_configure_one(config, monkeypatch, missing):
+    """Either half alone is not a configuration. The refusal is the user's
+    only instruction, so it is compared whole. The control: both halves set."""
+    monkeypatch.setenv("FIGCITE_ZOTERO_API_KEY", "k")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_ID", "1")
+    assert zotero.credentials() == ("k", "1", "user")
+
+    monkeypatch.delenv(missing)
+    with pytest.raises(zotero.NotConfigured) as e:
+        zotero.credentials()
+    assert str(e.value) == NOT_CONFIGURED
+    assert zotero.configured() is False
+
+
+def test_a_library_type_zotero_has_no_library_for_is_refused_by_name(config, monkeypatch):
+    monkeypatch.setenv("FIGCITE_ZOTERO_API_KEY", "k")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_ID", "1")
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_TYPE", "Team")
+
+    with pytest.raises(zotero.NotConfigured) as e:
+        zotero.credentials()
+    assert str(e.value) == "library type must be 'user' or 'group', got 'team'"
+
+    monkeypatch.setenv("FIGCITE_ZOTERO_LIBRARY_TYPE", "group")
+    assert zotero.credentials() == ("k", "1", "group")
