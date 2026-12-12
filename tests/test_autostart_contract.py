@@ -434,3 +434,29 @@ def test_stop_sends_the_supervisor_kill_then_the_watcher_kill_and_reads_the_sent
     assert autostart.stop() == {"ok": True, "stderr": ""}
     assert autostart.stop() == {"ok": False, "stderr": "Get-CimInstance : Access denied"}
     assert seen == [(STOP_SCRIPT, 120)] * 2
+
+
+# ----------------------------------------------------------------- uninstall
+
+
+def test_uninstall_removes_the_launcher_stops_everything_and_reports_both(monkeypatch, tmp_path):
+    """The whole result, with stop's answer handed through: an installed
+    launcher removed and a confirmed stop, then nothing left to remove and a
+    stop PowerShell refused."""
+    vbs = tmp_path / autostart.VBS_NAME
+    vbs.write_text("' launcher\n", encoding="ascii")
+    monkeypatch.setattr(autostart, "installed_path", lambda: vbs if vbs.exists() else None)
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout="STOPPED\n"),
+        _cp(stdout="", stderr=" Access denied \n", returncode=1),
+    )
+
+    assert autostart.uninstall() == {"ok": True, "removed_launcher": True, "stderr": ""}
+    assert not vbs.exists()
+    assert autostart.uninstall() == {
+        "ok": False,
+        "removed_launcher": False,
+        "stderr": "Access denied",
+    }
+    assert seen == [(STOP_SCRIPT, 120)] * 2
