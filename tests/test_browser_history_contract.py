@@ -199,3 +199,93 @@ def test_a_history_with_no_journal_is_copied_alone(tmp_path, temp):
     empty.mkdir()
     assert B.snapshot_history(empty) is None
     assert [p.name for p in temp.iterdir()] == [snapshot.parent.name]
+
+
+# ----------------------------------------------------------- lookup_by_time
+
+# A capture time on a whole second, so the window's edges are whole
+# microseconds and a visit can sit exactly on one.
+CAPTURE_S = 1_787_109_132
+CAPTURE_US = CAPTURE_S * 10**6
+
+
+def at(offset_s: int) -> int:
+    """A visit time `offset_s` seconds from the capture, in microseconds."""
+    return CAPTURE_US + offset_s * 10**6
+
+
+def visited_at(offset_s: int) -> str:
+    """That visit time as `visited` reads it in UTC."""
+    return datetime.fromtimestamp(CAPTURE_S + offset_s, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def nearest(url: str, title: str, offset_s: int) -> dict:
+    """What `lookup_by_time` answers for that visit."""
+    return {
+        "url": url,
+        "title": title,
+        "visited": visited_at(offset_s),
+        "match": "nearest-visit",
+        "ambiguous": True,
+    }
+
+
+def history(tmp_path, name: str, visits) -> str:
+    """A closed places.sqlite named `name` holding `visits`."""
+    path = tmp_path / f"{name}.sqlite"
+    places(path, visits).close()
+    return path
+
+
+def test_the_window_reaches_three_minutes_either_side_of_the_capture_and_no_further(tmp_path, utc):
+    """By default a visit counts if it is within 180 s of the capture, edges
+    included. One second past either edge is a different moment: a page
+    opened four minutes before the snip says nothing about which tab was on
+    screen, and a guess drawn from it would be filed as the source."""
+    for offset in (-181, 181):
+        db = history(tmp_path, f"out{offset}", [(PAPER_URL, PAPER_TITLE, at(offset))])
+        assert B.lookup_by_time(db, float(CAPTURE_S)) is None, offset
+
+    for offset in (-180, 180):
+        db = history(tmp_path, f"in{offset}", [(PAPER_URL, PAPER_TITLE, at(offset))])
+        assert B.lookup_by_time(db, float(CAPTURE_S)) == nearest(PAPER_URL, PAPER_TITLE, offset)
+
+    # The caller's window replaces the default: 181 s lets the visit in.
+    db = history(tmp_path, "wider", [(PAPER_URL, PAPER_TITLE, at(181))])
+    assert B.lookup_by_time(db, float(CAPTURE_S), window_s=181) == nearest(
+        PAPER_URL, PAPER_TITLE, 181
+    )
+    assert B.lookup_by_time(db, float(CAPTURE_S), window_s=180) is None
+
+
+OTHER_URL = "https://www.example.org/news/greenhouse-open-day"
+OTHER_TITLE = "Greenhouse open day"
+
+
+def test_of_two_visits_in_the_window_the_one_nearest_the_capture_is_taken(tmp_path, utc):
+    """Nearest in time, on either side: here the page visited 10 s before
+    the capture, not the one 60 s after it, and then the one 10 s after, not
+    the one 60 s before. Whichever was entered first, either way round."""
+    before_is_nearer = [
+        (OTHER_URL, OTHER_TITLE, at(60)),
+        (PAPER_URL, PAPER_TITLE, at(-10)),
+    ]
+    after_is_nearer = [
+        (OTHER_URL, OTHER_TITLE, at(-60)),
+        (PAPER_URL, PAPER_TITLE, at(10)),
+    ]
+    for name, visits, offset in (
+        ("before", before_is_nearer, -10),
+        ("before-reversed", before_is_nearer[::-1], -10),
+        ("after", after_is_nearer, 10),
+        ("after-reversed", after_is_nearer[::-1], 10),
+    ):
+        db = history(tmp_path, name, visits)
+        assert B.lookup_by_time(db, float(CAPTURE_S)) == nearest(PAPER_URL, PAPER_TITLE, offset), (
+            name
+        )
+
+    # Refusal in the same test: a history with no visit near the capture
+    # answers None, not its nearest visit an hour away.
+    db = history(tmp_path, "far", [(PAPER_URL, PAPER_TITLE, at(-3600))])
+    assert B.lookup_by_time(db, float(CAPTURE_S)) is None
