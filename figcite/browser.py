@@ -53,10 +53,13 @@ CITATION_DOI_META = re.compile(
 )
 CONTENT_ATTR = re.compile(r"""content\s*=\s*["']([^"']+)["']""", re.I)
 
-# Suffixes publishers bolt onto a DOI inside a URL path.
+# Suffixes publishers bolt onto a DOI inside a URL path. The path can end in a
+# slash after them (".../full/"), and the slash must not hide the suffix: it
+# was anchored at the very end, so "10.3389/x/full/" kept "/full" as part of
+# a DOI CrossRef does not have.
 URL_DOI_TAIL = re.compile(
     r"(?:/(?:full|abstract|pdf|epdf|meta|full-text|article-info|supplementary)|"
-    r"\.(?:pdf|full|long|abstract)|v\d+)+$",
+    r"\.(?:pdf|full|long|abstract)|v\d+)+/*$",
     re.I,
 )
 
@@ -192,8 +195,10 @@ def doi_from_url_text(url: str) -> Optional[str]:
 
 PUBLISHER_PATTERNS: list[tuple[re.Pattern, str]] = [
     # nature.com/articles/s41598-019-42976-3 -> 10.1038/s41598-019-42976-3
+    # The id ends the PATH; a query (Nature's own ?error=cookies_not_supported
+    # redirect) or a figure's #Fig1 anchor may follow it.
     (
-        re.compile(r"nature\.com/articles/([a-z0-9][\w.\-]+?)(?:\.pdf)?/?$", re.I),
+        re.compile(r"nature\.com/articles/([a-z0-9][\w.\-]+?)(?:\.pdf)?/?(?:[?#].*)?$", re.I),
         "10.1038/{0}",
     ),
 ]
