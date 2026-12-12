@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import subprocess
 
+import pytest
 
 from figcite import autostart, store
 
@@ -59,3 +60,29 @@ def test_with_no_distro_named_it_is_ubuntu(monkeypatch):
     monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
 
     assert autostart._distro() == "Ubuntu"
+
+
+# ----------------------------------------------------------------- _launcher
+
+
+def test_the_launcher_is_the_installed_entry_point_or_a_named_error(monkeypatch, tmp_path):
+    """The VBScript runs this path from Windows, so it must be one that
+    exists; a missing one is an error naming where it was looked for.
+
+    Both halves in one test: "always raise" and "never check" each fail one.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    expected = home / ".local" / "bin" / "figcite"
+
+    with pytest.raises(RuntimeError) as err:
+        autostart._launcher()
+    assert str(err.value) == (
+        f"figcite launcher not found at {expected}; autostart needs a stable entry point"
+    )
+
+    expected.parent.mkdir(parents=True)
+    expected.write_text("#!/bin/sh\n")
+
+    assert autostart._launcher() == str(expected)
