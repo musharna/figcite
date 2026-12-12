@@ -75,3 +75,25 @@ def test_a_tab_title_offers_at_most_three_forms():
 @pytest.mark.parametrize("nothing", ["", None, "   "])
 def test_an_empty_tab_title_offers_nothing(nothing):
     assert zotero.title_variants(nothing) == []
+
+
+# --------------------------------------------------------- title_from_pdf_name
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Harris et al. - 2020 - Array programming with NumPy.pdf",
+        "Harris et al. - 2020 - Array programming with NumPy.PDF",
+        "  Harris et al. - 2020 - Array programming with NumPy.Pdf ",
+    ],
+)
+def test_the_title_is_cut_from_a_zotero_file_name_in_any_case(name):
+    """Windows shows `.PDF` as readily as `.pdf`; left on, it is searched as
+    the last word of the title and the exact match is lost."""
+    assert zotero.title_from_pdf_name(name) == "Array programming with NumPy"
+
+
+@pytest.mark.parametrize("nothing", ["", None, "  ", ".pdf"])
+def test_no_file_name_gives_no_title(nothing):
+    assert zotero.title_from_pdf_name(nothing) == ""
