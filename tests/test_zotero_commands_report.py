@@ -224,3 +224,47 @@ def test_status_reports_a_library_it_cannot_read(api, capsys, monkeypatch):
     rc, out, err = _run(capsys, "status")
     assert (rc, err) == (0, ""), err
     assert "  3 item(s) cached, 3 resolvable to a DOI\n" in out, out
+
+
+# -------------------------------------------------------------- zotero sync
+
+
+def test_sync_reports_progress_counts_and_where_it_cached(api, capsys, monkeypatch, tmp_path):
+    _configured(monkeypatch)
+    api.items = MIXED
+    snapshot = tmp_path / "zotero-cache" / f"group-{LIB}.json"
+
+    assert _run(capsys, "sync") == (
+        0,
+        "fetching library from the Zotero API...\n"
+        # `progress=True`: the per-page line the fetch prints only when asked.
+        "    fetched 4 items...\n"
+        "4 item(s), 3 resolvable to a DOI\n"
+        f"cached: {snapshot}\n",
+        "",
+    )
+    assert api.asked == [ITEMS_URL]
+    saved = json.loads(snapshot.read_text(encoding="utf-8"))
+    assert [i["key"] for i in saved["items"]] == ["A1", "A2", "A3", "A4"]
+    assert saved["library"] == f"groups/{LIB}"
+
+
+def test_sync_without_credentials_fails_and_writes_nothing(api, capsys, tmp_path, monkeypatch):
+    rc, out, err = _run(capsys, "sync")
+
+    assert (rc, out) == (1, "fetching library from the Zotero API...\n"), out
+    assert err == (
+        "error: no Zotero credentials. Run `figcite zotero configure --api-key ... "
+        "--library-id ... --type group`, or set FIGCITE_ZOTERO_API_KEY and "
+        "FIGCITE_ZOTERO_LIBRARY_ID\n"
+        "  (FIGCITE_TRACEBACK=1 for the full traceback)\n"
+    ), err
+    assert api.asked == []
+    assert not (tmp_path / "zotero-cache").exists()
+
+    # Positive control: configured, the same command syncs.
+    _configured(monkeypatch)
+    api.items = FIELD_ONLY
+    rc, out, err = _run(capsys, "sync")
+    assert (rc, err) == (0, ""), err
+    assert out.splitlines()[2] == "3 item(s), 3 resolvable to a DOI", out
