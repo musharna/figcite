@@ -42,3 +42,20 @@ def test_the_log_is_watch_log_in_the_data_dir(tmp_path):
 
     assert got == store.DATA_DIR / "watch.log"
     assert got == tmp_path / "figcite-home" / "watch.log"
+
+
+# ------------------------------------------------------------------- _distro
+
+
+def test_the_distro_is_the_one_wsl_names(monkeypatch):
+    monkeypatch.setenv("WSL_DISTRO_NAME", "Debian-12")
+
+    assert autostart._distro() == "Debian-12"
+
+
+def test_with_no_distro_named_it_is_ubuntu(monkeypatch):
+    """WSL sets WSL_DISTRO_NAME in every shell it starts; its absence (a
+    shell started some other way) falls back to WSL's default distro."""
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+
+    assert autostart._distro() == "Ubuntu"
