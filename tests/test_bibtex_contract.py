@@ -120,3 +120,68 @@ def test_authors_field_joins_escaped_names_with_and_and_is_empty_without_any():
     )
     assert bibtex._authors_field(_rec(authors=["Solo, Han"])) == "Solo, Han"
     assert bibtex._authors_field(_rec(authors=[])) == ""
+
+
+# ------------------------------------------------------------------- entry
+
+
+def test_entry_with_every_field_and_every_note():
+    rec = _rec(
+        authors=["Harris, Charles R.", "Millman, K. Jarrod"],
+        title="Arrays & 50% of #things",
+        year=2020,
+        container="Genes & Development",
+        doi="10.1038/s41586-020-2649-2",
+        url="https://example.org/a_b?x=1&y=2",
+        confirmed=False,
+        retracted=True,
+        reuse="CC-BY",
+    )
+    assert bibtex.entry(rec, "harris2020") == (
+        "@article{harris2020,\n"
+        "  author = {Harris, Charles R. and Millman, K. Jarrod},\n"
+        "  title = {Arrays \\& 50\\% of \\#things},\n"
+        "  year = {2020},\n"
+        "  journal = {Genes \\& Development},\n"
+        "  doi = {10.1038/s41586-020-2649-2},\n"
+        # The DOI and url are written as they are: a link is not prose.
+        "  url = {https://example.org/a_b?x=1&y=2},\n"
+        "  note = {UNCONFIRMED figure-to-DOI link; "
+        "CrossRef flags this work as RETRACTED; reuse: CC-BY}\n"
+        "}"
+    )
+
+
+@pytest.mark.parametrize(
+    "kw,note",
+    [
+        (dict(confirmed=False), "UNCONFIRMED figure-to-DOI link"),
+        (dict(retracted=True), "CrossRef flags this work as RETRACTED"),
+        (dict(reuse="open_with_attribution"), "reuse: open\\_with\\_attribution"),
+        (
+            dict(confirmed=False, retracted=True),
+            "UNCONFIRMED figure-to-DOI link; CrossRef flags this work as RETRACTED",
+        ),
+    ],
+)
+def test_entry_note_holds_each_note_alone_and_joined(kw, note):
+    assert bibtex.entry(_rec(**kw), "k") == (
+        "@article{k,\n"
+        "  author = {Harris, Charles R.},\n"
+        "  title = {T},\n"
+        "  year = {2020},\n"
+        "  journal = {Nature},\n"
+        "  doi = {10.1/a},\n"
+        f"  note = {{{note}}}\n"
+        "}"
+    )
+
+
+def test_entry_writes_only_the_fields_it_has():
+    """A confirmed record of unknown reuse carries no note, and a field the
+    record lacks is left out rather than written empty."""
+    bare = _rec(authors=[], title="", year=None, container="", url=None, reuse="unknown")
+    assert bibtex.entry(bare, "anonnd") == "@article{anonnd,\n  doi = {10.1/a}\n}"
+    assert bibtex.entry(_rec(reuse="", container="", title=""), "k") == (
+        "@article{k,\n  author = {Harris, Charles R.},\n  year = {2020},\n  doi = {10.1/a}\n}"
+    )
