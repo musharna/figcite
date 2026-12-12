@@ -302,3 +302,77 @@ def test_a_registered_figure_resolves_to_the_file_it_was_registered_from(tmp_pat
     assert e.value.args == (
         f"manifest has a record for sha256={SHA!r} but no library file carries it",
     )
+
+
+# ------------------------------------------------------- _library_path_for
+
+_READ_IN_C_LOCALE = """
+import json, locale, sys
+from pathlib import Path
+from figcite import service, store
+store.LIBRARY = Path(sys.argv[1])
+try:
+    found = str(service._library_path_for(sys.argv[2]))
+except service.LibraryFileMissing as e:
+    found = "missing: " + str(e)
+print(json.dumps({"encoding": locale.getencoding(), "utf8_mode": sys.flags.utf8_mode, "found": found}))
+"""
+
+
+def test_a_sidecar_is_read_as_utf8_whatever_the_locale(tmp_path):
+    """`provenance` writes a sidecar as UTF-8 without escaping (ensure_ascii
+    off), so a citation with an accent puts non-ASCII bytes in it. Read in
+    the locale's codec, a C locale's ASCII fails on them, the sidecar is
+    skipped, and a figure that is in the library reads as missing.
+
+    mutmut follows only this process, so the same lookup is made here first;
+    the second Python, under a C locale with UTF-8 mode off, runs the same
+    code mutmut has switched in (it inherits the environment and runs from
+    the tree under test).
+    """
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    img = _in_library(SHA, citation="Bergström, K. (2021). Root hair patterning.")
+    assert "ö".encode() in Path(str(img) + ".figcite.json").read_bytes()
+    assert service._library_path_for(SHA) == img
+
+    root = Path(service.__file__).resolve().parents[1]
+    env = {
+        **os.environ,
+        "LC_ALL": "C",
+        "LANG": "C",
+        "PYTHONUTF8": "0",
+        "PYTHONCOERCECLOCALE": "0",
+        "PYTHONPATH": str(root),
+    }
+    out = subprocess.run(
+        [sys.executable, "-c", _READ_IN_C_LOCALE, str(store.LIBRARY), SHA],
+        env=env,
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+    )
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    assert got["encoding"].lower() not in ("utf-8", "utf8"), "the child really read in UTF-8"
+    assert got["utf8_mode"] == 0, got
+    assert got["found"] == str(img), got
+
+
+def test_a_sha_no_sidecar_carries_is_missing_by_name():
+    img = _in_library(SHA)
+    store.LIBRARY.joinpath("broken.png.figcite.json").write_text("{not json", encoding="utf-8")
+
+    with pytest.raises(service.LibraryFileMissing) as e:
+        service._library_path_for("22" * 32)
+    assert e.value.args == (
+        f"manifest has a record for sha256={'22' * 32!r} but no library file carries it",
+    )
+
+    assert service._library_path_for(SHA) == img
