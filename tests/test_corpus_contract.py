@@ -19,6 +19,7 @@ answers from a queue, and conftest blocks sockets besides.
 from __future__ import annotations
 
 import http
+import inspect
 import io
 import random
 import sqlite3
@@ -347,3 +348,342 @@ def test_bytes_that_are_not_an_image_cache_nothing_and_say_so(where):
 def _files(where) -> list[Path]:
     root = where["DESCRIPTOR_DIR"]
     return sorted(p for p in root.rglob("*") if p.is_file()) if root.exists() else []
+
+
+# -------------------------------------------------------------------- build
+
+
+# Taken at import, before any test patches them, so a second set of
+# stand-ins in one test still binds to the real signatures.
+_REAL_PMC = {n: getattr(pmc, n) for n in ("lookup_dois", "figures_of", "image_urls", "licence_of")}
+
+
+class Pmc:
+    """Stand-ins for the four `pmc` calls `build` makes, each bound to the
+    real function's signature (so a call the real one would refuse fails
+    here too) and logged with every argument it was handed."""
+
+    def __init__(self, monkeypatch, lookup, figures, urls, licences):
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        answers = {
+            "lookup_dois": lambda dois, batch: lookup(dois),
+            "figures_of": lambda pmcid: figures[pmcid](),
+            "image_urls": lambda pmcid: urls[pmcid],
+            "licence_of": lambda pmcid: licences[pmcid],
+        }
+        for name, answer in answers.items():
+            monkeypatch.setattr(pmc, name, self._stand_in(_REAL_PMC[name], answer))
+
+    def _stand_in(self, real, answer):
+        sig = inspect.signature(real)
+
+        def stand_in(*args, **kwargs):
+            bound = sig.bind(*args, **kwargs)
+            bound.apply_defaults()
+            self.calls.append((real.__name__, dict(bound.arguments)))
+            return answer(**bound.arguments)
+
+        return stand_in
+
+
+def _raise(exc: BaseException):
+    def go(*_args):
+        raise exc
+
+    return go
+
+
+def _url(key: str) -> str:
+    return f"https://pmc-oa-opendata.s3.amazonaws.com/{key}"
+
+
+# Three figures, each a different size and texture, so a width read as a
+# height, or one figure's bytes stored under another's name, cannot compare
+# equal; textured, so each has descriptors to cache.
+BLOB_F1 = _png(_textured(11, (320, 240), 120))
+BLOB_F3 = _png(_textured(13, (200, 280), 120))
+BLOB_G1 = _png(_textured(17, (256, 256), 120))
+
+
+def _rec(doi, pmcid, oa):
+    # As `lookup_dois` builds them: the DOI lower-cased.
+    return pmc.PmcRecord(
+        doi=doi, pmcid=pmcid, title=f"Title of {doi}", year="2024", is_open_access=oa
+    )
+
+
+def _stored(where) -> dict[str, bytes]:
+    root = where["IMAGE_DIR"]
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def _rows_in_a_fresh_connection(where) -> list[corpus.FigureRow]:
+    """Read back through a connection of its own, so a row `build` wrote but
+    never committed is not there to be read."""
+    other = sqlite3.connect(where["DB_PATH"])
+    try:
+        cur = other.execute(f"SELECT {','.join(corpus._COLS)} FROM figures ORDER BY pmcid, label")  # nosec B608 - _COLS is the module's constant column list
+        return [corpus.FigureRow(*r) for r in cur.fetchall()]
+    finally:
+        other.close()
+
+
+ALL_ROUTES = [
+    "10.1/Unreach",  # the lookup could not ask about it
+    "10.1/Ghost",  # asked; Europe PMC has never heard of it
+    "10.1/NoCopy",  # known, but no PMC copy
+    "10.1/Closed",  # a PMC copy, not open access
+    "10.1/OA",  # indexed: three figures, the middle one has no image URL
+    "10.1/Broken",  # open access, but its full text will not parse
+    "10.1/Second",  # indexed after a failure
+]
+
+
+@pytest.fixture()
+def every_route(where, wire, monkeypatch):
+    stub = Pmc(
+        monkeypatch,
+        lookup=lambda dois: pmc.Lookup(
+            records=[
+                _rec("10.1/nocopy", "", False),
+                _rec("10.1/closed", "PMC2", False),
+                _rec("10.1/oa", "PMC1", True),
+                _rec("10.1/broken", "PMC3", True),
+                _rec("10.1/second", "PMC4", True),
+            ],
+            unreachable={"10.1/unreach": "lookup did not complete: 504 Server Error"},
+        ),
+        figures={
+            "PMC1": lambda: [
+                pmc.FigureRef("Figure 1", "f1.png", "Figure 1. Badgers at dusk."),
+                pmc.FigureRef("Figure 2", "f2.png", "Figure 2. Not in the bucket."),
+                pmc.FigureRef("Figure 3", "f3.png", "Figure 3. Setts by season."),
+            ],
+            "PMC3": _raise(RuntimeError("malformed xml")),
+            "PMC4": lambda: [pmc.FigureRef("Fig. 1", "g1.png", "Fig. 1. A second paper.")],
+        },
+        urls={
+            "PMC1": {"f1.png": _url("PMC1.2/f1.png"), "f3.png": _url("PMC1.2/f3.png")},
+            "PMC4": {"g1.png": _url("PMC4.1/g1.png")},
+        },
+        licences={"PMC1": "CC BY", "PMC4": "CC BY-NC-ND"},
+    )
+    return stub
+
+
+def _queue_figures(wire):
+    wire.replies += [(200, BLOB_F1), (200, BLOB_F3), (200, BLOB_G1)]
+
+
+EXPECTED_OUTCOMES = [
+    corpus.BuildOutcome("10.1/Unreach", "", "failed", "lookup did not complete: 504 Server Error"),
+    corpus.BuildOutcome("10.1/Ghost", "", "not-in-europe-pmc", ""),
+    corpus.BuildOutcome("10.1/NoCopy", "", "no-pmc-copy", ""),
+    corpus.BuildOutcome("10.1/Closed", "PMC2", "not-open-access", ""),
+    corpus.BuildOutcome("10.1/OA", "PMC1", "indexed", ""),
+    corpus.BuildOutcome("10.1/Broken", "PMC3", "failed", "malformed xml"),
+    corpus.BuildOutcome("10.1/Second", "PMC4", "indexed", ""),
+]
+
+EXPECTED_CALLS = [
+    ("lookup_dois", {"dois": ALL_ROUTES, "batch": 8}),
+    ("figures_of", {"pmcid": "PMC1"}),
+    ("image_urls", {"pmcid": "PMC1"}),
+    ("licence_of", {"pmcid": "PMC1"}),
+    ("figures_of", {"pmcid": "PMC3"}),
+    ("figures_of", {"pmcid": "PMC4"}),
+    ("image_urls", {"pmcid": "PMC4"}),
+    ("licence_of", {"pmcid": "PMC4"}),
+]
+
+
+def _expected_rows() -> list[corpus.FigureRow]:
+    from figcite.provenance import dhash_bytes
+
+    return [
+        corpus.FigureRow(
+            "PMC1", "10.1/oa", "Figure 1", "Figure 1. Badgers at dusk.", "CC BY",
+            _url("PMC1.2/f1.png"), dhash_bytes(BLOB_F1), 320, 240, "PMC1/f1.png",
+        ),
+        corpus.FigureRow(
+            "PMC1", "10.1/oa", "Figure 3", "Figure 3. Setts by season.", "CC BY",
+            _url("PMC1.2/f3.png"), dhash_bytes(BLOB_F3), 200, 280, "PMC1/f3.png",
+        ),
+        corpus.FigureRow(
+            "PMC4", "10.1/second", "Fig. 1", "Fig. 1. A second paper.", "CC BY-NC-ND",
+            _url("PMC4.1/g1.png"), dhash_bytes(BLOB_G1), 256, 256, "PMC4/g1.png",
+        ),
+    ]  # fmt: skip
+
+
+def test_build_reports_every_route_and_stores_every_reachable_figure_whole(
+    where, wire, every_route
+):
+    """One DOI down each route, compared whole: the outcome of each (its
+    pmcid, status and detail), what each `pmc` call was asked, each download
+    as it left, each row as a second connection reads it, each stored image
+    and each descriptor file.
+
+    Survived before: a pmcid of None or "XXXX" in five outcomes; `break` for
+    any of the four early `continue`s, because no DOI followed one; a figure
+    with no image URL ending the paper rather than being skipped, because no
+    paper had one; `image_urls`, `licence_of` and `_download` asked about
+    None; a row's caption, source URL, width, height or image path as None;
+    a second figure of one paper failing because its folder existed, and
+    `write_descriptors` handed no name, both because every paper had one
+    flat-colour figure, which caches nothing.
+    """
+    _queue_figures(wire)
+
+    assert corpus.build(list(ALL_ROUTES)) == EXPECTED_OUTCOMES
+
+    assert every_route.calls == EXPECTED_CALLS
+    assert wire.sent == [
+        Sent("GET", _url(key), _headers(pmc.USER_AGENT), 45)
+        for key in ("PMC1.2/f1.png", "PMC1.2/f3.png", "PMC4.1/g1.png")
+    ]
+    assert _rows_in_a_fresh_connection(where) == _expected_rows()
+    assert _stored(where) == {
+        "PMC1/f1.png": BLOB_F1,
+        "PMC1/f3.png": BLOB_F3,
+        "PMC4/g1.png": BLOB_G1,
+    }
+    if match.opencv_available():
+        assert [p.relative_to(where["DESCRIPTOR_DIR"]).as_posix() for p in _files(where)] == [
+            "PMC1/f1.png.npz",
+            "PMC1/f3.png.npz",
+            "PMC4/g1.png.npz",
+        ]
+
+
+def test_a_second_build_finds_the_same_figures_and_duplicates_nothing(where, wire, every_route):
+    """A re-run meets every folder it made the first time; that is not a
+    failure, and the rows it writes replace the first run's."""
+    _queue_figures(wire)
+    corpus.build(list(ALL_ROUTES))
+    _queue_figures(wire)
+
+    assert corpus.build(list(ALL_ROUTES)) == EXPECTED_OUTCOMES
+    assert _rows_in_a_fresh_connection(where) == _expected_rows()
+    assert len(wire.sent) == 6
+
+
+def test_a_lookup_that_fails_outright_reports_every_doi_failed_and_asks_nothing_else(
+    where, wire, monkeypatch
+):
+    """A total lookup failure is one outcome per DOI, each with no pmcid and
+    the reason, and no paper is fetched. Positive control in the same test:
+    the same DOIs, once the lookup answers, are reported by what it said."""
+    dois = ["10.1/A", "10.1/B"]
+    stub = Pmc(
+        monkeypatch,
+        lookup=_raise(RuntimeError("404 Client Error: Not Found for url: .../rest/search")),
+        figures={},
+        urls={},
+        licences={},
+    )
+    assert corpus.build(list(dois)) == [
+        corpus.BuildOutcome(
+            d,
+            "",
+            "failed",
+            "DOI lookup failed: 404 Client Error: Not Found for url: .../rest/search",
+        )
+        for d in dois
+    ]
+    assert stub.calls == [("lookup_dois", {"dois": dois, "batch": 8})]
+    assert wire.sent == []
+
+    Pmc(
+        monkeypatch,
+        lookup=lambda ds: pmc.Lookup(records=[_rec("10.1/a", "PMC9", False)], unreachable={}),
+        figures={},
+        urls={},
+        licences={},
+    )
+    assert corpus.build(list(dois)) == [
+        corpus.BuildOutcome("10.1/A", "PMC9", "not-open-access", ""),
+        corpus.BuildOutcome("10.1/B", "", "not-in-europe-pmc", ""),
+    ]
+
+
+LIMITED = ["10.1/Closed", "10.1/Bad", "10.1/One", "10.1/Two", "10.1/Three", "10.1/Late"]
+
+
+@pytest.mark.parametrize(
+    ("limit", "outcomes", "fetched"),
+    [
+        (0, [("10.1/Closed", "PMC2", "not-open-access", "")], []),
+        (
+            1,
+            [
+                ("10.1/Closed", "PMC2", "not-open-access", ""),
+                ("10.1/Bad", "PMC3", "failed", "malformed xml"),
+                ("10.1/One", "PMC11", "indexed", ""),
+            ],
+            ["PMC3", "PMC11"],
+        ),
+        (
+            2,
+            [
+                ("10.1/Closed", "PMC2", "not-open-access", ""),
+                ("10.1/Bad", "PMC3", "failed", "malformed xml"),
+                ("10.1/One", "PMC11", "indexed", ""),
+                ("10.1/Two", "PMC12", "indexed", ""),
+            ],
+            ["PMC3", "PMC11", "PMC12"],
+        ),
+        (
+            None,
+            [
+                ("10.1/Closed", "PMC2", "not-open-access", ""),
+                ("10.1/Bad", "PMC3", "failed", "malformed xml"),
+                ("10.1/One", "PMC11", "indexed", ""),
+                ("10.1/Two", "PMC12", "indexed", ""),
+                ("10.1/Three", "PMC13", "indexed", ""),
+                ("10.1/Late", "PMC14", "not-open-access", ""),
+            ],
+            ["PMC3", "PMC11", "PMC12", "PMC13"],
+        ),
+    ],
+)
+def test_a_limit_counts_indexed_papers_and_stops_the_sweep_there(
+    where, wire, monkeypatch, limit, outcomes, fetched
+):
+    """`limit` counts papers INDEXED, not papers tried: a failed paper does not
+    use up the allowance. On reaching it the sweep stops, and the DOIs after
+    the stop get no outcome; that is how `--limit` behaves today, and this
+    pins it as it is. `None` is no limit.
+
+    Survived before, because no test passed a limit: the count reset to 1
+    instead of incremented, incremented by 2, and the sweep returning None
+    instead of the outcomes gathered so far.
+    """
+    one_figure = lambda: [pmc.FigureRef("Figure 1", "f1.png", "cap")]  # noqa: E731
+    stub = Pmc(
+        monkeypatch,
+        lookup=lambda dois: pmc.Lookup(
+            records=[
+                _rec("10.1/closed", "PMC2", False),
+                _rec("10.1/bad", "PMC3", True),
+                _rec("10.1/one", "PMC11", True),
+                _rec("10.1/two", "PMC12", True),
+                _rec("10.1/three", "PMC13", True),
+                _rec("10.1/late", "PMC14", False),
+            ],
+            unreachable={},
+        ),
+        figures={
+            "PMC3": _raise(RuntimeError("malformed xml")),
+            "PMC11": one_figure,
+            "PMC12": one_figure,
+            "PMC13": one_figure,
+        },
+        urls={p: {"f1.png": _url(f"{p}.1/f1.png")} for p in ("PMC11", "PMC12", "PMC13")},
+        licences={p: "CC0" for p in ("PMC11", "PMC12", "PMC13")},
+    )
+    wire.replies += [(200, BLOB_G1)] * 3
+
+    assert corpus.build(list(LIMITED), limit=limit) == [corpus.BuildOutcome(*o) for o in outcomes]
+    assert [c[1]["pmcid"] for c in stub.calls if c[0] == "figures_of"] == fetched
+    assert sorted(_stored(where)) == [f"{p}/f1.png" for p in fetched if p != "PMC3"]
