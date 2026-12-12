@@ -58,6 +58,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   (issue #19, found by mutation testing). The command's one-line summary
   still read "report provenance coverage of a .pptx", though `audit` reads a
   PDF deck just as it reads a `.pptx`. Only the help text changed.
+- **A failed `figcite autostart install` no longer empties the launcher
+  already in Startup** (issue #19, found by mutation testing). The launcher
+  must be ASCII. When its text held a path that is not (a `FIGCITE_HOME` or
+  home folder with an accented name), install opened the existing
+  `figcite-watch.vbs` before finding that out, and left it empty. The empty
+  file runs at every logon and starts nothing. Install now fails before it
+  touches the launcher or the log folder. The error is the same, and an
+  ASCII install is unchanged.
 - **A snip from a browser whose history figcite cannot read is told so
   whenever its page is not found** (issue #19, found while testing for
   surviving mutants). For a snip from Edge, Chrome, Brave, Opera or Vivaldi

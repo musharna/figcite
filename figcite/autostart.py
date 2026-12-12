@@ -171,11 +171,17 @@ def installed_path() -> Optional[Path]:
 
 def install(hours: float = DEFAULT_HOURS, start_now: bool = True) -> dict:
     """Drop the launcher into Startup. Idempotent: re-running overwrites it."""
+    # Encoded BEFORE anything is touched. `write_text(..., encoding="ascii")`
+    # opened (truncated) the file first and failed on a non-ASCII path after,
+    # replacing a working launcher with an empty one that runs at every logon
+    # and starts nothing. ASCII because wscript reads a BOM-less .vbs in the
+    # ANSI code page, so UTF-8 bytes would reach it as other characters.
+    source = vbs_source(hours).encode("ascii")
     startup = _startup_dir_win()
     vbs_win = startup + "\\" + VBS_NAME
     vbs_wsl = Path(win_to_wsl(vbs_win))
     vbs_wsl.parent.mkdir(parents=True, exist_ok=True)
-    vbs_wsl.write_text(vbs_source(hours), encoding="ascii")
+    vbs_wsl.write_bytes(source)
 
     log = _log_path()
     log.parent.mkdir(parents=True, exist_ok=True)
