@@ -186,3 +186,44 @@ def test_from_dict_refuses_a_non_object_by_its_type_and_reads_an_object():
     # null in a field with no null form takes that field's default.
     got = P.Record.from_dict({"doi": "10.1/x", "title": None, "extra": 1, "url": None})
     assert got == P.Record(doi="10.1/x")
+
+
+# ------------------------------------------------------ Record.context_line
+
+_TITLE = "A" * 70 + "B" + "C" * 9  # 80 characters; the 71st is the B
+_PAGE = "https://example.org/" + "p" * 70 + "XYZ"  # 93; the 91st is the X
+
+
+def test_context_line_cuts_the_window_title_at_70_and_the_address_at_90():
+    """`title[:71]` and `url[:91]` survived: every title and address in the
+    tests was shorter than its cut."""
+    rec = P.Record(
+        source_detail={
+            "clipboard_capture": {
+                "process": "firefox.exe",
+                "title": "  " + _TITLE + "  ",
+                "captured_local": "2026-07-04T12:05:09-04:00",
+            },
+            "url": _PAGE,
+            "pdf": "paper.pdf",
+        }
+    )
+
+    assert rec.context_line() == (
+        "captured from firefox.exe"
+        ' — window: "' + "A" * 70 + '"'
+        " — https://example.org/" + "p" * 70 + " — pdf: paper.pdf"
+        " — 2026-07-04 12:05:09"
+    )
+
+
+def test_context_line_keeps_a_title_and_address_that_fit_whole():
+    """Positive control for the cuts: a 70-character title and a 90-character
+    address are kept to their last character."""
+    title, page = "A" * 70, _PAGE[:90]
+    rec = P.Record(
+        url=page,
+        source_detail={"clipboard_capture": {"title": title}, "app": "Snipping Tool"},
+    )
+
+    assert rec.context_line() == ('captured from Snipping Tool — window: "' + title + '" — ' + page)
