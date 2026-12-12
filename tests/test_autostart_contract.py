@@ -518,3 +518,24 @@ def test_the_watcher_probe_asks_for_watchers_and_names_them_when_it_fails(monkey
         "not as 'nothing running'. stderr=denied"
     )
     assert seen == [(_probe(autostart._MATCH_WATCHERS), 120)] * 2
+
+
+# ------------------------------------------------------ supervisor_processes
+
+
+def test_the_supervisor_probe_asks_for_supervisors_and_names_them_when_it_fails(monkeypatch):
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout="PROC 4240 12/10/2026 09:14:58\nPROBE_OK\n"),
+        _cp(stdout="", stderr="denied", returncode=1),
+    )
+
+    assert autostart.supervisor_processes() == [{"pid": "4240", "started": "12/10/2026 09:14:58"}]
+    with pytest.raises(RuntimeError) as err:
+        autostart.supervisor_processes()
+
+    assert str(err.value) == (
+        "could not enumerate supervisor processes; treat this as UNKNOWN, "
+        "not as 'nothing running'. stderr=denied"
+    )
+    assert seen == [(_probe(autostart._MATCH_SUPERVISOR), 120)] * 2
