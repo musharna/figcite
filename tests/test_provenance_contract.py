@@ -1,0 +1,105 @@
+"""`figcite.provenance`, function by function, compared whole.
+
+The nightly mutation run (issue #19) left 91 of this module's 481 mutants
+alive, because its tests asked whether a record came back and read one field
+of it: whether a DOI was somewhere in the XMP packet, whether a JPEG's
+citation contained a surname, whether a sidecar parsed. So no packet, no text
+chunk's key, no EXIF value, no error message and no timestamp was compared,
+and nothing ran in a process whose locale is not UTF-8.
+
+Every test here compares the exact value: the string, the bytes or the record.
+A test that asserts a refusal also asserts, in the same test, that a valid
+input is accepted.
+"""
+
+from __future__ import annotations
+
+import time
+from datetime import datetime, timezone
+
+import pytest
+
+from figcite import provenance as P
+
+
+# ------------------------------------------------------------- now_stamps
+
+
+# 2026-07-04 16:05:09.123456 UTC: summer, so New York is UTC-4, and a non-zero
+# microsecond, so a stamp that kept it would be longer.
+_SUMMER = datetime(2026, 7, 4, 16, 5, 9, 123456, tzinfo=timezone.utc)
+# 2026-01-15 03:30:00.5 UTC: winter (UTC-5), and before midnight in New York,
+# so the local stamp's DATE differs from the UTC one.
+_WINTER = datetime(2026, 1, 15, 3, 30, 0, 500000, tzinfo=timezone.utc)
+
+
+def _freeze(monkeypatch, instant):
+    """Replace `provenance.datetime` with one whose clock reads `instant`.
+
+    `now(tz)` behaves as the real one does: an aware time in `tz`, or with no
+    `tz` a NAIVE time on the host's local clock. That last case is what a
+    mutant asking for `datetime.now(None)` gets, so it must be modelled, not
+    rejected: a stand-in that raised there would kill the mutant for a reason
+    the real clock does not have.
+    """
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return instant.astimezone().replace(tzinfo=None)
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr(P, "datetime", Frozen)
+
+
+@pytest.fixture
+def host_in_tokyo(monkeypatch):
+    """The host's own zone set to neither UTC nor New York.
+
+    The local stamp is New York time by design, whatever the host's zone. On a
+    host that is itself in New York (figcite's author's) or in UTC (CI), a
+    stamp taken in the HOST's zone reads the same as one of the two, so the
+    host is moved somewhere both would differ.
+    """
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.mark.parametrize(
+    "instant,utc,local",
+    [
+        (_SUMMER, "2026-07-04T16:05:09+00:00", "2026-07-04T12:05:09-04:00"),
+        (_WINTER, "2026-01-15T03:30:00+00:00", "2026-01-14T22:30:00-05:00"),
+    ],
+    ids=["summer-edt", "winter-est-previous-day"],
+)
+def test_now_stamps_are_utc_and_new_york_to_the_second(
+    monkeypatch, host_in_tokyo, instant, utc, local
+):
+    """`datetime.now(None)` (a naive host-local time, no offset) and
+    `astimezone(None)` (the HOST's zone, here +09:00, not New York's)
+    both survived: nothing compared a stamp."""
+    _freeze(monkeypatch, instant)
+
+    assert P.now_stamps() == (utc, local)
+
+
+def test_now_stamps_on_the_real_clock_name_one_instant_in_both_zones(host_in_tokyo):
+    """Positive control on the real clock: the two stamps parse, carry their
+    offsets, and name the same second."""
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    utc, local = P.now_stamps()
+    after = datetime.now(timezone.utc)
+
+    u = datetime.fromisoformat(utc)
+    loc = datetime.fromisoformat(local)
+    assert u.utcoffset().total_seconds() == 0
+    assert loc.utcoffset() == u.astimezone(P.LOCAL_TZ).utcoffset()
+    assert loc.utcoffset().total_seconds() in (-4 * 3600, -5 * 3600)
+    assert u == loc
+    assert before <= u <= after
+    assert u.microsecond == 0 and len(utc) == len("2026-07-04T16:05:09+00:00")
