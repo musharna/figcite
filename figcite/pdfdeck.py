@@ -19,7 +19,11 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
-import fitz
+try:
+    # PyMuPDF's own name; see pdfgrab.py for why not its `fitz` alias.
+    import pymupdf as fitz
+except ImportError:  # PyMuPDF older than 1.24, which pyproject still allows
+    import fitz  # noqa: TID251 -- PyMuPDF 1.23 has no other name
 
 from . import store
 from .provenance import Record, dhash_bytes, read_embedded, sha256_bytes

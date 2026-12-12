@@ -8,6 +8,18 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite corpus build` no longer skips papers whose DOI is in Zotero's
+  DOI field.** It read the library snapshot as if it were raw Zotero API
+  items, so it found a DOI only where an item's url was a doi.org link. Every
+  other paper got no outcome at all, not even "not open access", and the
+  count it printed was short by the same number.
+- **PDF commands no longer print PyMuPDF's deprecation notice.** figcite
+  imported PyMuPDF by its deprecated `fitz` alias, so `images`, `grab`,
+  `pending` and the rest printed "The `fitz` API is deprecated" above their
+  own output: on stdout with PyMuPDF 1.2x, and as a two-line `FutureWarning`
+  on stderr with PyMuPDF 2, which is what `pip install figcite` installs
+  today. It now imports `pymupdf`, and falls back to `fitz` only on a
+  PyMuPDF too old to have that name.
 - **Input figcite did not write no longer crashes or hangs it** (issue #11,
   found by fuzzing):
   - A record from a sidecar, a manifest line, an apply-manifest `.json` or a

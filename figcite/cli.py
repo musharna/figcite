@@ -174,15 +174,17 @@ def cmd_watch(a) -> int:
 
 
 def _corpus_dois() -> list[str]:
-    """Every DOI in the Zotero library, which is what bounds the corpus."""
+    """Every DOI in the Zotero library, which is what bounds the corpus.
+
+    The snapshot already holds each item's DOI under `doi`, extracted once by
+    `fetch_library` from Zotero's DOI field or a doi.org url. `_doi_of` is
+    that extractor and reads Zotero's raw `DOI` key, which a snapshot item
+    does not have: run here, it dropped every paper whose DOI came from the
+    DOI field.
+    """
     from . import zotero
 
-    out = []
-    for item in zotero.library(max_age_hours=None):
-        doi, _how = zotero._doi_of(item)
-        if doi:
-            out.append(doi)
-    return out
+    return [item["doi"] for item in zotero.library(max_age_hours=None) if item.get("doi")]
 
 
 def cmd_corpus_build(a) -> int:

@@ -13,7 +13,13 @@ import os
 from pathlib import Path
 from typing import Optional
 
-import fitz  # PyMuPDF
+try:
+    # PyMuPDF's own name. `fitz` is its deprecated alias: importing it prints
+    # a deprecation notice (stdout on 1.2x, a FutureWarning on 2.x) above every
+    # command's output. tests/test_pymupdf_import_name.py
+    import pymupdf as fitz
+except ImportError:  # PyMuPDF older than 1.24, which pyproject still allows
+    import fitz  # noqa: TID251 -- PyMuPDF 1.23 has no other name
 
 from .crossref import find_dois
 
