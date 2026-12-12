@@ -19,7 +19,10 @@ stands. Stood in: PowerShell itself, which the unit suite must not launch
 
 from __future__ import annotations
 
+import json
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -86,3 +89,62 @@ def test_the_launcher_is_the_installed_entry_point_or_a_named_error(monkeypatch,
     expected.write_text("#!/bin/sh\n")
 
     assert autostart._launcher() == str(expected)
+
+
+# ----------------------------------------------------------------------- _ps
+
+
+def _stub_shell(tmp_path: Path) -> Path:
+    """An executable standing where powershell.exe stands: it prints its own
+    argv as JSON on stdout, writes to stderr, and exits 3, so what `_ps`
+    passed and what it captured can both be read back.
+
+    Its name and folder must not say "powershell": conftest refuses to run
+    anything that does, which is the guard this stand-in exists to respect.
+    """
+    stub = tmp_path / "stub-shell"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "print(json.dumps(sys.argv[1:]))\n"
+        "sys.stderr.write('stub stderr\\n')\n"
+        "sys.exit(3)\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    assert "powershell" not in str(stub).lower()
+    return stub
+
+
+def test_ps_runs_the_shell_with_its_flags_and_returns_text(monkeypatch, tmp_path):
+    """A real child process, through the real `subprocess.run`: the argv it
+    received, the text `_ps` captured from both streams and the exit status,
+    compared whole, and the timeout `_ps` asked for, default and given.
+
+    `text=True` and `capture_output=True` are what every caller relies on:
+    they test `"PROBE_OK" in r.stdout`, which on bytes raises TypeError and
+    on None (nothing captured) raises too.
+    """
+    stub = _stub_shell(tmp_path)
+    monkeypatch.setattr(autostart, "PS_EXE", str(stub))
+    timeouts = []
+    real_run = subprocess.run
+
+    def spy(*args, **kwargs):
+        timeouts.append(kwargs.get("timeout"))
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", spy)
+
+    r = autostart._ps("Write-Output 'a b'")
+
+    sent = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Write-Output 'a b'"]
+    assert r.args == [str(stub), *sent]
+    assert json.loads(r.stdout) == sent
+    assert r.stdout == json.dumps(json.loads(r.stdout)) + "\n"
+    assert r.stderr == "stub stderr\n"
+    assert r.returncode == 3
+
+    autostart._ps("Get-Date", timeout=7)
+
+    assert timeouts == [120, 7]
