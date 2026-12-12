@@ -741,15 +741,24 @@ def cmd_bib(a) -> int:
         )
         return 1
     res = bibtex.run_ghostcite(out)
-    s = res.get("summary", {})
+    s, findings = res.get("summary"), res.get("findings")
+    if not isinstance(s, dict) or not isinstance(findings, list):
+        # An answer with no verdict in it is not a clean bibliography. Read
+        # with defaults, one that checked nothing printed "0 finding(s)" and
+        # exited 0: "no findings" and "the checker never ran" looked the same.
+        raise RuntimeError(
+            "could not read a verdict in ghostcite's answer (it has no summary "
+            f"and findings): {json.dumps(res)[:300]}"
+        )
+    # A count the summary does not carry is unknown, not zero.
     print(
-        f"\nghostcite: {s.get('total', 0)} entr(ies), {s.get('with_doi', 0)} with a "
-        f"DOI, {s.get('findings', 0)} finding(s)"
+        f"\nghostcite: {s.get('total', '?')} entr(ies), {s.get('with_doi', '?')} with a "
+        f"DOI, {s.get('findings', '?')} finding(s)"
     )
-    for f in res.get("findings", []):
+    for f in findings:
         print(f"  [{f.get('tier', '?')}] {f.get('key') or f.get('doi') or ''}")
         print(f"      {str(f.get('message', ''))[:150]}")
-    return 1 if res.get("findings") else 0
+    return 1 if findings else 0
 
 
 def _is_pdf(path) -> bool:
