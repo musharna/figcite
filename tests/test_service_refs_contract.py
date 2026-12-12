@@ -92,3 +92,53 @@ def test_dismiss_and_undismiss_reach_the_record_through_each_spelling():
         service.dismiss(f"filed:{SHA}:x", reason="blank")
     assert e.value.args == (f"no filed record 'filed:{SHA}:x'",)
     assert store.get(SHA).dismissed == ""
+
+
+# ------------------------------------------------------------------ dismiss
+
+
+def test_dismiss_refuses_an_empty_reason_with_its_message():
+    _filed()
+
+    for reason in ("", "   ", None):
+        with pytest.raises(ValueError) as e:
+            service.dismiss(f"filed:{SHA}", reason=reason)
+        assert e.value.args == ("a dismissal needs a reason: say why this is not attributable",)
+    assert store.get(SHA).dismissed == ""
+
+    assert service.dismiss(f"filed:{SHA}", reason="x").dismissed == "x"
+
+
+@pytest.mark.parametrize(
+    "citation,doi,shown",
+    [
+        ("Okafor 2019", "10.1/okafor", "'Okafor 2019'"),  # the citation, when there is one
+        ("", "10.1/okafor", "'10.1/okafor'"),  # else the DOI
+    ],
+)
+def test_dismiss_refuses_a_confirmed_record_and_names_what_was_accepted(citation, doi, shown):
+    """The message names the citation someone accepted, so they can see what
+    a dismissal would have thrown away."""
+    _filed()
+    store.put(
+        Record(
+            sha256=SHA,
+            dhash="0f" * 8,
+            source_kind="clipboard",
+            confirmed=True,
+            citation=citation,
+            doi=doi,
+        )
+    )
+
+    with pytest.raises(ValueError) as e:
+        service.dismiss(f"filed:{SHA}", reason="oops")
+    assert e.value.args == (
+        f"filed:{SHA} is already confirmed as {shown}; "
+        "dismissing it would discard a citation someone accepted",
+    )
+    assert store.get(SHA).dismissed == ""
+
+    # Positive control: unconfirmed again, the same call dismisses it.
+    _filed()
+    assert service.dismiss(f"filed:{SHA}", reason="oops").dismissed == "oops"
