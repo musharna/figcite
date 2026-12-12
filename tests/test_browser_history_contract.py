@@ -13,6 +13,7 @@ read-only by the lookups. Nothing here touches the network.
 from __future__ import annotations
 
 import os
+import sqlite3
 import time
 from datetime import datetime, timezone
 
@@ -64,3 +65,137 @@ def test_a_visit_time_no_clock_can_show_reads_as_no_time(utc):
     assert VISIT_UTC == datetime.fromtimestamp(VISIT_US // 10**6, timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%S"
     )
+
+
+# --------------------------------------------------------- snapshot_history
+
+
+def places(path, visits=(), *, wal: bool = False):
+    """A places.sqlite holding the two tables figcite reads, each visit (url,
+    title, time in microseconds) one row in each. Returns the connection,
+    still open, as Firefox keeps it while it runs.
+
+    With `wal`, the database is in write-ahead mode, as Firefox's is, and the
+    visits are left in places.sqlite-wal, not yet checkpointed into the
+    database file: the state a page visited a moment ago is in."""
+    con = sqlite3.connect(path)
+    con.execute(
+        "create table moz_places (id integer primary key, url text, title text, "
+        "last_visit_date integer)"
+    )
+    con.execute(
+        "create table moz_historyvisits (id integer primary key, place_id integer, "
+        "visit_date integer)"
+    )
+    con.commit()
+    if wal:
+        assert con.execute("pragma journal_mode=wal").fetchone() == ("wal",)
+        con.execute("pragma wal_autocheckpoint=0")
+    for url, title, visited_us in visits:
+        place_id = con.execute(
+            "insert into moz_places (url, title, last_visit_date) values (?, ?, ?)",
+            (url, title, visited_us),
+        ).lastrowid
+        con.execute(
+            "insert into moz_historyvisits (place_id, visit_date) values (?, ?)",
+            (place_id, visited_us),
+        )
+    con.commit()
+    return con
+
+
+PAPER_URL = (
+    "https://www.frontiersin.org/journals/plant-science/articles/10.3389/fpls.2017.00491/full"
+)
+PAPER_TITLE = "Frontiers | Phenotyping roots in darkness"
+
+
+@pytest.fixture
+def temp(tmp_path, monkeypatch):
+    """Where `tempfile` makes its folders during this test: inside the
+    test's own directory, so each snapshot can be found and none is left in
+    the machine's shared temporary directory."""
+    folder = tmp_path / "temp"
+    folder.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(folder))
+    return folder
+
+
+def test_a_snapshot_is_a_figcite_named_folder_holding_the_history_and_its_journal(
+    tmp_path, temp, utc
+):
+    """Firefox keeps places.sqlite open, and the visits of the last moments
+    are in places.sqlite-wal, not yet in the database file. So the copy takes
+    the database, its -wal and its -shm, byte for byte, into one new folder
+    of its own. The folder is named for figcite (`figcite-hist-...`): the
+    copies are not removed afterwards, and they hold the user's browsing
+    history, so whoever finds them in the temporary directory can tell whose
+    they are.
+
+    And it is the -wal that makes a visit from a moment ago findable: read
+    without it, the same history does not have that page.
+    """
+    profile = tmp_path / "abcd1234.default-release"
+    profile.mkdir()
+    live = places(profile / "places.sqlite", [(PAPER_URL, PAPER_TITLE, VISIT_US)], wal=True)
+    try:
+        originals = {
+            name: (profile / name).read_bytes()
+            for name in ("places.sqlite", "places.sqlite-wal", "places.sqlite-shm")
+        }
+        assert len(originals["places.sqlite-wal"]) > 0  # the visit is in the journal
+
+        snapshot = B.snapshot_history(profile)
+
+        assert snapshot is not None
+        folder = snapshot.parent
+        assert [p.name for p in temp.iterdir()] == [folder.name]
+        assert folder.name.startswith("figcite-hist-")
+        assert len(folder.name) > len("figcite-hist-")
+        assert snapshot.name == "places.sqlite"
+        assert {p.name: p.read_bytes() for p in folder.iterdir()} == originals
+
+        # The visit made a moment ago is found in the snapshot...
+        assert B.lookup_by_title(snapshot, PAPER_TITLE) == {
+            "url": PAPER_URL,
+            "title": PAPER_TITLE,
+            "visited": VISIT_UTC,
+            "match": "exact-title",
+            "ambiguous": False,
+        }
+        # ...and not in the database file alone, which is why the -wal goes too.
+        alone = tmp_path / "alone"
+        alone.mkdir()
+        (alone / "places.sqlite").write_bytes(originals["places.sqlite"])
+        # Read directly, not through lookup_by_title, which also answers None
+        # when a database cannot be read: the table is there, the page is not.
+        con = sqlite3.connect(f"file:{alone / 'places.sqlite'}?mode=ro", uri=True)
+        try:
+            assert con.execute("select url, title from moz_places").fetchall() == []
+        finally:
+            con.close()
+    finally:
+        live.close()
+
+
+def test_a_history_with_no_journal_is_copied_alone(tmp_path, temp):
+    """A Firefox that has closed cleanly has folded its -wal back in and
+    removed it. The database alone is copied, and nothing else is made up."""
+    profile = tmp_path / "abcd1234.default-release"
+    profile.mkdir()
+    places(profile / "places.sqlite", [(PAPER_URL, PAPER_TITLE, VISIT_US)]).close()
+
+    snapshot = B.snapshot_history(profile)
+
+    assert snapshot is not None
+    assert [p.name for p in snapshot.parent.iterdir()] == ["places.sqlite"]
+    assert snapshot.read_bytes() == (profile / "places.sqlite").read_bytes()
+    assert snapshot.parent.name.startswith("figcite-hist-")
+    assert snapshot.parent.parent == temp
+
+    # Refusal in the same test: a profile with no history has no snapshot,
+    # and leaves no folder behind.
+    empty = tmp_path / "empty.default"
+    empty.mkdir()
+    assert B.snapshot_history(empty) is None
+    assert [p.name for p in temp.iterdir()] == [snapshot.parent.name]
