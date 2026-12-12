@@ -165,3 +165,24 @@ def test_a_field_of_the_wrong_type_is_refused_by_name_type_and_value():
     # Positive control: the same fields with values of their own types.
     rec = P.Record(doi="10.1/x", year=2020, title="T")
     assert (rec.doi, rec.year, rec.title) == ("10.1/x", 2020, "T")
+
+
+# ---------------------------------------------------------- Record.from_dict
+
+
+def test_from_dict_refuses_a_non_object_by_its_type_and_reads_an_object():
+    """`not {type(None).__name__}` survived: the message was matched by a
+    word. JSON that parses to a list or a string is not a record, and the
+    message says which it was."""
+    with pytest.raises(ValueError) as e:
+        P.Record.from_dict(["doi", "10.1/x"])
+    assert str(e.value) == "a record must be a JSON object, not list"
+
+    with pytest.raises(ValueError) as e:
+        P.Record.from_dict("10.1/x")
+    assert str(e.value) == "a record must be a JSON object, not str"
+
+    # Positive control: an object reads, an unknown key is dropped, and a
+    # null in a field with no null form takes that field's default.
+    got = P.Record.from_dict({"doi": "10.1/x", "title": None, "extra": 1, "url": None})
+    assert got == P.Record(doi="10.1/x")
