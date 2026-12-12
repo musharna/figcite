@@ -384,3 +384,129 @@ def test_xmp_packet_of_a_bare_record_leaves_every_value_empty():
 
     assert packet == _XMP_HEAD + _xmp_body("", "", "", "") + _XMP_TAIL
     assert _xmp_fields(packet) == {"source": "", "rights": "", "title": "", "statement": ""}
+
+
+# ------------------------------------------------------------------- embed
+
+
+def _src(tmp_path, name, fmt, color=(40, 90, 140), size=(24, 16)):
+    p = tmp_path / name
+    Image.new("RGB", size, color).save(p, fmt)
+    return p
+
+
+def _chunks(path):
+    with Image.open(path) as im:
+        return dict(im.text)
+
+
+def _exif(path):
+    with Image.open(path) as im:
+        ex = im.getexif()
+        return {k: ex.get(k) for k in (P.EXIF_IMAGE_DESCRIPTION, P.EXIF_COPYRIGHT)}
+
+
+def _hashes_and_sidecar_name_the_output(rec, out):
+    blob = out.read_bytes()
+    assert (rec.sha256, rec.dhash) == (P.sha256_bytes(blob), P.dhash_bytes(blob))
+    sidecar = out.parent / (out.name + ".figcite.json")
+    assert sidecar.read_bytes() == rec.to_json().encode("utf-8")
+
+
+def test_embed_png_writes_each_text_chunk_under_its_own_key(tmp_path):
+    """`"XXCopyrightXX"`, `"copyright"`, `"COPYRIGHT"` and the same three for
+    `"Title"` survived: the tests read the `figcite` and `Source` chunks
+    only. `Copyright` and `Title` are the keys other programs show (the PNG
+    spec's predefined keywords), so a key in another case is a chunk nothing
+    reads.
+    """
+    rec = P.Record(
+        doi="10.1002/x.1",
+        url="https://example.org/a",
+        citation="Ng & Lu (2020). Cells 1: 2.",
+        title="Cells <and> things",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        confirmed=True,
+    )
+    as_handed = rec.to_json()
+    packet = P._xmp_packet(rec)
+    out = tmp_path / "out.png"
+
+    got = P.embed(_src(tmp_path, "in.png", "PNG"), out, rec)
+
+    assert got is rec
+    assert _chunks(out) == {
+        "figcite": as_handed,
+        "Source": "https://doi.org/10.1002/x.1",
+        "Copyright": "Ng & Lu (2020). Cells 1: 2.",
+        "Title": "Cells <and> things",
+        "XML:com.adobe.xmp": packet,
+    }
+    # Pillow's own XMP reader parses the packet the file carries.
+    with Image.open(out) as im:
+        desc = im.getxmp()["xmpmeta"]["RDF"]["Description"]
+    assert desc["source"] == "https://doi.org/10.1002/x.1"
+    assert desc["title"]["Alt"]["li"]["text"] == "Cells <and> things"
+    _hashes_and_sidecar_name_the_output(rec, out)
+
+
+def test_embed_png_writes_no_copyright_or_title_chunk_it_has_no_value_for(tmp_path):
+    """Positive control for the keys above: absent values write no chunk."""
+    rec = P.Record(url="https://example.org/a")
+    out = tmp_path / "bare.png"
+
+    P.embed(_src(tmp_path, "in.png", "PNG"), out, rec)
+
+    assert sorted(_chunks(out)) == ["Source", "XML:com.adobe.xmp", "figcite"]
+
+
+_LONG = ("Author A, Author B, " * 60)[:950]  # 950 ASCII characters
+
+
+def _jpeg_tables(quality):
+    buf = io.BytesIO()
+    Image.new("RGB", (24, 16), (40, 90, 140)).save(buf, "JPEG", quality=quality)
+    with Image.open(buf) as im:
+        return im.quantization
+
+
+def test_embed_jpeg_writes_the_citation_cut_at_900_at_quality_95_without_subsampling(tmp_path):
+    """`[:901]` on both EXIF values, `citation and ""` for the copyright,
+    `quality` dropped or 96, and `subsampling` dropped or 1 all survived: the
+    JPEG test read whether the citation CONTAINED a surname.
+
+    Quality 95 with no chroma subsampling is what keeps a figure's thin
+    coloured lines and small text legible; Pillow's default is 75 with 4:2:0.
+    """
+    from PIL import JpegImagePlugin
+
+    rec = P.Record(citation=_LONG, short_cite="A et al. 2020", confirmed=True)
+    out = tmp_path / "out.jpg"
+
+    got = P.embed(_src(tmp_path, "in.jpg", "JPEG"), out, rec)
+
+    assert got is rec
+    assert _exif(out) == {
+        P.EXIF_IMAGE_DESCRIPTION: _LONG[:900],
+        P.EXIF_COPYRIGHT: _LONG[:900],
+    }
+    with Image.open(out) as im:
+        assert im.format == "JPEG"
+        assert JpegImagePlugin.get_sampling(im) == 0
+        assert im.quantization == _jpeg_tables(95)
+    # The tables tell the qualities apart, so the comparison above can fail.
+    assert _jpeg_tables(95) != _jpeg_tables(96)
+    _hashes_and_sidecar_name_the_output(rec, out)
+
+
+def test_embed_jpeg_with_only_a_short_cite_describes_it_and_claims_no_copyright(tmp_path):
+    """`citation or "XXXX"` for the copyright survived: every JPEG under test
+    had a citation. With only a short cite, the description is the short
+    cite and the copyright is empty, not invented."""
+    rec = P.Record(short_cite="Ng et al. 2020")
+    out = tmp_path / "short.jpeg"
+
+    P.embed(_src(tmp_path, "in.bmp", "BMP"), out, rec)
+
+    assert _exif(out) == {P.EXIF_IMAGE_DESCRIPTION: "Ng et al. 2020", P.EXIF_COPYRIGHT: ""}
+    _hashes_and_sidecar_name_the_output(rec, out)
