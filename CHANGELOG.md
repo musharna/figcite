@@ -8,6 +8,32 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite grab` and `watch` find a DOI that a PDF carries only in its XMP
+  metadata.** The XMP step read the packet's object number instead of its
+  text, failed, and silently moved on, so a paper whose publisher stamped its
+  DOI there (`prism:doi`, `dc:identifier`) and did not print it on its first
+  two pages got no DOI, while the message still said XMP had been searched.
+  The packet is now read, before the page text as intended, so a PDF that
+  has both may now be credited with the XMP DOI rather than the first DOI
+  printed on page 1.
+- **A DOI is read correctly from an address that ends in a slash after the
+  publisher's view.** For `…/10.3389/fpls.2017.00491/full/` (and `/abstract/`,
+  `.pdf/`, `v1.full/`) figcite kept the view as part of the DOI
+  (`10.3389/fpls.2017.00491/full`), which CrossRef does not have, so a snip
+  from that page, or an open tab at that address, was not grounded from its
+  address. The view is now cut whether or not a slash follows it.
+- **A Nature article's DOI is found from its address when a query or anchor
+  follows the article id**, as in `…/articles/s41598-019-42976-3#Fig1` (a
+  figure on the page) or Nature's own `?error=cookies_not_supported`
+  redirect. figcite matched the article id only at the very end of the
+  address, so those addresses gave no DOI.
+- **`figcite bib --check` no longer reports a bibliography clean when
+  ghostcite's answer holds no verdict.** It read ghostcite's JSON with
+  defaults, so an answer without a `findings` list (an error object, another
+  tool named `ghostcite`, a changed schema) printed "0 finding(s)" and exited
+  0. Such an answer is now an error (exit 1) that quotes it, and a count the
+  summary leaves out prints as `?` rather than `0`. Every ghostcite release
+  from 0.1.0 to 0.6.5 prints both halves, so its answers read as before.
 - **`figcite corpus build` no longer skips papers whose DOI is in Zotero's
   DOI field.** It read the library snapshot as if it were raw Zotero API
   items, so it found a DOI only where an item's url was a doi.org link. Every
@@ -58,6 +84,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   (issue #19, found by mutation testing). The command's one-line summary
   still read "report provenance coverage of a .pptx", though `audit` reads a
   PDF deck just as it reads a `.pptx`. Only the help text changed.
+- **A failed `figcite autostart install` no longer empties the launcher
+  already in Startup** (issue #19, found by mutation testing). The launcher
+  must be ASCII. When its text held a path that is not (a `FIGCITE_HOME` or
+  home folder with an accented name), install opened the existing
+  `figcite-watch.vbs` before finding that out, and left it empty. The empty
+  file runs at every logon and starts nothing. Install now fails before it
+  touches the launcher or the log folder. The error is the same, and an
+  ASCII install is unchanged.
 - **A snip from a browser whose history figcite cannot read is told so
   whenever its page is not found** (issue #19, found while testing for
   surviving mutants). For a snip from Edge, Chrome, Brave, Opera or Vivaldi
