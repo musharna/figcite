@@ -137,3 +137,31 @@ def test_to_json_is_sorted_and_keeps_non_ascii_text_as_itself():
     )
     # ...and it is a record: it reads back as the one written.
     assert P.Record.from_dict(json.loads(rec.to_json())) == rec
+
+
+# ------------------------------------------------------ Record.__post_init__
+
+
+def test_a_field_of_the_wrong_type_is_refused_by_name_type_and_value():
+    """The message's type name survived being read off `None` instead of the
+    value (`not NoneType`), because the tests matched a word of it.
+
+    The message is what a person reads when a sidecar or PNG chunk is
+    refused, so it names the field, what it wants, what it got and the value,
+    cut at 60 characters of its repr.
+    """
+    with pytest.raises(ValueError) as e:
+        P.Record(doi=["10.1/x"])
+    assert str(e.value) == "Record.doi must be a string or null, not list: ['10.1/x']"
+
+    with pytest.raises(ValueError) as e:
+        P.Record(year=True)
+    assert str(e.value) == "Record.year must be an integer or null, not bool: True"
+
+    with pytest.raises(ValueError) as e:
+        P.Record(title=7 * 10**70)
+    assert str(e.value) == ("Record.title must be a string, not int: " + repr(7 * 10**70)[:60])
+
+    # Positive control: the same fields with values of their own types.
+    rec = P.Record(doi="10.1/x", year=2020, title="T")
+    assert (rec.doi, rec.year, rec.title) == ("10.1/x", 2020, "T")
