@@ -673,3 +673,71 @@ def test_image_urls_raises_when_the_file_listing_fails(net):
 
     net.clock.now += 10.0
     assert pmc.image_urls("PMC5383700") == {"g1.jpg": f"{S3}/PMC5383700.2/g1.jpg"}
+
+
+# =============================================================== licence_of
+
+OA_URL = "https://www.ncbi.nlm.nih.gov/pmc/utils/oa/oa.fcgi?id=PMC5383700"
+
+# The PMC OA web service's two answers: a record, and the error it gives for
+# an article outside the open-access subset. The citation carries a byte
+# that is not UTF-8 (a Latin-1 u-umlaut), which must not cost the licence.
+OA_RECORD = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    b"<OA><responseDate>2026-12-12 10:00:00</responseDate>"
+    b'<request id="PMC5383700">' + OA_URL.encode() + b"</request>"
+    b'<records returned-count="1" total-count="1">'
+    b'<record id="PMC5383700" citation="M\xfcller et al. Front Plant Sci. 2017 Apr 7; 8:491" '
+    b'license="CC BY" retracted="no">'
+    b'<link format="tgz" updated="2017-04-11 10:15:37" '
+    b'href="ftp://ftp.ncbi.nlm.nih.gov/pub/pmc/oa_package/7a/0e/PMC5383700.tar.gz"/>'
+    b"</record></records></OA>"
+)
+OA_NOT_OPEN = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    b"<OA><responseDate>2026-12-12 10:00:00</responseDate>"
+    b'<request id="PMC5383700">' + OA_URL.encode() + b"</request>"
+    b"<error code=\"idIsNotOpenAccess\">identifier 'PMC5383700' is not Open Access</error></OA>"
+)
+
+
+def test_licence_of_is_the_licence_the_oa_service_records(net):
+    """One request to the OA service, and the record's licence exactly."""
+    net.wire.replies = [(200, OA_RECORD)]
+
+    assert pmc.licence_of("PMC5383700") == "CC BY"
+    assert net.log == [get(OA_URL)]
+
+
+def test_licence_of_is_empty_for_an_article_the_service_gives_no_licence(net):
+    """The service's "not Open Access" answer has no licence attribute; that
+    reads as "" and does not raise. Positive control in the same test: a
+    record's licence is read."""
+    net.wire.replies = [(200, OA_NOT_OPEN), (200, OA_RECORD)]
+
+    assert pmc.licence_of("PMC5383700") == ""
+    net.clock.now += 10.0
+    assert pmc.licence_of("PMC5383700") == "CC BY"
+    assert net.log == [get(OA_URL), get(OA_URL)]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param((503, b""), id="http-503"),
+        pytest.param((404, b""), id="http-404"),
+        pytest.param(requests.exceptions.ConnectionError("Connection aborted."), id="connection"),
+        pytest.param(requests.exceptions.ConnectionError(NAME_NOT_RESOLVED), id="dns"),
+    ],
+)
+def test_licence_of_is_empty_when_the_service_cannot_be_asked(net, failure):
+    """The licence is extra information stored beside a figure, so a failed
+    request gives "" (asked once, not retried) and the figure is indexed
+    without it. Positive control in the same test: the next request's
+    licence is read."""
+    net.wire.replies = [failure, (200, OA_RECORD)]
+
+    assert pmc.licence_of("PMC5383700") == ""
+    net.clock.now += 10.0
+    assert pmc.licence_of("PMC5383700") == "CC BY"
+    assert net.log == [get(OA_URL), get(OA_URL)]
