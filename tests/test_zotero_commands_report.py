@@ -324,3 +324,65 @@ def test_configure_keeps_the_file_but_says_the_key_was_refused(api, capsys, tmp_
     api.status = 200
     api.items = MIXED
     assert _run(capsys, *CONFIGURE) == (0, _wrote(config) + "  verified: 4 item(s) readable\n", "")
+
+
+# ----------------------------------------------------------- zotero resolve
+
+# 84 characters: a candidate line shows the first 70, so the 71st ("Z") is the tell.
+LONG = "Root hairs sense soil water potential through mechanosensitive channel" + "Z" * 14
+assert len(LONG) == 84 and LONG[69] == "l" and LONG[70] == "Z"
+LIBRARY = [
+    item(
+        "R1",
+        "journalArticle",
+        LONG,
+        DOI="10.1038/r1",
+        date="2024-05-02",
+        creators=[
+            {"creatorType": "author", "firstName": "Ada", "lastName": "Okafor"},
+            {"creatorType": "author", "firstName": "Lin", "lastName": "Moreau"},
+        ],
+    ),
+    item("R2", "journalArticle", "Auxin transport in the root apex"),
+]
+
+
+def test_resolve_a_grounded_title(api, capsys, monkeypatch):
+    _configured(monkeypatch)
+    api.items = LIBRARY
+
+    assert _run(capsys, "resolve", LONG) == (
+        0,
+        f"query: {LONG}\n"
+        "  DOI: 10.1038/r1   grounded=True\n"
+        "  why: exact unique title match in Zotero (R1): Okafor & Moreau 2024\n"
+        f"  cand 0: 10.1038/r1  {LONG[:70]}\n",
+        "",
+    )
+
+
+def test_resolve_a_title_whose_item_has_no_doi(api, capsys, monkeypatch):
+    _configured(monkeypatch)
+    api.items = LIBRARY
+
+    assert _run(capsys, "resolve", "Auxin transport in the root apex") == (
+        0,
+        "query: Auxin transport in the root apex\n"
+        "  DOI: (none)   grounded=False\n"
+        "  why: exact title match in Zotero (R2) but that item has no DOI recorded\n"
+        "  cand 0: (no doi)  Auxin transport in the root apex\n",
+        "",
+    )
+
+
+def test_resolve_without_a_library_says_why_and_lists_nothing(api, capsys, monkeypatch):
+    assert _run(capsys, "resolve", "Auxin transport in the root apex") == (
+        0,
+        "query: Auxin transport in the root apex\n"
+        "  DOI: (none)   grounded=False\n"
+        "  why: Zotero not configured (no Zotero credentials. Run `figcite zotero "
+        "configure --api-key ... --library-id ... --type group`, or set "
+        "FIGCITE_ZOTERO_API_KEY and FIGCITE_ZOTERO_LIBRARY_ID)\n",
+        "",
+    )
+    assert api.asked == []
