@@ -15,6 +15,10 @@ Here each function's answer is compared with the exact value it must have.
 
 from __future__ import annotations
 
+import json
+import stat
+import sys
+
 import pytest
 
 from figcite import bibtex
@@ -274,3 +278,51 @@ def test_include_unconfirmed_writes_them_labelled_and_counts_none_skipped():
         "skipped_own_work": 0,
     }
     assert "note = {UNCONFIRMED figure-to-DOI link}" in rep["bibtex"]
+
+
+# ------------------------------------------- ghostcite_available, run_ghostcite
+
+
+@pytest.fixture
+def ghostcite(tmp_path, monkeypatch):
+    """A real `ghostcite` executable, alone on PATH, that prints what it is
+    told to and logs the arguments it was run with."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    exe = bin_dir / "ghostcite"
+    spec = tmp_path / "spec.json"
+    log = tmp_path / "argv.jsonl"
+    exe.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"open({str(log)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        f"s = json.load(open({str(spec)!r}, encoding='utf-8'))\n"
+        "sys.stdout.write(s['stdout'])\n"
+        "sys.stderr.write(s['stderr'])\n"
+        "sys.exit(s['code'])\n",
+        encoding="utf-8",
+    )
+    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setenv("PATH", str(bin_dir))
+
+    def prints(stdout: str, stderr: str = "", code: int = 0) -> None:
+        spec.write_text(
+            json.dumps({"stdout": stdout, "stderr": stderr, "code": code}), encoding="utf-8"
+        )
+
+    def argvs() -> list:
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    prints.exe = str(exe)  # type: ignore[attr-defined]
+    prints.argvs = argvs  # type: ignore[attr-defined]
+    return prints
+
+
+def test_ghostcite_available_is_the_executable_on_path_or_none(ghostcite, tmp_path, monkeypatch):
+    assert bibtex.ghostcite_available() == ghostcite.exe
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    assert bibtex.ghostcite_available() is None
