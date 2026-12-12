@@ -612,6 +612,10 @@ python3 -m pytest tests/ -q -m live --run-desktop-destructive
                                             # PowerPoint via COM
 ```
 
+How figcite compares with pdf2doi, pydfdoi, metapub, citation-url, imagehash
+and c2pa on the same inputs, including where they do better:
+[docs/BENCHMARK.md](docs/BENCHMARK.md) (`bash bench/run.sh` reproduces it).
+
 The live tests drive the actual system boundaries — they are the only ones that
 can catch a broken one, since the synthetic tests only prove the code is
 self-consistent with itself. **They are opt-in, not opt-out.** The clipboard
