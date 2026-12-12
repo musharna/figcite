@@ -63,6 +63,14 @@ target-version = "py311"
 select = ["E", "F", "W"]
 # E501: prose-heavy comments and test docstrings run long on purpose.
 ignore = ["E501"]
+extend-select = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"fitz".msg = "PyMuPDF's deprecated alias prints a notice above figcite's output; import pymupdf (see figcite/pdfgrab.py)"
+
+[tool.ruff.lint.per-file-ignores]
+# A test may import the alias: its notice lands in the test log, not a user's terminal.
+"tests/**" = ["TID251"]
 
 [tool.pyright]
 include = ["figcite"]

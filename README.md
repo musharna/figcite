@@ -90,7 +90,7 @@ into the deck instead of the original.
 
 ```bash
 figcite watch                     # leave running; catches every image you copy
-figcite autostart                 # or keep it running across logons
+figcite autostart install         # or keep it running across logons
 ```
 
 A snip from a browser tab whose title is in your history, or from a local
@@ -549,7 +549,7 @@ from an earlier paper — the PDF's own DOI cannot tell you that.
 | -------------------------------------------- | ------------------------------------------------------------------- |
 | **Capture**                                  |                                                                     |
 | `watch`                                      | watch the Windows clipboard for snipped images                      |
-| `autostart`                                  | keep the clipboard watcher running across logons                    |
+| `autostart install / status / uninstall`     | keep the clipboard watcher running across logons                    |
 | `images <pdf> --page N`                      | list embedded images on a PDF page with bboxes                      |
 | `grab <pdf>`                                 | crop a figure out of a PDF, DOI attached                            |
 | `tag <image>`                                | attach provenance to an existing image file                         |
@@ -589,21 +589,36 @@ else runs anywhere.
 
 ### Tests
 
+From a checkout, in the environment CI tests: the dependency versions pinned
+in `uv.lock`. A plain `pip install` resolves newer ones, and some contract
+tests pin exact output of the locked PyMuPDF: on PyMuPDF 2.x four of them
+fail, and the equivalence-registry tests that re-run the suite fail with them.
+
 ```bash
-python3 -m pytest tests/ -q -m "not live"   # 1203 tests, no network
-python3 -m pytest tests/ -q -m live         # 30 tests: real CrossRef, real PDF,
-                                            # real clipboard, real ghostcite,
+uv sync --locked --all-extras               # .venv at the uv.lock versions
+uv pip install pytest
+source .venv/bin/activate
+python3 -m pytest tests/ -q -m "not live"   # 1570 collected, no network
+                                            # (+16 for figcite.mplhook once
+                                            # matplotlib is installed)
+python3 -m pytest tests/ -q -m live         # 32 tests: real CrossRef, real PDF,
+                                            # real ghostcite,
                                             # real Ghostscript/ImageMagick,
-                                            # real Microsoft PowerPoint via COM,
-                                            # real Europe PMC + PMC Open Data
+                                            # real Europe PMC + PMC Open Data;
+                                            # the 7 that touch the desktop skip
+python3 -m pytest tests/ -q -m live --run-desktop-destructive
+                                            # ...and runs those 7 too: the real
+                                            # clipboard, and the real Microsoft
+                                            # PowerPoint via COM
 ```
 
 The live tests drive the actual system boundaries — they are the only ones that
 can catch a broken one, since the synthetic tests only prove the code is
 self-consistent with itself. **They are opt-in, not opt-out.** The clipboard
-test overwrites your clipboard with a small test bitmap while it runs, and the
-PowerPoint test drives the _running_ PowerPoint via COM, so a bare `pytest`
-deliberately excludes them.
+tests overwrite your clipboard while they run, and the PowerPoint tests drive
+the _running_ PowerPoint via COM, so a bare `pytest` deliberately excludes
+them, and `-m live` alone skips them until you also pass
+`--run-desktop-destructive`.
 
 ### Before every push
 
@@ -614,9 +629,10 @@ in the repo:
 git config core.hooksPath .githooks   # once per clone; hooks are not cloned
 ```
 
-This is deliberately not GitHub Actions: a pre-push hook gives a
-one-developer repo the same signal with no queue, no runner and no minutes. It refuses the
-push if anything fails; `git push --no-verify` overrides it when you mean to.
+The hook gives the signal before anything leaves your machine, with no queue
+and no runner. It refuses the push if anything fails; `git push --no-verify`
+overrides it when you mean to. GitHub Actions (`guardrails.yml`, the badge at
+the top) runs the suite again on every pull request and on pushes to master.
 
 ---
 

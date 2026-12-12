@@ -8,6 +8,18 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite corpus build` no longer skips papers whose DOI is in Zotero's
+  DOI field.** It read the library snapshot as if it were raw Zotero API
+  items, so it found a DOI only where an item's url was a doi.org link. Every
+  other paper got no outcome at all, not even "not open access", and the
+  count it printed was short by the same number.
+- **PDF commands no longer print PyMuPDF's deprecation notice.** figcite
+  imported PyMuPDF by its deprecated `fitz` alias, so `images`, `grab`,
+  `pending` and the rest printed "The `fitz` API is deprecated" above their
+  own output: on stdout with PyMuPDF 1.2x, and as a two-line `FutureWarning`
+  on stderr with PyMuPDF 2, which is what `pip install figcite` installs
+  today. It now imports `pymupdf`, and falls back to `fitz` only on a
+  PyMuPDF too old to have that name.
 - **Input figcite did not write no longer crashes or hangs it** (issue #11,
   found by fuzzing):
   - A record from a sidecar, a manifest line, an apply-manifest `.json` or a
@@ -98,6 +110,17 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   recorded source" line went into a second paragraph under an empty first
   one, which takes the template's default size (18 pt in a stock deck) rather
   than the 11 pt the credits use. The warning is now the first line.
+- **On a PDF, a figure that overhangs the page no longer loses its caption
+  off the page's edge** (issue #19, found while killing `pdfdeck._caption`'s
+  surviving mutants). The caption box was taken from the image's own edges.
+  For a photo placed past the page's bottom edge (a full-bleed slide image),
+  the caption was drawn below the page, where nothing shows it. Past the left
+  edge, the caption lost its first characters. For a narrow image at the right
+  edge, it lost its last ones, often the DOI. None of these raised an error. The
+  caption is now placed against the part of the image that is on the page,
+  and kept on the page. A narrow image near the right edge gets its caption
+  moved left, so the caption's left edge no longer lines up with the image's.
+  Figures wholly on the page are captioned exactly as before.
 
 ### Packaging
 

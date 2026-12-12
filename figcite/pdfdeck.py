@@ -19,7 +19,11 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
-import fitz
+try:
+    # PyMuPDF's own name; see pdfgrab.py for why not its `fitz` alias.
+    import pymupdf as fitz
+except ImportError:  # PyMuPDF older than 1.24, which pyproject still allows
+    import fitz  # noqa: TID251 -- PyMuPDF 1.23 has no other name
 
 from . import store
 from .provenance import Record, dhash_bytes, read_embedded, sha256_bytes
@@ -275,12 +279,21 @@ def _fit_textbox(
 
 
 def _caption(page, rect, text: str) -> None:
-    """A caption under the image, or just inside its lower edge if there is no room."""
+    """A caption under the image, or just inside its lower edge if there is no room.
+
+    Placed against the part of the image that is on the page, and kept on the
+    page. An image can overhang it (a full-bleed photo), and PyMuPDF draws text
+    off the page without a word, so a box taken from the image's own edges cut
+    a caption short at the side, or left it below the page, unseen.
+    """
+    pr = page.rect
     h = 2 * CAPTION_PT + 6  # room for two wrapped lines
-    y0 = rect.y1 + 1
-    if y0 + h > page.rect.y1:
-        y0 = max(rect.y1 - h - 1, page.rect.y0)
-    box = fitz.Rect(rect.x0, y0, max(rect.x1, rect.x0 + 120), y0 + h)
+    bottom = min(max(rect.y1, pr.y0), pr.y1)
+    y0 = bottom + 1
+    if y0 + h > pr.y1:
+        y0 = max(bottom - h - 1, pr.y0)
+    x0 = max(min(rect.x0, pr.x1 - 120), pr.x0)
+    box = fitz.Rect(x0, y0, min(max(rect.x1, x0 + 120), pr.x1), y0 + h)
     try:
         _fit_textbox(page, box, text, CAPTION_PT, "helv", GRAY)
     except ValueError:
