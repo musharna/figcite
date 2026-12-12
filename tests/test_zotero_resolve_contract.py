@@ -144,3 +144,120 @@ def test_a_candidate_of_a_bare_record_is_empty_not_a_placeholder():
         "short_cite": "",
         "source": "zotero",
     }
+
+
+# ---------------------------------------------------------------- resolve_title
+
+
+def test_an_exact_unique_title_grounds_its_doi(library):
+    library.items = [item("K1", doi="10.5555/a"), item("K2", title="Something else entirely")]
+
+    assert zotero.resolve_title(TITLE.upper(), max_age_hours=3) == result(
+        "10.5555/a",
+        True,
+        "exact unique title match in Zotero (K1): Brock 2021",
+        [cand("K1", "10.5555/a", 100.0)],
+    )
+    assert library.asked == [3]
+
+
+def test_two_records_of_one_doi_ground_it_and_say_so(library):
+    """Duplicates naming the same DOI, written in two cases."""
+    library.items = [item("K1", doi="10.5555/Ab"), item("K2", doi="https://doi.org/10.5555/aB")]
+
+    assert zotero.resolve_title(TITLE) == result(
+        "10.5555/Ab",
+        True,
+        "2 Zotero records share this title and all name the same DOI "
+        "(K1 and 1 duplicate(s)): Brock 2021",
+        [cand("K1", "10.5555/Ab", 100.0), cand("K2", "https://doi.org/10.5555/aB", 100.0)],
+    )
+    assert library.asked == [None]
+
+
+def test_six_records_of_one_doi_ground_it_with_five_candidates(library):
+    library.items = [item(f"K{n}", doi="10.5555/a") for n in range(1, 7)]
+
+    assert zotero.resolve_title(TITLE) == result(
+        "10.5555/a",
+        True,
+        "6 Zotero records share this title and all name the same DOI "
+        "(K1 and 5 duplicate(s)): Brock 2021",
+        [cand(f"K{n}", "10.5555/a", 100.0) for n in range(1, 6)],
+    )
+
+
+def test_dois_that_differ_beyond_ascii_case_are_not_one_doi(library):
+    """DOIs are compared case-insensitively, the way `str.lower` folds them.
+    Folded with `upper` instead, "ß" becomes "SS" and two different DOIs
+    became one, grounding the first. The control: the same two records
+    under one DOI do ground."""
+    library.items = [item("K1", doi="10.5555/straße"), item("K2", doi="10.5555/STRASSE")]
+
+    assert zotero.resolve_title(TITLE) == result(
+        evidence="2 Zotero items share this title -- ambiguous, so "
+        "which one the figure came from is a guess",
+        candidates=[cand("K1", "10.5555/straße", 100.0), cand("K2", "10.5555/STRASSE", 100.0)],
+    )
+
+    library.items = [item("K1", doi="10.5555/STRASSE"), item("K2", doi="10.5555/strasse")]
+    assert zotero.resolve_title(TITLE)["grounded"] is True
+
+
+def test_six_records_of_six_dois_are_ambiguous_with_five_candidates(library):
+    library.items = [item(f"K{n}", doi=f"10.5555/{n}") for n in range(1, 7)]
+
+    assert zotero.resolve_title(TITLE) == result(
+        evidence="6 Zotero items share this title -- ambiguous, so "
+        "which one the figure came from is a guess",
+        candidates=[cand(f"K{n}", f"10.5555/{n}", 100.0) for n in range(1, 6)],
+    )
+
+
+def test_an_exact_title_with_no_doi_is_one_candidate_with_no_doi(library):
+    library.items = [item("K1", date="")]
+
+    assert zotero.resolve_title(TITLE) == result(
+        evidence="exact title match in Zotero (K1) but that item has no DOI recorded",
+        candidates=[cand("K1", "", 100.0, year=None, cite="Brock")],
+    )
+
+
+def test_six_partial_matches_are_five_candidates_to_confirm(library):
+    """A truncated window title, contained in six longer library titles."""
+    library.items = [
+        item(f"K{n}", title=f"{TITLE}, part {n}", doi=f"10.5555/{n}") for n in range(1, 7)
+    ]
+
+    assert zotero.resolve_title(TITLE + "...") == result(
+        evidence="6 partial title match(es) in Zotero -- not exact, so "
+        "unconfirmed; pick one with `figcite confirm`",
+        candidates=[
+            cand(f"K{n}", f"10.5555/{n}", 60.0, title=f"{TITLE}, part {n}") for n in range(1, 6)
+        ],
+    )
+
+
+def test_a_miss_quotes_the_first_sixty_characters_of_the_title(library):
+    library.items = [item("K1", doi="10.5555/a")]
+    asked = "Quantum badger husbandry in zero gravity, with an appendix on moles"
+    assert len(asked) > 61
+
+    assert zotero.resolve_title(asked, max_age_hours=0) == result(
+        evidence="no Zotero item titled like "
+        "'Quantum badger husbandry in zero gravity, with an appendix o' (1 searched)"
+    )
+    assert library.asked == [0]
+
+
+def test_an_empty_library_is_said_to_be_empty(library):
+    """The control in the same test: the same title against a library that
+    holds it grounds."""
+    library.items = []
+    assert zotero.resolve_title(TITLE, max_age_hours=5) == result(
+        evidence="Zotero library snapshot is empty"
+    )
+
+    library.items = [item("K1", doi="10.5555/a")]
+    assert zotero.resolve_title(TITLE, max_age_hours=5)["grounded"] is True
+    assert library.asked == [5, 5]
