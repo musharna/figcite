@@ -1,0 +1,343 @@
+"""`figcite.pmc`, compared whole: what each function asks for, and what it returns.
+
+Issue #19: the nightly mutation run left survivors in every function of this
+module but `lookup_dois` (which `test_lookup_dois_contract.py` already
+covers), and no test at all reached `licence_of`. The tests these replace
+stood in for `pmc._get` with lambdas that ignored the URL and the keywords
+they were handed, slept for real or with the back-off set to zero, and read
+one field of what came back. So the throttle's arithmetic, the retry back-off,
+a caller's own timeout, a figure with no label, a caption's spacing and an
+S3 listing that is not clean UTF-8 all went unobserved.
+
+Here the network is replaced at requests' transport adapter, one layer below
+`requests.get`, so the real `requests` stack builds every request and reads
+every reply; the tests compare each request as it would leave this machine.
+Time is replaced too: `pmc.time` becomes a clock that records each sleep
+instead of sleeping. Requests and sleeps land in ONE log, so their order is
+compared as well as their values. Nothing leaves the machine: the adapter
+answers from a queue, and conftest blocks sockets besides.
+
+What the real services return is checked by the live tests in
+`test_pmc_live.py`; the replies queued here carry the parts each function
+reads, in the shape those services use.
+"""
+
+from __future__ import annotations
+
+import http
+import http.server
+import socket
+import threading
+from typing import Any, NamedTuple
+
+import pytest
+import requests
+from requests.adapters import HTTPAdapter
+
+from figcite import pmc
+
+DEFAULT_UA = requests.utils.default_user_agent()
+
+
+class Sent(NamedTuple):
+    """One request, as it would go out."""
+
+    method: str
+    url: str
+    timeout: Any
+    user_agent: str | None
+
+
+def get(url: str, timeout: Any = 45, user_agent: str | None = DEFAULT_UA) -> Sent:
+    return Sent("GET", url, timeout, user_agent)
+
+
+class Unexpected(BaseException):
+    """A request no test queued an answer for.
+
+    A BaseException, so no `except Exception` in the code under test can turn
+    a request the test did not expect into a result that passes.
+    """
+
+
+class Clock:
+    """`pmc.time`: reads `now`, and records a sleep instead of sleeping."""
+
+    def __init__(self, log: list) -> None:
+        self.now = 100.0
+        self.log = log
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.log.append(("sleep", seconds))
+        self.now += seconds
+
+
+class Wire:
+    """The network, as `requests`' transport adapter meets it.
+
+    Each request is logged as it would go out, then answered with the next
+    queued reply: `(status, body bytes)`, or an exception to raise.
+    """
+
+    def __init__(self, log: list) -> None:
+        self.log = log
+        self.replies: list[Any] = []
+
+    def send(self, request: requests.PreparedRequest, **kwargs: Any) -> requests.Response:
+        self.log.append(
+            Sent(
+                request.method or "",
+                request.url or "",
+                kwargs.get("timeout"),
+                request.headers.get("User-Agent"),
+            )
+        )
+        if not self.replies:
+            raise Unexpected(f"no reply queued for {request.method} {request.url}")
+        reply = self.replies.pop(0)
+        if isinstance(reply, BaseException):
+            raise reply
+        status, body = reply
+        response = requests.Response()
+        response.status_code = status
+        response.reason = http.HTTPStatus(status).phrase
+        response.headers["Content-Type"] = "application/xml"
+        response._content = body
+        response.url = request.url or ""
+        response.request = request
+        return response
+
+
+class Net(NamedTuple):
+    log: list
+    wire: Wire
+    clock: Clock
+
+
+@pytest.fixture
+def net(monkeypatch) -> Net:
+    """A network that answers only what the test queued, and a clock.
+
+    The clock reads 100.0 and the last request was at 0.0, so the first
+    request of a test is never throttled unless the test says otherwise.
+    """
+    log: list = []
+    wire = Wire(log)
+    clock = Clock(log)
+
+    def send(adapter, request, **kwargs):
+        return wire.send(request, **kwargs)
+
+    monkeypatch.setattr(HTTPAdapter, "send", send)
+    monkeypatch.setattr(pmc, "time", clock)
+    monkeypatch.setattr(pmc, "_last_call", 0.0)
+    return Net(log, wire, clock)
+
+
+def http_error(code: int, url: str) -> str:
+    """requests' own message for an HTTP error status."""
+    phrase = http.HTTPStatus(code).phrase
+    kind = "Client" if code < 500 else "Server"
+    return f"{code} {kind} Error: {phrase} for url: {url}"
+
+
+NAME_NOT_RESOLVED = (
+    "HTTPSConnectionPool(host='www.ncbi.nlm.nih.gov', port=443): Max retries exceeded "
+    'with url: /pmc/ (Caused by NameResolutionError("<urllib3.connection.HTTPSConnection '
+    "object>: Failed to resolve 'www.ncbi.nlm.nih.gov' ([Errno -2] Name or service not "
+    'known)"))'
+)
+
+
+def dns_message(host: str) -> str:
+    return (
+        f"{host} did not resolve; the corpus will be incomplete. "
+        "This is a DNS failure, not an absence of figures."
+    )
+
+
+# =============================================================== _get
+
+NCBI = "https://www.ncbi.nlm.nih.gov/pmc/"
+
+
+def test_get_returns_the_body_and_asks_with_a_45_second_timeout(net):
+    """The body's bytes exactly as sent, the default timeout, requests' own
+    User-Agent (a caller that wants another sends it), and the time of this
+    request kept for the next one's throttle."""
+    net.wire.replies = [(200, b"\x00\xffbody\n")]
+
+    assert pmc._get(NCBI) == b"\x00\xffbody\n"
+    assert net.log == [get(NCBI)]
+    assert pmc._last_call == 100.0
+
+
+def test_get_sends_the_callers_timeout_and_headers_in_place_of_the_default(net):
+    """`corpus._download` sends figcite's User-Agent; a caller's timeout
+    replaces the 45 s default rather than being sent beside it."""
+    net.wire.replies = [(200, b"a"), (200, b"b")]
+
+    assert pmc._get(NCBI, timeout=5, headers={"User-Agent": pmc.USER_AGENT}) == b"a"
+    assert pmc._get(NCBI, timeout=None) == b"b"
+    assert net.log == [
+        get(NCBI, 5, pmc.USER_AGENT),
+        ("sleep", pmc.MIN_INTERVAL),
+        get(NCBI, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("since_last", "sleeps"),
+    [
+        pytest.param(0.25, [pmc.MIN_INTERVAL - 0.25], id="a-quarter-second-after"),
+        pytest.param(0.0, [pmc.MIN_INTERVAL], id="at-the-same-instant"),
+        pytest.param(pmc.MIN_INTERVAL, [], id="exactly-one-interval-after"),
+        pytest.param(5.0, [], id="long-after"),
+    ],
+)
+def test_get_waits_out_the_rest_of_the_interval_before_it_asks(net, since_last, sleeps):
+    """NCBI asks for at most 3 requests a second. A request inside the
+    interval sleeps for exactly what is left of it, BEFORE it is sent; one at
+    or past the interval does not sleep at all, not even for 0 s."""
+    net.clock.now = since_last
+    net.wire.replies = [(200, b"ok")]
+
+    assert pmc._get(NCBI) == b"ok"
+    assert net.log == [("sleep", s) for s in sleeps] + [get(NCBI)]
+    assert pmc._last_call == since_last + sum(sleeps)
+
+
+def test_get_raises_an_error_status_and_still_counts_the_request(net):
+    """A 404 is an answer, raised with requests' own message and response;
+    the request it took still counts towards the throttle.
+
+    Positive control in the same test: the next request is answered."""
+    net.wire.replies = [(404, b"gone"), (200, b"ok")]
+
+    with pytest.raises(requests.exceptions.HTTPError) as failed:
+        pmc._get(NCBI)
+    assert str(failed.value) == http_error(404, NCBI)
+    assert failed.value.response.status_code == 404
+    assert pmc._last_call == 100.0
+
+    net.clock.now = 200.0
+    assert pmc._get(NCBI) == b"ok"
+    assert net.log == [get(NCBI), get(NCBI)]
+    assert pmc._last_call == 200.0
+
+
+def _with_cause(error: BaseException, cause: BaseException) -> BaseException:
+    error.__cause__ = cause
+    return error
+
+
+@pytest.mark.parametrize(
+    ("error", "dns"),
+    [
+        pytest.param(
+            requests.exceptions.ConnectionError(NAME_NOT_RESOLVED),
+            True,
+            id="urllib3-name-resolution-error",
+        ),
+        pytest.param(
+            _with_cause(
+                requests.exceptions.ConnectionError("Connection aborted."),
+                socket.gaierror(-2, "Name or service not known"),
+            ),
+            True,
+            id="caused-by-gaierror",
+        ),
+        pytest.param(
+            requests.exceptions.ConnectionError("Connection aborted."),
+            False,
+            id="not-dns",
+        ),
+    ],
+)
+def test_get_names_a_dns_failure_and_passes_any_other_connection_error_through(net, error, dns):
+    """A name that does not resolve becomes DnsUnreachable naming the host,
+    chained to the original; any other connection error leaves as itself.
+    Either way the attempt counts towards the throttle.
+
+    Positive control in the same test: the next request is answered."""
+    net.clock.now = 50.0
+    net.wire.replies = [error, (200, b"ok")]
+
+    if dns:
+        with pytest.raises(pmc.DnsUnreachable) as failed:
+            pmc._get(NCBI)
+        assert str(failed.value) == dns_message("www.ncbi.nlm.nih.gov")
+        assert failed.value.__cause__ is error
+    else:
+        with pytest.raises(requests.exceptions.ConnectionError) as failed:
+            pmc._get(NCBI)
+        assert failed.value is error
+    assert pmc._last_call == 50.0
+
+    assert pmc._get(NCBI) == b"ok"
+    assert net.log == [get(NCBI), ("sleep", pmc.MIN_INTERVAL), get(NCBI)]
+
+
+class _Server(http.server.BaseHTTPRequestHandler):
+    seen: list[dict[str, str]] = []
+
+    def do_GET(self):  # noqa: N802 -- the name http.server dispatches on
+        type(self).seen.append({"path": self.path, "ua": self.headers["User-Agent"]})
+        body = b"\x89PNG served over a real socket"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_get_over_the_real_stack_reads_a_real_server_and_names_a_real_resolver_failure(
+    monkeypatch,
+):
+    """No stand-in for requests or urllib3: a real HTTP server on loopback,
+    and a name the resolver refuses, raised by `socket.getaddrinfo` itself so
+    urllib3 and requests wrap it exactly as they do on a machine whose DNS
+    has failed. Proxies are cleared so neither request is routed elsewhere,
+    and conftest blocks every non-loopback socket besides. Only time is
+    replaced, so a broken throttle fails here instead of sleeping for hours."""
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    log: list = []
+    monkeypatch.setattr(pmc, "time", Clock(log))
+    monkeypatch.setattr(pmc, "_last_call", 0.0)
+    real_getaddrinfo = socket.getaddrinfo
+    asked: list[str] = []
+
+    def getaddrinfo(host, *args, **kwargs):
+        asked.append(host)
+        if host == "figcite-test.invalid":
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+    with pytest.raises(pmc.DnsUnreachable) as failed:
+        pmc._get("http://figcite-test.invalid/x", timeout=5)
+    assert str(failed.value) == dns_message("figcite-test.invalid")
+    assert isinstance(failed.value.__cause__, requests.exceptions.ConnectionError)
+    assert asked == ["figcite-test.invalid"]
+
+    _Server.seen = []
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Server)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/fig.png"
+        assert pmc._get(url, timeout=5, headers={"User-Agent": pmc.USER_AGENT}) == (
+            b"\x89PNG served over a real socket"
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert _Server.seen == [{"path": "/fig.png", "ua": pmc.USER_AGENT}]
+    assert log == [("sleep", pmc.MIN_INTERVAL)], "the second request was not throttled"
