@@ -119,16 +119,27 @@ def test_tag_refuses_when_given_nothing_to_cite(tmp_path, capsys):
 
 def test_tag_accepts_a_doi(tmp_path, monkeypatch):
     """Positive control: "refuse everything" passes the test above."""
-    # `_finalize` is stubbed so the assertion is about the ARGUMENT GATE, not
-    # about the filing pipeline behind it -- and so this test cannot fail for
-    # a reason unrelated to the guard it exists to pin.
-    monkeypatch.setattr(cli, "_finalize", lambda src, rec, out, quiet=False: src)
+    # `_record_for` and `_finalize` are stubbed so the assertion is about the
+    # ARGUMENT GATE, not about the lookup and filing behind it -- and so this
+    # test cannot fail, or pass, for a reason unrelated to the guard it pins.
+    # `_record_for` was left real once, and it asked the real CrossRef for
+    # 10.1/x: the socket guard lets loopback through, and a loopback HTTPS
+    # proxy carried the request out. `rc != 2` passed whatever came back.
+    built = []
+
+    def record_for(doi, cite, url, **kw):
+        built.append(doi)
+        return object()
+
+    monkeypatch.setattr(cli, "_record_for", record_for)
+    monkeypatch.setattr(cli, "_finalize", lambda src, rec, out: src)
     img = tmp_path / "fig.png"
     img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 32)
 
     rc = cli.main(["tag", str(img), "--doi", "10.1/x"])
 
-    assert rc != 2, "a tag WITH a doi was refused as though it had none"
+    assert rc == 0, "a tag WITH a doi was refused as though it had none"
+    assert built == ["10.1/x"]
 
 
 def test_tag_reports_a_missing_image_rather_than_tagging_it(tmp_path, capsys):
