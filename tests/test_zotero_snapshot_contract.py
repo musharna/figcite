@@ -257,6 +257,25 @@ def test_a_failed_sync_writes_nothing_and_reports_the_outage(cache, wire, capsys
     assert zotero.sync()["items"] == 2
 
 
+# --------------------------------------------------------------------- library
+
+
+def test_a_fresh_snapshot_is_read_back_whole_without_asking(cache, wire):
+    cache.mkdir(parents=True)
+    snapshot_file(cache).write_bytes(snapshot_text(ITEMS).encode("utf-8"))
+
+    assert zotero.library() == ITEMS
+    assert wire.sent == []
+
+
+def test_with_no_snapshot_the_library_is_synced_and_read_back(cache, wire, stamp):
+    wire.replies = [(200, RAW)]
+
+    assert zotero.library() == ITEMS
+    assert wire.sent == [PAGE]
+    assert snapshot_file(cache).read_bytes() == snapshot_text(ITEMS).encode("utf-8")
+
+
 # ------------------------------------------- the snapshot under a non-UTF-8 locale
 
 # A second Python with credentials and cache folder from its environment, the
