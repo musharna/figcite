@@ -6,11 +6,11 @@ Versions: figcite 0.2.2, pdf2doi 1.7, pydfdoi 0.1.4, metapub 0.7.5, citation-url
 
 | Tool | ok | wrong | missed | other id only | error | median ms/file |
 |---|---:|---:|---:|---:|---:|---:|
-| figcite | 8 | 3 | 4 | 0 | 0 | 1.0 |
-| figcite+verify | 7 | 2 | 6 | 0 | 0 | n/a |
-| pdf2doi | 10 | 2 | 3 | 0 | 0 | 0.9 |
+| figcite | 9 | 3 | 3 | 0 | 0 | 0.8 |
+| figcite+verify | 8 | 2 | 5 | 0 | 0 | n/a |
+| pdf2doi | 10 | 2 | 3 | 0 | 0 | 0.7 |
 | pdf2doi+verify | 10 | 1 | 4 | 0 | 0 | n/a |
-| pydfdoi | 8 | 5 | 2 | 0 | 0 | 1.0 |
+| pydfdoi | 8 | 5 | 2 | 0 | 0 | 0.7 |
 | pydfdoi+verify | 7 | 3 | 5 | 0 | 0 | n/a |
 
 15 files. `+verify` = the tool's own registry check after extraction (CrossRef for figcite and pydfdoi, doi.org for pdf2doi), against the mock.
@@ -19,7 +19,7 @@ Versions: figcite 0.2.2, pdf2doi 1.7, pydfdoi 0.1.4, metapub 0.7.5, citation-url
 |---|---|---|---|---|---|---|---|
 | p01 DOI in /Subject metadata, cited DOI in text | `10.1016/j.celrep.2026.117555` | ok | ok | ok | ok | **WRONG** `10.1038/s41586-020-2649-2` | **WRONG** `10.1038/s41586-020-2649-2` |
 | p02 DOI only in a custom /doi Info key | `10.1016/j.celrep.2026.117555` | - | - | ok | ok | ok | ok |
-| p03 DOI only in XMP (prism:doi) | `10.1016/j.celrep.2026.117555` | - | - | - | - | - | - |
+| p03 DOI only in XMP (prism:doi) | `10.1016/j.celrep.2026.117555` | ok | ok | - | - | - | - |
 | p04 own DOI in page-1 header, cited DOI after it | `10.1016/j.celrep.2026.117555` | ok | ok | ok | ok | ok | ok |
 | p05 own DOI wrapped across a line break | `10.1016/j.celrep.2026.117555` | **WRONG** `10.1016/j.celrep` | - | **WRONG** `10.1016/j.celrep` | - | ok | ok |
 | p06 own DOI on page 3 after two cover sheets | `10.1016/j.celrep.2026.117555` | - | - | ok | ok | ok | ok |
@@ -37,11 +37,11 @@ Versions: figcite 0.2.2, pdf2doi 1.7, pydfdoi 0.1.4, metapub 0.7.5, citation-url
 
 | Tool | ok | wrong | missed | other id only | error | verifies? | median ms/URL |
 |---|---:|---:|---:|---:|---:|---|---:|
-| figcite | 19 | 0 | 5 | 0 | 0 | every answer (CrossRef) | 0.79 |
-| figcite (URL text only) | 15 | 0 | 9 | 0 | 0 | no | 0.02 |
-| metapub | 13 | 3 | 7 | 1 | 0 | some publishers (doi.org) | 0.18 |
-| citation-url | 7 | 3 | 13 | 1 | 0 | no | 0.37 |
-| regex baseline | 12 | 3 | 9 | 0 | 0 | no | 0.04 |
+| figcite | 19 | 0 | 5 | 0 | 0 | every answer (CrossRef) | 0.48 |
+| figcite (URL text only) | 15 | 0 | 9 | 0 | 0 | no | 0.01 |
+| metapub | 13 | 3 | 7 | 1 | 0 | some publishers (doi.org) | 0.11 |
+| citation-url | 7 | 3 | 13 | 1 | 0 | no | 0.20 |
+| regex baseline | 12 | 3 | 9 | 0 | 0 | no | 0.02 |
 
 24 addresses.
 
@@ -94,8 +94,8 @@ Corpus: 17 registered figures; 12 unregistered images as negatives. Cell = corre
 | unregistered image (any answer is false) | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | unregistered, JPEG q75 | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | **total correct / wrong** | **135 / 0** | **195 / 0** | **144 / 0** | **145 / 1** | **143 / 0** | **146 / 9** | **177 / 29** |
-| index ms (whole corpus) | 158 | 393 | 154 | 145 | 340 | 520 | 3522 |
-| median ms/query | 3.3 | 13.8 | 3.2 | 3.3 | 3.8 | 11.9 | 186.1 |
+| index ms (whole corpus) | 128 | 426 | 128 | 130 | 1885 | 556 | 3349 |
+| median ms/query | 2.7 | 10.7 | 2.9 | 2.8 | 3.8 | 10.1 | 177.5 |
 
 ### D. Does the embedded source record survive?
 
@@ -110,7 +110,7 @@ Corpus: 17 registered figures; 12 unregistered images as negatives. Cell = corre
 | downscaled 50% | 0/5 | 0/5 |
 | PDF export, re-rasterised 96dpi | 0/5 | 0/5 |
 | record copied onto a different image | 5/5 report the donor's DOI, 0 flagged | 5/5 report it, **5/5 flagged Invalid** |
-| median ms to embed | 97 (also writes a sidecar) | 58 (signs) |
+| median ms to embed | 81 (also writes a sidecar) | 52 (signs) |
 
 ### Network requests the mock refused, by tool
 

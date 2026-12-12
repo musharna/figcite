@@ -21,13 +21,13 @@ No other tool covers figcite's whole job: keeping a figure's source attached
 from capture to a credits slide. A search of PyPI, GitHub and the web found
 tools for single steps of it, so each step was benchmarked against those tools.
 
-- **DOI of a PDF.** pdf2doi got more right (10 of 15) than figcite (8 of 15).
+- **DOI of a PDF.** pdf2doi got more right (10 of 15) than figcite (9 of 15).
   It reads a custom `/doi` metadata key and searches past page 2, and figcite
   does neither. pydfdoi was the only tool that rejoined a DOI broken across two
   lines. All three tools reported a DOI from the reference list as the
   document's own DOI (p15). That is the error that matters most here, because
-  figcite files a DOI read from a PDF as *confirmed*. figcite's XMP lookup never
-  runs (a defect, listed below).
+  figcite files a DOI read from a PDF as *confirmed*. figcite is the only tool
+  that read a DOI stored only in the XMP metadata (p03).
 - **DOI of a web address.** figcite got the most right (19 of 24) and gave no
   wrong answers. It is the only tool tested that turns Elsevier/Cell PIIs,
   PubMed IDs and PMC IDs into DOIs. It rejected a valid DataCite DOI (Zenodo)
@@ -138,11 +138,11 @@ URL and image timings come from one pass. Absolute numbers depend on the host.
 
 | Tool | ok | wrong | missed | other id only | median ms/file |
 |---|---:|---:|---:|---:|---:|
-| figcite | 8 | 3 | 4 | 0 | 1.0 |
-| figcite + its CrossRef check (what `figcite grab` files) | 7 | 2 | 6 | 0 | |
-| pdf2doi | 10 | 2 | 3 | 0 | 0.9 |
+| figcite | 9 | 3 | 3 | 0 | 0.8 |
+| figcite + its CrossRef check (what `figcite grab` files) | 8 | 2 | 5 | 0 | |
+| pdf2doi | 10 | 2 | 3 | 0 | 0.7 |
 | pdf2doi + its doi.org check | 10 | 1 | 4 | 0 | |
-| pydfdoi | 8 | 5 | 2 | 0 | 1.0 |
+| pydfdoi | 8 | 5 | 2 | 0 | 0.7 |
 | pydfdoi + its CrossRef check | 7 | 3 | 5 | 0 | |
 
 Where the competitors win:
@@ -162,11 +162,11 @@ Where the competitors win:
   CrossRef checks then reject it. pdf2doi's doi.org check accepts it.
 
 Where figcite wins: it reads a DOI from `/Subject` (p01; pydfdoi returns the
-cited DOI instead), it keeps a SICI DOI intact (p09), and it drops trailing
-punctuation (p10; pydfdoi appends the next line).
+cited DOI instead), it reads a DOI stored only in XMP (`prism:doi`, p03), it
+keeps a SICI DOI intact (p09), and it drops trailing punctuation (p10; pydfdoi
+appends the next line).
 
-No tool read an XMP-only DOI (p03) or a DOI that exists only as pixels in a
-scanned page (p13). pdf2doi's arXiv support could not be shown offline: with
+No tool read a DOI that exists only as pixels in a scanned page (p13). pdf2doi's arXiv support could not be shown offline: with
 validation off it raises internally
 (`AttributeError: 'bool' object has no attribute 'keys'`) and returns nothing,
 and with validation on it needs export.arxiv.org.
@@ -175,11 +175,11 @@ and with validation on it needs export.arxiv.org.
 
 | Tool | ok | wrong | missed | other id only | checks before answering | median ms/URL |
 |---|---:|---:|---:|---:|---|---:|
-| figcite | 19 | 0 | 5 | 0 | every answer (CrossRef) | 0.79 |
-| figcite, URL text only (no lookups) | 15 | 0 | 9 | 0 | no | 0.02 |
-| metapub | 13 | 3 | 7 | 1 | some publishers (doi.org) | 0.18 |
-| citation-url | 7 | 3 | 13 | 1 | no | 0.37 |
-| plain DOI regex (pydfdoi's, on the decoded URL) | 12 | 3 | 9 | 0 | no | 0.04 |
+| figcite | 19 | 0 | 5 | 0 | every answer (CrossRef) | 0.48 |
+| figcite, URL text only (no lookups) | 15 | 0 | 9 | 0 | no | 0.01 |
+| metapub | 13 | 3 | 7 | 1 | some publishers (doi.org) | 0.11 |
+| citation-url | 7 | 3 | 13 | 1 | no | 0.20 |
+| plain DOI regex (pydfdoi's, on the decoded URL) | 12 | 3 | 9 | 0 | no | 0.02 |
 
 Where the competitors win:
 
@@ -230,8 +230,12 @@ credited to the wrong source.
 | unregistered image | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | unregistered, JPEG q75 | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 | 9/12 **!3** | 9/12 **!3** |
 | **total correct / wrong** | **135 / 0** | **195 / 0** | **144 / 0** | **145 / 1** | **143 / 0** | **146 / 9** | **177 / 29** |
-| index ms (whole corpus) | 158 | 393 | 154 | 145 | 340 | 520 | 3522 |
-| median ms/query | 3.3 | 13.8 | 3.2 | 3.3 | 3.8 | 11.9 | 186.1 |
+| index ms (whole corpus) | 128 | 426 | 128 | 130 | 1885 | 556 | 3349 |
+| median ms/query | 2.7 | 10.7 | 2.9 | 2.8 | 3.8 | 10.1 | 177.5 |
+
+Index time is one measurement per run, so it is noisier than the per-query
+medians: across five runs on the same host, the whash index took about 340 ms
+in three and about 1.9 s in two.
 
 The imagehash thresholds were not tuned on this data. 10 is imagededup's
 documented default for hash methods, 6 is figcite's own dhash threshold, and
@@ -260,7 +264,7 @@ registered source.
 | downscaled 50% | 0/5 | 0/5 |
 | PDF export, re-rasterised 96dpi | 0/5 | 0/5 |
 | record copied onto a different image | 5/5 report the donor's DOI, none flagged | 5/5 report it, **5/5 marked Invalid** |
-| median ms to embed | 97 (also writes a sidecar) | 58 (signs) |
+| median ms to embed | 81 (also writes a sidecar) | 52 (signs) |
 
 The two embedded layers behave the same until a record is moved onto pixels it
 does not describe. C2PA's hash binding catches that. figcite's audit
@@ -279,7 +283,7 @@ is stated in the tool's own documentation and was not measured here.
 |---|---|---|---|---|---|---|---|
 | DOI from PDF standard metadata | yes (p01) | yes (p01) | no (p01) | – | – | – | – |
 | DOI from a custom `/doi` key | no (p02) | yes | yes | – | – | – | – |
-| DOI from XMP | no (p03; the code exists but never runs) | no | no | – | – | – | – |
+| DOI from XMP | yes (p03) | no | no | – | – | – | – |
 | DOI broken across lines | no (p05; the check rejects the stub) | no | yes | – | – | – | – |
 | DOI beyond page 2 | no (p06, by design) | yes | yes (3 pages) | – | – | – | – |
 | tells a cited DOI from its own | no (p15) | no (p15) | no (p15) | – | – | – | – |
