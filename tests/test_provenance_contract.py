@@ -14,6 +14,7 @@ input is accepted.
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime, timezone
 
@@ -103,3 +104,36 @@ def test_now_stamps_on_the_real_clock_name_one_instant_in_both_zones(host_in_tok
     assert u == loc
     assert before <= u <= after
     assert u.microsecond == 0 and len(utc) == len("2026-07-04T16:05:09+00:00")
+
+
+# ---------------------------------------------------------- Record.to_json
+
+
+def test_to_json_is_sorted_and_keeps_non_ascii_text_as_itself():
+    """`ensure_ascii=True` (or None, or dropped) and `sort_keys=False` (or
+    None, or dropped) all survived: no test read the text.
+
+    This text IS the sidecar file and the PNG's `figcite` chunk, byte for byte,
+    so its form is a file format: keys sorted at every depth (the nested
+    `source_detail` was handed over b-before-a), and `Gómez` written as itself,
+    not as `G\\u00f3mez`, which a person opening the sidecar cannot read.
+    """
+    rec = P.Record(
+        doi="10.1234/ü",
+        authors=["Gómez, A", "Ng, B"],
+        year=2020,
+        source_detail={"b": 1, "a": "é"},
+        confirmed=True,
+    )
+
+    assert rec.to_json() == (
+        '{"adapted_from": null, "authors": ["Gómez, A", "Ng, B"], '
+        '"captured_local": "", "captured_utc": "", "citation": "", '
+        '"confirmed": true, "container": "", "dhash": "", "dismissed": "", '
+        '"doi": "10.1234/ü", "license_url": null, "note": "", '
+        '"retracted": false, "reuse": "unknown", "sha256": "", '
+        '"short_cite": "", "source_detail": {"a": "é", "b": 1}, '
+        '"source_kind": "unknown", "title": "", "url": null, "year": 2020}'
+    )
+    # ...and it is a record: it reads back as the one written.
+    assert P.Record.from_dict(json.loads(rec.to_json())) == rec
