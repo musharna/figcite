@@ -275,3 +275,112 @@ def test_dhash_of_fine_stripes_is_the_lanczos_hash():
     # Positive control that the stripes are what is read: another width
     # hashes to another value.
     assert P.dhash_bytes(_stripes(6)) == "4141414141414141"
+
+
+# ------------------------------------------------------------- _xmp_packet
+
+_XMP_HEAD = (
+    '<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>'
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+    '<rdf:Description rdf:about="" '
+    'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+    'xmlns:xmpRights="http://ns.adobe.com/xap/1.0/rights/">'
+)
+_XMP_TAIL = '</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>'
+
+
+def _xmp_body(source, rights, title, statement):
+    return (
+        f"<dc:source>{source}</dc:source>"
+        f"<dc:rights><rdf:Alt><rdf:li xml:lang='x-default'>{rights}</rdf:li></rdf:Alt></dc:rights>"
+        f"<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>{title}</rdf:li></rdf:Alt></dc:title>"
+        f"<xmpRights:WebStatement>{statement}</xmpRights:WebStatement>"
+    )
+
+
+_RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+_DC = "{http://purl.org/dc/elements/1.1/}"
+_XR = "{http://ns.adobe.com/xap/1.0/rights/}"
+
+
+def _xmp_fields(packet: str) -> dict:
+    """What an XMP reader gets out of the packet: parsed as XML, read by
+    namespace. The wrapper is the XMP spec's: `<?xpacket begin=BOM id=...?>`,
+    `x:xmpmeta`, `rdf:RDF`, `rdf:Description`."""
+    from defusedxml import ElementTree as ET
+
+    root = ET.fromstring(packet)
+    assert root.tag == "{adobe:ns:meta/}xmpmeta"
+    (rdf,) = list(root)
+    assert rdf.tag == _RDF + "RDF"
+    (desc,) = list(rdf)
+    assert desc.tag == _RDF + "Description" and desc.get(_RDF + "about") == ""
+    alt = _RDF + "Alt/" + _RDF + "li"
+    return {
+        "source": desc.findtext(_DC + "source"),
+        "rights": desc.findtext(_DC + "rights/" + alt),
+        "title": desc.findtext(_DC + "title/" + alt),
+        "statement": desc.findtext(_XR + "WebStatement"),
+    }
+
+
+def test_xmp_packet_whole_for_a_record_with_every_field_and_markup_in_each():
+    """34 of `_xmp_packet`'s 51 mutants survived: the tests asked whether a
+    DOI and a licence host were SOMEWHERE in the packet, so no tag, namespace,
+    packet id, escape, or the citation and title themselves (`esc(None)`)
+    was read.
+
+    Each value carries `&`, `<` and `>`, so each escape is needed, and in
+    order: escaping `&` after `<` would turn `&lt;` into `&amp;lt;`.
+    """
+    rec = P.Record(
+        doi="10.1002/a<b>&c",
+        url="https://ignored.example/page",
+        citation="Ng & Lu (2020). <i>Cells</i> > 1.",
+        title="Size > 1 & < 2",
+        license_url="https://l.example/?a=1&b=2",
+    )
+
+    packet = P._xmp_packet(rec)
+
+    assert packet == (
+        _XMP_HEAD
+        + _xmp_body(
+            "https://doi.org/10.1002/a&lt;b&gt;&amp;c",
+            "Ng &amp; Lu (2020). &lt;i&gt;Cells&lt;/i&gt; &gt; 1.",
+            "Size &gt; 1 &amp; &lt; 2",
+            "https://l.example/?a=1&amp;b=2",
+        )
+        + _XMP_TAIL
+    )
+    # ...and an XML parser reads each value back as it was given.
+    assert _xmp_fields(packet) == {
+        "source": "https://doi.org/10.1002/a<b>&c",
+        "rights": "Ng & Lu (2020). <i>Cells</i> > 1.",
+        "title": "Size > 1 & < 2",
+        "statement": "https://l.example/?a=1&b=2",
+    }
+
+
+def test_xmp_packet_takes_the_page_address_when_there_is_no_doi():
+    """`rec.doi_url or rec.url and ''` survived: no packet was made for a
+    record with an address and no DOI, the usual web snip."""
+    rec = P.Record(url="https://example.org/fig?id=1&v=2", citation="C", title="T")
+
+    packet = P._xmp_packet(rec)
+
+    assert packet == (
+        _XMP_HEAD + _xmp_body("https://example.org/fig?id=1&amp;v=2", "C", "T", "") + _XMP_TAIL
+    )
+    assert _xmp_fields(packet)["source"] == "https://example.org/fig?id=1&v=2"
+
+
+def test_xmp_packet_of_a_bare_record_leaves_every_value_empty():
+    """`s or "XXXX"`, `or 'XXXX'` on the source and on the licence survived:
+    no packet was made for a record missing them, so what fills an absent
+    value was never read. It is nothing."""
+    packet = P._xmp_packet(P.Record())
+
+    assert packet == _XMP_HEAD + _xmp_body("", "", "", "") + _XMP_TAIL
+    assert _xmp_fields(packet) == {"source": "", "rights": "", "title": "", "statement": ""}
