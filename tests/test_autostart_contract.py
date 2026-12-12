@@ -539,3 +539,67 @@ def test_the_supervisor_probe_asks_for_supervisors_and_names_them_when_it_fails(
         "not as 'nothing running'. stderr=denied"
     )
     assert seen == [(_probe(autostart._MATCH_SUPERVISOR), 120)] * 2
+
+
+# --------------------------------------------------------------------- start
+
+
+def test_start_refuses_without_a_launcher_and_starts_the_installed_one(monkeypatch, tmp_path):
+    """Not installed: the exact error, and PowerShell not asked anything.
+    Installed with nothing running: both probes, the Startup lookup and the
+    start script, in that order, and the whole result, confirmed and then
+    unconfirmed with stderr trimmed."""
+    installed = []
+    monkeypatch.setattr(autostart, "installed_path", lambda: installed[0] if installed else None)
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout="PROBE_OK\n"),
+        _cp(stdout="PROBE_OK\n"),
+        _cp(stdout=STARTUP + "\n"),
+        _cp(stdout="STARTED\n", stderr=" \n"),
+        _cp(stdout="PROBE_OK\n"),
+        _cp(stdout="PROBE_OK\n"),
+        _cp(stdout=STARTUP + "\n"),
+        _cp(stdout="", stderr="  Start-Process : This command cannot be run.\n", returncode=1),
+    )
+
+    with pytest.raises(RuntimeError) as err:
+        autostart.start()
+    assert str(err.value) == "not installed; run `figcite autostart install` first"
+    assert seen == []
+
+    installed.append(tmp_path / autostart.VBS_NAME)
+    assert autostart.start() == {"ok": True, "already_running": False, "stderr": ""}
+    assert autostart.start() == {
+        "ok": False,
+        "already_running": False,
+        "stderr": "Start-Process : This command cannot be run.",
+    }
+    one = [
+        (_probe(autostart._MATCH_SUPERVISOR), 120),
+        (_probe(autostart._MATCH_WATCHERS), 120),
+        ASK_STARTUP,
+        (START_SCRIPT, 120),
+    ]
+    assert seen == one * 2
+
+
+def test_start_leaves_a_running_supervisor_or_watcher_alone(monkeypatch, tmp_path):
+    """Either one running is "already running", and nothing is started: a
+    supervisor answers before the watchers are asked, and a watcher alone
+    (outliving its supervisor) answers after."""
+    monkeypatch.setattr(autostart, "installed_path", lambda: tmp_path / autostart.VBS_NAME)
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(stdout="PROC 4240 12/10/2026 09:14:58\nPROBE_OK\n"),
+        _cp(stdout="PROBE_OK\n"),
+        _cp(stdout="PROC 4242 12/10/2026 09:15:02\nPROBE_OK\n"),
+    )
+
+    assert autostart.start() == {"ok": True, "already_running": True}
+    assert autostart.start() == {"ok": True, "already_running": True}
+    assert seen == [
+        (_probe(autostart._MATCH_SUPERVISOR), 120),
+        (_probe(autostart._MATCH_SUPERVISOR), 120),
+        (_probe(autostart._MATCH_WATCHERS), 120),
+    ]
