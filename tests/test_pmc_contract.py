@@ -341,3 +341,96 @@ def test_get_over_the_real_stack_reads_a_real_server_and_names_a_real_resolver_f
         server.server_close()
     assert _Server.seen == [{"path": "/fig.png", "ua": pmc.USER_AGENT}]
     assert log == [("sleep", pmc.MIN_INTERVAL)], "the second request was not throttled"
+
+
+# =============================================================== _get_with_retry
+
+
+def test_retry_asks_again_after_2_then_4_seconds_and_sends_every_attempt_alike(net):
+    """A transient status is asked again, after a back-off that starts at
+    2 s and doubles, and every attempt carries the caller's timeout and
+    headers. The third answer is the one returned."""
+    net.wire.replies = [(503, b"busy"), (429, b"slow down"), (200, b"answer")]
+
+    got = pmc._get_with_retry(NCBI, timeout=7, headers={"User-Agent": pmc.USER_AGENT})
+
+    assert got == b"answer"
+    attempt = get(NCBI, 7, pmc.USER_AGENT)
+    assert net.log == [attempt, ("sleep", 2.0), attempt, ("sleep", 4.0), attempt]
+
+
+def test_retry_gives_up_after_three_attempts_with_the_last_error(net):
+    """Bounded: three attempts, two back-offs, and the third error raised as
+    requests raised it. Positive control in the same test: the next call is
+    answered at its first attempt."""
+    net.wire.replies = [(504, b""), (502, b""), (500, b"")]
+
+    with pytest.raises(requests.exceptions.HTTPError) as failed:
+        pmc._get_with_retry(NCBI)
+    assert str(failed.value) == http_error(500, NCBI)
+    assert net.log == [get(NCBI), ("sleep", 2.0), get(NCBI), ("sleep", 4.0), get(NCBI)]
+
+    net.log.clear()
+    net.clock.now += 10.0
+    net.wire.replies = [(200, b"ok")]
+    assert pmc._get_with_retry(NCBI) == b"ok"
+    assert net.log == [get(NCBI)]
+
+
+@pytest.mark.parametrize("code", sorted(pmc.RETRY_CODES))
+def test_retry_asks_again_on_each_transient_status(net, code):
+    net.wire.replies = [(code, b""), (200, b"ok")]
+
+    assert pmc._get_with_retry(NCBI) == b"ok"
+    assert net.log == [get(NCBI), ("sleep", 2.0), get(NCBI)]
+
+
+@pytest.mark.parametrize("code", [400, 401, 403, 404, 410, 501])
+def test_retry_raises_a_definite_status_at_once(net, code):
+    """A 404 is an answer; asking again only spends the rate limit. Positive
+    control in the same test: the next call is answered."""
+    net.wire.replies = [(code, b""), (200, b"ok")]
+
+    with pytest.raises(requests.exceptions.HTTPError) as failed:
+        pmc._get_with_retry(NCBI)
+    assert str(failed.value) == http_error(code, NCBI)
+    assert net.log == [get(NCBI)]
+
+    net.clock.now = 200.0
+    assert pmc._get_with_retry(NCBI) == b"ok"
+    assert net.log == [get(NCBI), get(NCBI)]
+
+
+@pytest.mark.parametrize(
+    ("error", "raised"),
+    [
+        pytest.param(
+            requests.exceptions.ConnectionError(NAME_NOT_RESOLVED),
+            pmc.DnsUnreachable,
+            id="dns",
+        ),
+        pytest.param(
+            requests.exceptions.ConnectionError("Connection aborted."),
+            requests.exceptions.ConnectionError,
+            id="connection-aborted",
+        ),
+        pytest.param(
+            requests.exceptions.ReadTimeout("Read timed out. (read timeout=45)"),
+            requests.exceptions.ReadTimeout,
+            id="read-timeout",
+        ),
+    ],
+)
+def test_retry_does_not_ask_again_after_a_failure_that_is_not_a_status(net, error, raised):
+    """Only a transient STATUS is retried. A name that does not resolve does
+    not start resolving by being asked three times. Positive control in the
+    same test: the next call is answered."""
+    net.wire.replies = [error, (200, b"ok")]
+
+    with pytest.raises(raised):
+        pmc._get_with_retry(NCBI)
+    assert net.log == [get(NCBI)]
+
+    net.clock.now = 200.0
+    assert pmc._get_with_retry(NCBI) == b"ok"
+    assert net.log == [get(NCBI), get(NCBI)]
