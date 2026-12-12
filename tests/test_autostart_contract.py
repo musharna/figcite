@@ -460,3 +460,40 @@ def test_uninstall_removes_the_launcher_stops_everything_and_reports_both(monkey
         "stderr": "Access denied",
     }
     assert seen == [(STOP_SCRIPT, 120)] * 2
+
+
+# ---------------------------------------------------------------- _enumerate
+
+
+def test_enumerate_reads_each_process_line_and_names_what_it_could_not_count(monkeypatch):
+    """The probe as sent; each PROC line split into the pid and the WHOLE
+    creation date (PowerShell prints it with a space in it); a line with no
+    date; other lines ignored. Then a probe that did not finish: the exact
+    error, naming what was asked about, with stderr trimmed and cut at 300
+    characters."""
+    long_err = "  " + "x" * 299 + "YZ" + "\r\n"
+    seen = _ps_answers(
+        monkeypatch,
+        _cp(
+            stdout=(
+                "PROC 4242 12/10/2026 09:15:02\r\n"
+                "PROC 4243\r\n"
+                "WARNING: PROC 1 is not a line of ours\r\n"
+                "PROBE_OK\r\n"
+            )
+        ),
+        _cp(stdout="PROC 4242 12/10/2026 09:15:02\r\n", stderr=long_err, returncode=1),
+    )
+
+    assert autostart._enumerate("MATCH", "test things") == [
+        {"pid": "4242", "started": "12/10/2026 09:15:02"},
+        {"pid": "4243", "started": ""},
+    ]
+    with pytest.raises(RuntimeError) as err:
+        autostart._enumerate("MATCH", "test things")
+
+    assert str(err.value) == (
+        "could not enumerate test things; treat this as UNKNOWN, not as "
+        "'nothing running'. stderr=" + "x" * 299 + "Y"
+    )
+    assert seen == [(_probe("MATCH"), 120)] * 2
