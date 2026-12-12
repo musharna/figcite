@@ -572,3 +572,104 @@ def test_s3_prefix_is_none_for_an_article_with_no_version_in_the_bucket(net):
         get(f"{S3}/?list-type=2&delimiter=/&prefix=PMC1%26delimiter%3Dx."),
         get(PREFIXES_URL),
     ]
+
+
+# =============================================================== image_urls
+
+KEYS_URL = f"{S3}/?list-type=2&prefix=PMC5383700.2/"
+
+
+def keys(*names: bytes, name: bytes = b"pmc-oa-opendata") -> bytes:
+    """An S3 ListObjectsV2 reply for `prefix=PMC5383700.2/`: one Contents
+    per object, its key in UTF-8 as S3 sends it."""
+    contents = b"".join(
+        b"<Contents><Key>%s</Key><Size>1024</Size><StorageClass>STANDARD</StorageClass>"
+        b"</Contents>" % n
+        for n in names
+    )
+    return (
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<Name>%s</Name><Prefix>PMC5383700.2/</Prefix><KeyCount>%d</KeyCount>"
+        b"<MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>"
+        b"%s</ListBucketResult>" % (name, len(names), contents)
+    )
+
+
+def test_image_urls_maps_each_image_file_name_to_its_url_in_the_newest_version(net):
+    """Keyed by the bare file name, the last part of the key, because that is
+    what fullTextXML's xlink:href gives, even for an image in a subfolder;
+    a key with no folder at all is its own name. Every image suffix in any
+    case; nothing else (the article's XML, PDF, data sheets). The URL is the
+    whole key, quoted. A reply that is not clean UTF-8 is still read."""
+    net.wire.replies = [
+        (200, listing(b"PMC5383700.1/", b"PMC5383700.2/")),
+        (
+            200,
+            keys(
+                b"PMC5383700.2/PMC5383700.2.xml",
+                b"PMC5383700.2/PMC5383700.2.pdf",
+                b"PMC5383700.2/DataSheet1.XLS",
+                b"PMC5383700.2/fpls-08-00491-g0001.jpg",
+                b"PMC5383700.2/Figure 2.JPG",
+                b"PMC5383700.2/g3.png",
+                b"PMC5383700.2/g4.gif",
+                b"PMC5383700.2/g5.tif",
+                b"PMC5383700.2/g6.TIFF",
+                b"PMC5383700.2/g7.Jpeg",
+                b"PMC5383700.2/supplementary/g8.jpg",
+                "PMC5383700.2/Abb_ü.png".encode(),
+                b"loose-g9.jpg",
+                name=b"pmc-oa-opendata \xff\xfe latin-1 \xe9",
+            ),
+        ),
+    ]
+
+    assert pmc.image_urls("PMC5383700") == {
+        "fpls-08-00491-g0001.jpg": f"{S3}/PMC5383700.2/fpls-08-00491-g0001.jpg",
+        "Figure 2.JPG": f"{S3}/PMC5383700.2/Figure%202.JPG",
+        "g3.png": f"{S3}/PMC5383700.2/g3.png",
+        "g4.gif": f"{S3}/PMC5383700.2/g4.gif",
+        "g5.tif": f"{S3}/PMC5383700.2/g5.tif",
+        "g6.TIFF": f"{S3}/PMC5383700.2/g6.TIFF",
+        "g7.Jpeg": f"{S3}/PMC5383700.2/g7.Jpeg",
+        "g8.jpg": f"{S3}/PMC5383700.2/supplementary/g8.jpg",
+        "Abb_ü.png": f"{S3}/PMC5383700.2/Abb_%C3%BC.png",
+        "loose-g9.jpg": f"{S3}/loose-g9.jpg",
+    }
+    assert net.log == [get(PREFIXES_URL), ("sleep", pmc.MIN_INTERVAL), get(KEYS_URL)]
+
+
+def test_image_urls_is_empty_for_an_article_not_in_the_bucket_and_asks_nothing_more(net):
+    """No version, no listing of its files. Positive control in the same
+    test: an article in the bucket has its images."""
+    net.wire.replies = [
+        (200, listing()),
+        (200, listing(b"PMC5383700.2/")),
+        (200, keys(b"PMC5383700.2/g1.jpg")),
+    ]
+
+    assert pmc.image_urls("PMC5383700") == {}
+    assert net.log == [get(PREFIXES_URL)]
+
+    net.clock.now += 10.0
+    assert pmc.image_urls("PMC5383700") == {"g1.jpg": f"{S3}/PMC5383700.2/g1.jpg"}
+
+
+def test_image_urls_raises_when_the_file_listing_fails(net):
+    """A listing that failed is not an article without images: it raises,
+    so `corpus.build` reports the article failed. Positive control in the
+    same test: the next listing is read."""
+    net.wire.replies = [
+        (200, listing(b"PMC5383700.2/")),
+        (503, b""),
+        (200, listing(b"PMC5383700.2/")),
+        (200, keys(b"PMC5383700.2/g1.jpg")),
+    ]
+
+    with pytest.raises(requests.exceptions.HTTPError) as failed:
+        pmc.image_urls("PMC5383700")
+    assert str(failed.value) == http_error(503, KEYS_URL)
+
+    net.clock.now += 10.0
+    assert pmc.image_urls("PMC5383700") == {"g1.jpg": f"{S3}/PMC5383700.2/g1.jpg"}
