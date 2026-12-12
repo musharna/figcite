@@ -87,3 +87,23 @@ def test_a_publisher_suffix_is_cut_when_the_address_ends_in_a_slash(url, doi):
     """
     assert B.doi_from_url_text(url.rstrip("/")) == doi
     assert B.doi_from_url_text(url) == doi
+
+
+# ----------------------------------------------------------- _normalize_pii
+
+
+def test_a_pii_is_written_in_capitals_without_punctuation_whatever_case_it_came_in():
+    """CrossRef indexes a PII as Elsevier writes it: capitals and digits, no
+    punctuation. Cell Press punctuates it, and the address pattern matches
+    it in either case, so `s1674-2052(18)30156-4` in an address is the same
+    identifier as `S1674205218301564`, letters and all; dropping the
+    lower-case letters instead of raising them would ask CrossRef about
+    `1674205218301564`, which is no one's PII."""
+    assert B._normalize_pii("s1674-2052(18)30156-4") == "S1674205218301564"
+    assert B._normalize_pii("s2211124726x00059") == "S2211124726X00059"
+    assert B._normalize_pii("S1674-2052(18)30156-4") == "S1674205218301564"
+    # Already in CrossRef's form: unchanged.
+    assert B._normalize_pii("S1055790325001277") == "S1055790325001277"
+    # And the address pattern does hand it a lower-case PII.
+    url = "https://www.cell.com/molecular-plant/fulltext/s1674-2052(18)30156-4"
+    assert [m.group(1) for m in B.PII_IN_URL.finditer(url)] == ["s1674-2052(18)30156-4"]
