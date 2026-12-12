@@ -18,11 +18,15 @@ answers from a queue, and conftest blocks sockets besides.
 
 from __future__ import annotations
 
+import http
 import sqlite3
+from typing import Any, NamedTuple
 
 import pytest
+import requests
+from requests.adapters import HTTPAdapter
 
-from figcite import corpus
+from figcite import corpus, pmc
 
 
 @pytest.fixture()
@@ -123,3 +127,108 @@ def _row(**over) -> corpus.FigureRow:
     )
     base.update(over)
     return corpus.FigureRow(**base)
+
+
+# ---------------------------------------------------------------- _download
+
+
+class Sent(NamedTuple):
+    """One request, as it would leave this machine."""
+
+    method: str
+    url: str
+    headers: dict[str, str]
+    timeout: Any
+
+
+class Unexpected(BaseException):
+    """A request no test queued a reply for. A BaseException, so `build`'s
+    `except Exception` cannot turn it into one paper's failure."""
+
+
+class Wire:
+    """The network, as `requests`' transport adapter meets it: each request is
+    recorded as it would go out, then answered with the next queued reply,
+    `(status, body bytes)`."""
+
+    def __init__(self) -> None:
+        self.sent: list[Sent] = []
+        self.replies: list[tuple[int, bytes]] = []
+
+    def send(self, request: requests.PreparedRequest, **kwargs: Any) -> requests.Response:
+        self.sent.append(
+            Sent(
+                request.method or "",
+                request.url or "",
+                # Field names lower-cased: HTTP reads them case-insensitively
+                # (RFC 9110, 5.1), so "user-agent" is the same request.
+                {k.lower(): v for k, v in request.headers.items()},
+                kwargs.get("timeout"),
+            )
+        )
+        if not self.replies:
+            raise Unexpected(f"no reply queued for {request.method} {request.url}")
+        status, body = self.replies.pop(0)
+        response = requests.Response()
+        response.status_code = status
+        response.reason = http.HTTPStatus(status).phrase
+        response._content = body
+        response.url = request.url or ""
+        response.request = request
+        return response
+
+
+@pytest.fixture()
+def wire(monkeypatch):
+    """A network that answers only what the test queued. `pmc._get`'s
+    politeness spacing has tests of its own; here it never waits."""
+    w = Wire()
+
+    def send(adapter, request, **kwargs):
+        return w.send(request, **kwargs)
+
+    monkeypatch.setattr(HTTPAdapter, "send", send)
+    monkeypatch.setattr(pmc, "MIN_INTERVAL", 0.0)
+    monkeypatch.setattr(pmc, "_last_call", 0.0)
+    return w
+
+
+# What requests itself adds to every GET; the User-Agent is figcite's, not
+# requests' own `python-requests/x.y`.
+def _headers(user_agent: str) -> dict[str, str]:
+    return {
+        "user-agent": user_agent,
+        "accept-encoding": requests.utils.DEFAULT_ACCEPT_ENCODING,
+        "accept": "*/*",
+        "connection": "keep-alive",
+    }
+
+
+FIG_URL = "https://pmc-oa-opendata.s3.amazonaws.com/PMC1.1/f1.png"
+
+
+def test_download_is_one_get_sent_as_figcite_and_answers_the_bytes(wire):
+    """One GET of the URL it was handed, identified as figcite (the User-Agent
+    NCBI asks scripted clients to send), with pmc's timeout, and the reply's
+    bytes exactly. No test drove `_download` at all: a request for no URL,
+    with no headers, or with the header's name misspelt survived as "no
+    tests"."""
+    body = b"\x89PNG\r\n\x1a\n not decoded here, only carried"
+    wire.replies.append((200, body))
+
+    assert corpus._download(FIG_URL) == body
+    assert wire.sent == [Sent("GET", FIG_URL, _headers(pmc.USER_AGENT), 45)]
+
+
+def test_download_of_a_missing_figure_raises_rather_than_answering_the_error_page(wire):
+    """A 404's body is an error page, not a figure; carried as bytes it would be
+    stored and hashed as one. Positive control in the same test: the next
+    download, answered, returns its bytes."""
+    wire.replies.append((404, b"<Error><Code>NoSuchKey</Code></Error>"))
+    with pytest.raises(requests.exceptions.HTTPError) as caught:
+        corpus._download(FIG_URL)
+    assert caught.value.response.status_code == 404
+
+    wire.replies.append((200, b"figure"))
+    assert corpus._download(FIG_URL) == b"figure"
+    assert [s.url for s in wire.sent] == [FIG_URL, FIG_URL]
