@@ -346,3 +346,143 @@ def test_target_path_is_the_path_for_a_name_and_none_for_a_stream(tmp_path):
     assert mplhook._target_path("x/y.png") == "x/y.png"
     assert mplhook._target_path(tmp_path / "z.png") == str(tmp_path / "z.png")
     assert mplhook._target_path(io.BytesIO()) is None
+
+
+# -------------------------------------------------------------------- _wrapped
+
+
+def _disk_full(*_a, **_kw):
+    raise OSError("disk full")
+
+
+def test_wrapped_passes_every_argument_through_and_returns_what_savefig_returned(
+    mpl, manifest, ctx, tmp_path
+):
+    """ "Never changes what savefig returns", and never what it is given."""
+    mplhook.install()
+    fig = mpl.Figure()
+    out = tmp_path / "a.png"
+    got = fig.savefig(out, "positional", dpi=72, transparent=True)
+    assert got == "returned-1"
+    assert mpl.calls == [(fig, out, ("positional",), {"dpi": 72, "transparent": True})]
+    assert len(_rows(manifest)) == 1
+
+
+def test_wrapped_inside_a_figcite_call_passes_through_and_files_nothing(
+    mpl, manifest, ctx, tmp_path
+):
+    """While figcite is already handling a save (the explicit helper), the
+    patch only forwards: same arguments, same return value, no second row."""
+    mplhook.install()
+    fig = mpl.Figure()
+    out = tmp_path / "a.png"
+    with mplhook._handling():
+        got = fig.savefig(out, "positional", dpi=72, transparent=True)
+    assert got == "returned-1"
+    assert mpl.calls == [(fig, out, ("positional",), {"dpi": 72, "transparent": True})]
+    assert _rows(manifest) == []
+
+    # Positive control: the same call outside the helper is filed.
+    assert fig.savefig(out) == "returned-2"
+    assert len(_rows(manifest)) == 1
+
+
+@pytest.mark.parametrize(
+    "name, filed",
+    [
+        ("a.png", True),
+        ("a.PNG", True),
+        ("a.jpeg", True),
+        ("a.TIFF", True),
+        ("a.webp", True),
+        ("a.pdf", False),
+        ("a.svg", False),
+    ],
+)
+def test_wrapped_files_raster_outputs_only(mpl, manifest, ctx, tmp_path, name, filed):
+    mplhook.install()
+    out = tmp_path / name
+    assert mpl.Figure().savefig(str(out)) == "returned-1"
+    assert out.exists()
+    assert len(_rows(manifest)) == (1 if filed else 0)
+
+
+def test_wrapped_passes_a_stream_through_unfiled(mpl, manifest, ctx):
+    mplhook.install()
+    buf = io.BytesIO()
+    assert mpl.Figure().savefig(buf, format="png") == "returned-1"
+    assert buf.getvalue() == _png()
+    assert _rows(manifest) == []
+
+
+def test_strict_registration_failure_names_the_file_and_the_error(
+    mpl, manifest, ctx, tmp_path, monkeypatch
+):
+    mplhook.install(strict=True)
+    fig = mpl.Figure()
+    real = store.register_existing
+    err = OSError("disk full")
+
+    def boom(*_a, **_kw):
+        raise err
+
+    monkeypatch.setattr(store, "register_existing", boom)
+    out = tmp_path / "i.png"
+    with pytest.raises(mplhook.RegistrationError) as ei:
+        fig.savefig(str(out))
+    assert str(ei.value) == (
+        f"figcite: wrote {out} but could NOT record its provenance: OSError: disk full"
+    )
+    assert ei.value.__cause__ is err
+    assert out.read_bytes() == _png(), "the figure is written before registration is tried"
+
+    # Positive control: with the store working again, the same call files a row.
+    monkeypatch.setattr(store, "register_existing", real)
+    assert fig.savefig(str(out)) == "returned-2"
+    assert len(_rows(manifest)) == 1
+
+
+def test_non_strict_failure_warns_at_the_callers_line_and_returns(
+    mpl, manifest, ctx, tmp_path, monkeypatch
+):
+    """`stacklevel=2` is what makes the warning name the user's own
+    `fig.savefig(...)` line rather than a line inside figcite. Compared as an
+    argument because mutmut runs every function through a trampoline, which
+    is one more frame, so a real warning's location differs there; the
+    location itself is read in the next test."""
+    import warnings
+
+    mplhook.install(strict=False)
+    monkeypatch.setattr(store, "register_existing", _disk_full)
+    said = []
+    monkeypatch.setattr(warnings, "warn", lambda *a, **kw: said.append((a, kw)))
+    out = tmp_path / "j.png"
+    assert mpl.Figure().savefig(str(out)) == "returned-1"
+    assert said == [
+        (
+            (f"figcite: wrote {out} but could NOT record its provenance: OSError: disk full",),
+            {"stacklevel": 2},
+        )
+    ]
+    assert out.exists()
+    assert _rows(manifest) == []
+
+
+@pytest.mark.skipif(
+    "MUTANT_UNDER_TEST" in os.environ,
+    reason="mutmut's trampoline adds a frame; the argument is compared in the test above",
+)
+def test_non_strict_warning_points_at_the_line_that_called_savefig(
+    mpl, manifest, ctx, tmp_path, monkeypatch
+):
+    import inspect
+    import warnings
+
+    mplhook.install(strict=False)
+    monkeypatch.setattr(store, "register_existing", _disk_full)
+    fig = mpl.Figure()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        line = inspect.currentframe().f_lineno + 1  # type: ignore[union-attr]
+        fig.savefig(str(tmp_path / "k.png"))
+    assert [(w.category, w.filename, w.lineno) for w in caught] == [(UserWarning, __file__, line)]
