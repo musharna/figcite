@@ -1,0 +1,94 @@
+"""How `service` turns an opaque ref into a record or a file, compared exactly.
+
+A ref is the only address a front end has: "filed:<sha256>", "sha:<sha256>"
+or "staged:<png name>", and from the web UI it is a string a browser sent.
+Each lookup here must find exactly the record or file the ref names, refuse
+anything else with a `KeyError` that says which ref, and never let a ref with
+extra text on either side reach a real record.
+
+mutmut left survivors in each lookup (issue #19): `_filed_record` 5,
+`dismiss` 4, `_raw_staged` 4, `_resolve_ref_to_path` 6, `_library_path_for`
+3 and `thumbnail` 2. The tests before these looked up refs that were there
+and refs that were nothing like them, so a lookup that split the ref at every
+colon (and so accepted "filed:<sha>:anything") or at the last one (and so
+accepted "filed:filed:<sha>"), a bare sha with no prefix, and every refusal's
+message went unread.
+
+Every test that asserts a refusal also asserts, in the same test, that the
+ref it was derived from is accepted.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from figcite import service, store
+from figcite.provenance import Record
+
+SHA = "3c" * 32
+
+
+def _filed(**kw) -> Record:
+    rec = Record(
+        sha256=SHA,
+        dhash="0f" * 8,
+        source_kind="clipboard",
+        confirmed=False,
+        source_detail={"clipboard_capture": {"process": "firefox"}},
+        **kw,
+    )
+    store.put(rec)
+    return rec
+
+
+# ------------------------------------------------------------ _filed_record
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        f"filed:{SHA}:x",  # a split at every colon reads the sha out of this
+        f"filed:filed:{SHA}",  # a split at the last colon reads the sha out of this
+        f"filed:{SHA[:-1]}",
+        f"filed:{SHA}0",
+    ],
+)
+def test_filed_record_takes_exactly_the_text_after_the_first_colon(bad):
+    _filed()
+
+    with pytest.raises(KeyError) as e:
+        service._filed_record(bad)
+    assert e.value.args == (f"no filed record {bad!r}",)
+
+    # Positive control: the ref it was made from names the record.
+    assert service._filed_record(f"filed:{SHA}").sha256 == SHA
+    assert service._filed_record(f"sha:{SHA}").sha256 == SHA
+
+
+def test_filed_record_takes_a_bare_sha_with_no_prefix():
+    """No colon at all: the whole ref is the sha. `figcite dismiss --undo`
+    hands the service whatever the user typed."""
+    _filed()
+
+    assert service._filed_record(SHA).sha256 == SHA
+
+    with pytest.raises(KeyError) as e:
+        service._filed_record("3c" * 31)
+    assert e.value.args == (f"no filed record {'3c' * 31!r}",)
+
+
+def test_dismiss_and_undismiss_reach_the_record_through_each_spelling():
+    _filed()
+
+    rec = service.dismiss(SHA, reason="  a blank region  ")
+    assert (rec.sha256, rec.dismissed) == (SHA, "a blank region")
+    assert store.get(SHA).dismissed == "a blank region"
+
+    rec = service.undismiss(f"filed:{SHA}")
+    assert (rec.sha256, rec.dismissed) == (SHA, "")
+    assert store.get(SHA).dismissed == ""
+
+    with pytest.raises(KeyError) as e:
+        service.dismiss(f"filed:{SHA}:x", reason="blank")
+    assert e.value.args == (f"no filed record 'filed:{SHA}:x'",)
+    assert store.get(SHA).dismissed == ""
