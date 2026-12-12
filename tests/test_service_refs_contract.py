@@ -187,3 +187,30 @@ def test_raw_staged_takes_exactly_the_name_after_the_first_colon(tmp_path, monke
         "capture": {"process": "clip-2.png"},
         "inference": {},
     }
+
+
+# ---------------------------------------------------------------- thumbnail
+
+
+def test_a_thumbnail_is_an_rgb_png_scaled_to_fit(tmp_path, monkeypatch):
+    """Whatever the capture's mode, the preview is plain RGB: an RGBA snip's
+    alpha channel is dropped, not carried into the preview PNG. (Opaque, so
+    the pixel compares exactly: resampling premultiplies a translucent one.)"""
+    import io
+
+    from PIL import Image
+
+    staging = _staging(tmp_path, monkeypatch, "clip-1.png")
+    Image.new("RGBA", (960, 480), (10, 20, 30, 255)).save(staging / "clip-1.png")
+
+    blob, mime = service.thumbnail("staged:clip-1.png")
+    im = Image.open(io.BytesIO(blob))
+    assert (mime, im.format, im.mode, im.size) == ("image/png", "PNG", "RGB", (480, 240))
+    assert im.getpixel((0, 0)) == (10, 20, 30)
+
+    blob, _ = service.thumbnail("staged:clip-1.png", max_px=100)
+    assert Image.open(io.BytesIO(blob)).size == (100, 50)
+
+    with pytest.raises(KeyError) as e:
+        service.thumbnail("staged:clip-9.png")
+    assert e.value.args == ("no staged capture 'staged:clip-9.png'",)
