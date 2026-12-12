@@ -257,3 +257,42 @@ def test_status_of_a_machine_with_nothing_installed(windows, capsys, monkeypatch
         "filed      0 clipboard capture(s) in the manifest\n",
         "",
     )
+
+
+# ---------------------------------------------------------------- uninstall
+
+
+def test_uninstall_removes_the_launcher_and_stops_the_watcher(windows, capsys):
+    _launcher(windows).write_text("vbs", encoding="ascii")
+    store.put(Record(sha256="1" * 64, source_kind="clipboard"))
+
+    assert _run(capsys, "uninstall") == (
+        0,
+        "launcher removed\nwatcher stopped\ncaptures and the manifest were left untouched\n",
+        "",
+    )
+    assert not _launcher(windows).exists()
+    assert windows.kinds() == ["startup", "stop"]
+    assert list(store.all_records()) == ["1" * 64]
+
+
+def test_uninstall_with_nothing_installed_that_cannot_stop_says_so_and_fails(windows, capsys):
+    windows.stopped = False
+    windows.stop_stderr = "Access is denied.\r\n"
+
+    assert _run(capsys, "uninstall") == (
+        1,
+        "no launcher was installed\n"
+        "warning: Access is denied.\n"
+        "captures and the manifest were left untouched\n",
+        "",
+    )
+
+    # Positive control: once the processes can be stopped, it succeeds.
+    windows.stopped = True
+    windows.stop_stderr = ""
+    assert _run(capsys, "uninstall") == (
+        0,
+        "no launcher was installed\nwatcher stopped\ncaptures and the manifest were left untouched\n",
+        "",
+    )
