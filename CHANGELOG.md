@@ -8,6 +8,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite grab` and `watch` find a DOI that a PDF carries only in its XMP
+  metadata.** The XMP step read the packet's object number instead of its
+  text, failed, and silently moved on, so a paper whose publisher stamped its
+  DOI there (`prism:doi`, `dc:identifier`) and did not print it on its first
+  two pages got no DOI, while the message still said XMP had been searched.
+  The packet is now read, before the page text as intended, so a PDF that
+  has both may now be credited with the XMP DOI rather than the first DOI
+  printed on page 1.
 - **A DOI is read correctly from an address that ends in a slash after the
   publisher's view.** For `…/10.3389/fpls.2017.00491/full/` (and `/abstract/`,
   `.pdf/`, `v1.full/`) figcite kept the view as part of the DOI
