@@ -510,3 +510,71 @@ def test_embed_jpeg_with_only_a_short_cite_describes_it_and_claims_no_copyright(
 
     assert _exif(out) == {P.EXIF_IMAGE_DESCRIPTION: "Ng et al. 2020", P.EXIF_COPYRIGHT: ""}
     _hashes_and_sidecar_name_the_output(rec, out)
+
+
+# ------------------------------------------------------------- embed_image
+
+
+def _palette(transparent: bool) -> Image.Image:
+    im = Image.new("P", (12, 12), 1)
+    im.putpalette([0, 0, 0, 200, 30, 30] + [0] * 762)
+    if transparent:
+        im.info["transparency"] = 0
+    return im
+
+
+@pytest.mark.parametrize(
+    "make,mode",
+    [
+        (lambda: Image.new("RGB", (12, 12), (1, 2, 3)), "RGB"),
+        (lambda: Image.new("L", (12, 12), 9), "RGB"),
+        (lambda: _palette(transparent=False), "RGB"),
+        (lambda: Image.new("RGBA", (12, 12), (1, 2, 3, 0)), "RGBA"),
+        (lambda: Image.new("RGBa", (12, 12), (1, 2, 3, 0)), "RGBA"),
+        (lambda: Image.new("LA", (12, 12), (9, 0)), "RGBA"),
+        (lambda: _palette(transparent=True), "RGBA"),
+    ],
+    ids=["rgb", "grey", "palette", "rgba", "rgba-premultiplied", "grey-alpha", "palette-key"],
+)
+def test_embed_image_writes_rgba_only_for_an_image_with_transparency(tmp_path, make, mode):
+    """`convert(None)` survived: nothing read the mode of the PNG written.
+    An image is written as RGBA when it has an alpha band (upper- or
+    lower-case: `RGBa` is premultiplied) or a transparent palette index,
+    and as RGB otherwise."""
+    dst = str(tmp_path / "out.png")
+
+    rec = P.embed_image(make(), dst, P.Record(citation="C"))
+
+    with Image.open(dst) as im:
+        assert im.mode == mode
+    assert P.read_embedded(open(dst, "rb").read()) == rec
+
+
+def test_embed_image_stages_its_png_beside_the_destination_and_removes_it(tmp_path, monkeypatch):
+    """`dst + "XX.tmp.pngXX"` and `dst + ".TMP.PNG"` survived: nothing saw
+    where the intermediate PNG went. It goes beside the destination, on the
+    same disk and in a folder the caller chose (never the shared /tmp), and
+    is gone afterwards, whether or not embedding succeeds."""
+    saved = []
+    real_save = Image.Image.save
+
+    def spy(self, fp, format=None, **kw):
+        saved.append((str(fp), format))
+        return real_save(self, fp, format, **kw)
+
+    monkeypatch.setattr(Image.Image, "save", spy)
+    dst = str(tmp_path / "out.png")
+
+    P.embed_image(Image.new("RGB", (12, 12)), dst, P.Record(citation="C"))
+
+    assert saved == [(dst + ".tmp.png", "PNG"), (dst, "PNG")]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out.png", "out.png.figcite.json"]
+
+    # A failing embed removes it too: the record cannot be written.
+    saved.clear()
+    bad = P.Record(citation="C")
+    bad.to_json = None  # type: ignore[method-assign]
+    with pytest.raises(TypeError):
+        P.embed_image(Image.new("RGB", (12, 12)), str(tmp_path / "bad.png"), bad)
+    assert saved == [(str(tmp_path / "bad.png.tmp.png"), "PNG")]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out.png", "out.png.figcite.json"]
