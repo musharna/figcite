@@ -32,7 +32,11 @@ def put(rec: Record) -> None:
 def iter_records() -> Iterator[Record]:
     if not MANIFEST.exists():
         return
-    for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+    # Split on "\n" alone, the separator `put` writes. `splitlines()` also
+    # breaks at U+2028, U+2029 and U+0085, which `to_json` (ensure_ascii=False)
+    # leaves raw inside a JSON string, so a record whose title held one was
+    # cut in two and silently dropped. `read_text` already turns "\r\n" into "\n".
+    for line in MANIFEST.read_text(encoding="utf-8").split("\n"):
         line = line.strip()
         if not line:
             continue
