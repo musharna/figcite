@@ -53,3 +53,55 @@ def test_tag_is_the_element_s_local_name_with_or_without_a_namespace():
     slide.shapes.add_textbox(0, 0, 100, 100)
     slide.shapes.add_group_shape()
     assert [deck._tag(sh) for sh in slide.shapes] == ["sp", "grpSp"]
+
+
+# --------------------------------------------------------------- iter_pictures
+
+
+def _png(path, rgb):
+    from PIL import Image
+
+    Image.new("RGB", (40, 30), rgb).save(path)
+    return str(path)
+
+
+def test_each_picture_is_yielded_with_the_shape_that_holds_it(tmp_path):
+    """`walk(sh.shapes, sh)` and `walk(slide.shapes, slide)` survived having
+    the container replaced by None (mutants 8, 15): `audit` and `apply` both
+    discard it, and no test read it. The docstring promises it, and a caller
+    placing anything next to a picture needs to know which coordinate space
+    the picture sits in.
+
+    A slide holds a picture, a text box, a group with a picture, and inside
+    that group another group with a picture. Each picture comes with the
+    slide or the innermost group around it, in document order, and the text
+    box and the groups themselves are not pictures. The deck is saved and
+    read back, so the walk runs over what python-pptx loads from a file.
+    """
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    top = slide.shapes.add_picture(_png(tmp_path / "a.png", (200, 0, 0)), 0, 0)
+    top.name = "top"
+    slide.shapes.add_textbox(0, 0, 100, 100).name = "label"
+    outer = slide.shapes.add_group_shape()
+    outer.name = "outer"
+    outer.shapes.add_picture(_png(tmp_path / "b.png", (0, 200, 0)), 0, 0).name = "in-outer"
+    inner = outer.shapes.add_group_shape()
+    inner.name = "inner"
+    inner.shapes.add_picture(_png(tmp_path / "c.png", (0, 0, 200)), 0, 0).name = "in-inner"
+    prs.save(str(tmp_path / "groups.pptx"))
+
+    loaded = Presentation(str(tmp_path / "groups.pptx")).slides[0]
+
+    def holding(holder):
+        if holder is None or holder is loaded:
+            return holder and "slide"
+        return deck._tag(holder), holder.name
+
+    got = [(pic.name, holding(holder)) for pic, holder in deck.iter_pictures(loaded)]
+
+    assert got == [
+        ("top", "slide"),
+        ("in-outer", ("grpSp", "outer")),
+        ("in-inner", ("grpSp", "inner")),
+    ]
