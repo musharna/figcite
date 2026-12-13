@@ -8,6 +8,22 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A transparent WebP or TIFF figure stays transparent when tagged.**
+  figcite converts those formats to PNG so they can carry the record, and
+  converted them to RGB on the way, so a transparent background came out
+  opaque black: a black box around the plot on a light slide. The PNG now
+  keeps the alpha channel. An opaque figure is written as RGB, as before; a
+  transparent GIF, which kept its transparency as a colour key, now keeps
+  it as an alpha channel.
+- **A JPEG keeps a citation's non-ASCII letters.** figcite writes a JPEG's
+  citation into its EXIF description and copyright, and Pillow stored any
+  letter outside ASCII as `?`, so `Müller`, `Gómez` and every en dash were
+  written as `M?ller`, `G?mez` and `?`, and the citation recovered from a
+  JPEG whose sidecar was lost read the same. The values are now stored as
+  UTF-8, which is how other programs read them, and are read back as UTF-8.
+  A description that is not valid UTF-8 (one written in a Windows code page
+  by another program) reads as before. ASCII citations are stored byte for
+  byte as before.
 - **A citation built from CrossRef no longer prints a doubled full stop.**
   Each part of the citation was closed with "." whatever it already ended
   with, so a work with no authors or publisher was credited "Anon..", an
