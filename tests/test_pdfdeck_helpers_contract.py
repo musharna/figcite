@@ -474,3 +474,55 @@ def test_the_font_steps_down_half_a_point_at_a_time_to_the_floor():
     at_six = _Box(fits_at={6.0})
     assert pdfdeck._fit_textbox(at_six, rect, "fits", 7) == 27.0
     assert at_six.tried == [7, 6.5, 6.0]
+
+
+# -------------------------------------------------------------- _credits_pages
+
+
+class _IndexChecked:
+    """A real PyMuPDF document that refuses an index outside its pages.
+
+    PyMuPDF's own `doc[-1]` on a document with no pages does not raise: it
+    adds the page count (0) to the index until it is not negative, which is
+    never. So `if doc.page_count` turned into `or True` (mutant 3) hung the
+    test of an empty document until the harness gave up, and was reported as
+    a timeout rather than a kill. This makes the same read fail at once.
+    """
+
+    def __init__(self, doc):
+        self.doc = doc
+
+    @property
+    def page_count(self):
+        return self.doc.page_count
+
+    def __getitem__(self, i):
+        assert 0 <= i < self.doc.page_count, f"page {i} of a {self.doc.page_count}-page document"
+        return self.doc[i]
+
+    def new_page(self, **kwargs):
+        return self.doc.new_page(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "existing, size",
+    [(None, (0.0, 0.0, 612.0, 792.0)), ((595, 842), (0.0, 0.0, 595.0, 842.0))],
+    ids=["no pages: US Letter", "after an A4 page: A4"],
+)
+def test_the_credits_page_size_with_and_without_a_page_to_copy(existing, size):
+    """An empty document gets a US Letter credits page without reading a page
+    it does not have; one with pages copies its last page's size."""
+    doc = fitz.open()
+    try:
+        if existing:
+            doc.new_page(width=existing[0], height=existing[1])
+        before = doc.page_count
+
+        made = pdfdeck._credits_pages(_IndexChecked(doc), ["[1] This work"], "")
+
+        credits = doc[before]
+        got = (made, doc.page_count - before, tuple(credits.rect), credits.get_text())
+    finally:
+        doc.close()
+
+    assert got == (1, 1, size, "Image credits\n[1] This work\n")
