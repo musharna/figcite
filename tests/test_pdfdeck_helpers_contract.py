@@ -474,3 +474,22 @@ def test_the_font_steps_down_half_a_point_at_a_time_to_the_floor():
     at_six = _Box(fits_at={6.0})
     assert pdfdeck._fit_textbox(at_six, rect, "fits", 7) == 27.0
     assert at_six.tried == [7, 6.5, 6.0]
+
+
+# -------------------------------------------------------------------- _measure
+
+
+def test_empty_text_is_measured_as_one_line_however_narrow_the_box():
+    """`(text or "")` survived `(text or "XXXX")` (mutant 9): no test measured
+    an empty entry, and in a box wide enough for "XXXX" the stand-in word
+    changes nothing. In a 10pt box it does: "XXXX " is wider than that, so a
+    filler word would wrap onto a second line. Empty text (or none) is one
+    line of 9pt: 9 * 1.35 + 4. Positive control: a real word in a wide box is
+    also one line, and the same word in the 10pt box is not."""
+    one_line = 9 * 1.35 + 4
+    assert fitz.Font(fontname="helv").text_length("XXXX ", fontsize=9) > 10
+
+    assert pdfdeck._measure("", 10, 9) == one_line
+    assert pdfdeck._measure(None, 10, 9) == one_line  # type: ignore[arg-type]
+    assert pdfdeck._measure("XXXX", 500, 9) == one_line
+    assert pdfdeck._measure("XXXX", 10, 9) > one_line
