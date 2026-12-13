@@ -1,0 +1,107 @@
+"""`crossref.normalize_doi`, `find_dois` and `_cache_file`, compared whole.
+
+Issue #19: the nightly mutation run left mutants alive in all three of the
+functions that turn text into a DOI and a DOI into a cache file name, because
+their tests fed them lower-case prefixes, DOIs that end in a digit, one DOI
+per text and short DOIs. So nothing read:
+
+- `normalize_doi`: a prefix in capitals (`DOI:`, `HTTPS://DOI.ORG/`), which
+  is how a reference list or a PDF's running head prints it (dropping
+  `re.I` survived), or the trailing punctuation strip (`rstrip(None)` and
+  `lstrip` both survived);
+- `find_dois`: the de-duplication (three mutants made every repeat a second
+  DOI) and a DOI whose last character is `X`, as SICI check characters
+  can be (the strip set widened to `XX.,;:XX` survived);
+- `_cache_file`: the cut at 180 characters (181 survived).
+
+Every assertion compares the whole value returned.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from figcite import crossref as C
+
+# ------------------------------------------------------------- normalize_doi
+
+
+@pytest.mark.parametrize(
+    "given,doi",
+    [
+        ("10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("doi:10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("DOI: 10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("  Doi:10.5555/Badger.2021  ", "10.5555/Badger.2021"),
+        ("https://doi.org/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("HTTPS://DOI.ORG/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("http://dx.doi.org/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("HTTP://DX.DOI.ORG/10.5555/Badger.2021", "10.5555/Badger.2021"),
+        ("10.5555/Badger.2021.", "10.5555/Badger.2021"),
+        ("10.5555/Badger.2021 ;,]}> ", "10.5555/Badger.2021"),
+        ("doi.org/10.5555/x", "doi.org/10.5555/x"),  # no scheme: not a resolver link
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_a_doi_is_read_out_of_its_prefix_and_trailing_punctuation_in_any_case(given, doi):
+    """The `doi:` and resolver prefixes are matched in any case and removed,
+    the DOI's own case is kept, and prose punctuation after it is dropped.
+    Only after it: what comes before a DOI is not touched by the strip."""
+    assert C.normalize_doi(given) == doi
+
+
+# ------------------------------------------------------------- find_dois
+
+
+def test_a_doi_met_twice_in_any_case_is_listed_once_in_the_order_first_met():
+    """DOIs are case-insensitive, so one paper cited as `10.1234/abc` and
+    `10.1234/ABC` is one DOI, kept as first written. Three mutants of the
+    `seen` set (`add(None)`, `add(d.upper())`, `d.upper() not in seen`)
+    listed every repeat again."""
+    text = (
+        "As shown (10.1234/abc), and later (doi:10.5555/Def.9); "
+        "see also https://doi.org/10.1234/ABC and 10.1234/abc. Also 10.5555/def."
+    )
+
+    assert C.find_dois(text) == ["10.1234/abc", "10.5555/Def.9", "10.5555/def"]
+
+
+def test_a_doi_that_ends_in_x_keeps_its_x_and_only_prose_punctuation_is_trimmed():
+    """A SICI DOI ends in a check character, which can be `X`. Only `.,;:`
+    after a DOI is prose. Widening that set to `XX.,;:XX` cut the check
+    character off, giving a DOI that resolves to nothing."""
+    sici = "10.1002/(SICI)1097-0177(200005)218:1<235::AID-DVDY21>3.0.CO;2-X"
+
+    assert C.find_dois(f"from {sici}.") == [sici]
+    assert C.find_dois(f"from {sici}:, and 10.1234/abc;") == [sici, "10.1234/abc"]
+
+
+@pytest.mark.parametrize("text", ["", None, "no identifier here", "10.12/too-short-a-prefix"])
+def test_text_with_no_doi_lists_none(text):
+    assert C.find_dois(text) == []
+
+
+# ------------------------------------------------------------- _cache_file
+
+
+def test_the_cache_file_is_the_lower_cased_doi_made_safe_and_cut_at_180_characters(
+    tmp_path, monkeypatch
+):
+    """One file per DOI under `CACHE`: the DOI lower-cased, every character
+    but letters, digits, `.`, `_` and `-` made `_`, cut at 180 characters so
+    a long SICI DOI still makes a legal file name. A cut at 181 survived."""
+    monkeypatch.setattr(C, "CACHE", tmp_path)
+
+    assert C._cache_file("10.5555/Badger.2021") == tmp_path / "10.5555_badger.2021.json"
+    assert (
+        C._cache_file("10.1002/(SICI)1097-0177(200005)218:1<235::AID-DVDY21>3.0.CO;2-X")
+        == tmp_path / "10.1002__sici_1097-0177_200005_218_1_235__aid-dvdy21_3.0.co_2-x.json"
+    )
+
+    long = "10.5555/" + "Ab" * 100  # 208 characters
+    name = ("10.5555_" + "ab" * 100)[:180]
+    assert len(name) == 180
+    assert C._cache_file(long) == tmp_path / f"{name}.json"
+    # Exactly 180 is not cut.
+    assert C._cache_file(long[:180]) == tmp_path / f"{name}.json"
