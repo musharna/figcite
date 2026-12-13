@@ -41,3 +41,25 @@ def test_a_title_holding_a_unicode_line_separator_is_still_read_back():
 
     assert got == written
     assert [r.title for r in got] == titles
+
+
+def test_one_line_that_is_not_utf8_is_skipped_and_every_other_record_is_read():
+    """`iter_records` skips a line it cannot parse, so one bad line costs one
+    record. But it decoded the WHOLE file before splitting it, so a single
+    byte that is not UTF-8 (a write cut off inside a multi-byte letter, a
+    line saved by an editor in a Windows code page) raised
+    UnicodeDecodeError out of every `all_records()`, and every command that
+    reads the store failed, for every record in it.
+
+    The line that does not decode is skipped like any unparseable line; the
+    records before and after it, a non-ASCII one among them, are read.
+    """
+    before = Record(sha256="1" * 64, citation="Müller, Ö. (2020)")
+    after = Record(sha256="3" * 64, title="after")
+    store.put(before)
+    with open(store.MANIFEST, "ab") as fh:
+        fh.write(b'{"sha256": "' + b"2" * 64 + b'", "title": "caf\xe9"}\n')
+        fh.write(b'{"sha256": "' + b"4" * 64 + b'", "title": "cut \xc3\n')
+    store.put(after)
+
+    assert list(store.iter_records()) == [before, after]

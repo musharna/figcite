@@ -35,9 +35,15 @@ def iter_records() -> Iterator[Record]:
     # Split on "\n" alone, the separator `put` writes. `splitlines()` also
     # breaks at U+2028, U+2029 and U+0085, which `to_json` (ensure_ascii=False)
     # leaves raw inside a JSON string, so a record whose title held one was
-    # cut in two and silently dropped. `read_text` already turns "\r\n" into "\n".
-    for line in MANIFEST.read_text(encoding="utf-8").split("\n"):
-        line = line.strip()
+    # cut in two and silently dropped. Split as bytes and decode each line
+    # alone: decoding the whole file first let one byte that is not UTF-8
+    # raise out of every read of the store, where a bad line should cost only
+    # itself. No UTF-8 letter holds the byte 0x0A; `strip` drops a "\r".
+    for raw in MANIFEST.read_bytes().split(b"\n"):
+        try:
+            line = raw.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            continue
         if not line:
             continue
         try:

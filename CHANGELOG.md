@@ -17,6 +17,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   split only at the newline figcite writes. Records already in the manifest
   were never changed on disk, so they come back as soon as this is
   installed.
+- **One damaged line in the manifest no longer hides every record.** figcite
+  skips a manifest line it cannot read, but it decoded the whole file before
+  splitting it into lines, so a single byte that is not UTF-8 (a write cut
+  off by a crash, a line saved from an editor in a Windows code page) made
+  every command that reads the store fail. That line is now skipped like any
+  other unreadable line, and every other record is read.
 - **A transparent WebP or TIFF figure stays transparent when tagged.**
   figcite converts those formats to PNG so they can carry the record, and
   converted them to RGB on the way, so a transparent background came out
