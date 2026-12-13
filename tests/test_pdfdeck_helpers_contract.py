@@ -22,11 +22,13 @@ from __future__ import annotations
 
 import io
 import random
+from dataclasses import asdict
 
 import fitz
 from PIL import Image, ImageDraw
 
-from figcite import pdfdeck
+from figcite import pdfdeck, store
+from figcite.provenance import Record, dhash_bytes, hamming
 
 # ------------------------------------------------------------ iter_pdf_images
 
@@ -186,3 +188,101 @@ def test_a_real_pdf_yields_each_figure_once_with_its_mask_left_out():
         (1, fig1, True, [fitz.Rect(72, 72, 312, 252), fitz.Rect(72, 400, 192, 490)]),
         (2, fig2, True, [fitz.Rect(100, 100, 260, 220)]),
     ]
+
+
+# ---------------------------------------------------------------- match_image
+
+PDF_NOTE = "PDF export re-encodes images so sha256 cannot match]"
+
+
+def _figure_png(seed: int) -> bytes:
+    """A structured opaque figure: its dhash carries signal (not all 0s or 1s)."""
+    rng = random.Random(seed)
+    im = Image.new("RGB", (260, 180), (250, 250, 248))
+    d = ImageDraw.Draw(im)
+    for _ in range(28):
+        x0, y0 = rng.randrange(200), rng.randrange(120)
+        col = (rng.randrange(256), rng.randrange(256), rng.randrange(256))
+        d.rectangle([x0, y0, x0 + rng.randrange(20, 60), y0 + rng.randrange(15, 60)], fill=col)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _at_distance(dh: str, k: int) -> str:
+    """`dh` with its k lowest bits flipped: exactly hamming distance k from it."""
+    return f"{int(dh, 16) ^ ((1 << k) - 1):016x}"
+
+
+def _filed_at(dh: str, k: int, name: str) -> Record:
+    rec = Record(
+        sha256=f"{k:064x}",
+        dhash=_at_distance(dh, k),
+        doi=f"10.5555/pdfdeck.{name}",
+        citation=f"{name.title()}, A. (2024). A figure {k} bits away. J. Tests 1: {k}.",
+        short_cite=f"{name.title()} 2024",
+        source_kind="pdf-crop",
+        confirmed=True,
+        note="filed by hand",
+    )
+    store.put(rec)
+    return rec
+
+
+def test_the_default_perceptual_cut_off_is_six_bits():
+    """`fuzzy_distance: int = 6` survived `7` (mutant 1): the tests matched
+    re-encoded figures at distance 0 and unrelated ones far past the cut, so
+    the boundary itself was never on either side.
+
+    A record six bits from the image is its source; one seven bits away is a
+    different figure (the same cut `store.find_similar` and the dhash matcher
+    apply). With both filed, the default takes the six-bit one; with only the
+    seven-bit one filed, the default finds nothing.
+    """
+    blob = _figure_png(41)
+    dh = dhash_bytes(blob)
+    far = _filed_at(dh, 7, "seven")
+
+    assert hamming(dh, far.dhash) == 7
+    assert pdfdeck.match_image(blob, {}) == (None, "no match")
+
+    near = _filed_at(dh, 6, "six")
+    rec, how = pdfdeck.match_image(blob, {})
+
+    assert how == "manifest-dhash(d=6)"
+    assert asdict(rec) == {
+        **asdict(near),
+        "note": f"filed by hand [matched perceptually, hamming=6; {PDF_NOTE}",
+    }
+
+
+def test_a_caller_s_cut_off_is_the_one_applied():
+    """`store.find_similar(dh, max_distance=fuzzy_distance)` survived losing
+    its argument (mutant 22), because every caller used the default, which is
+    also `find_similar`'s own. A caller that asks for 3 bits must not be
+    handed a figure 5 bits away; one that asks for 5 must."""
+    blob = _figure_png(43)
+    filed = _filed_at(dhash_bytes(blob), 5, "five")
+
+    assert pdfdeck.match_image(blob, {}, fuzzy_distance=3) == (None, "no match")
+    rec, how = pdfdeck.match_image(blob, {}, fuzzy_distance=5)
+
+    assert how == "manifest-dhash(d=5)"
+    assert asdict(rec) == {
+        **asdict(filed),
+        "note": f"filed by hand [matched perceptually, hamming=5; {PDF_NOTE}",
+    }
+
+
+def test_bytes_that_are_not_an_image_are_reported_as_unhashable():
+    """The label survived case and padding mutants (16, 17): no test handed
+    `match_image` bytes Pillow cannot open. A PDF can hold an image in a
+    format PyMuPDF extracts and Pillow does not read (JBIG2, JPX on some
+    builds), and the audit row must say why it was not matched rather than
+    look like a figure nobody filed. Positive control: a real figure with
+    nothing on file gets the plain "no match"."""
+    assert pdfdeck.match_image(b"%JBIG2 not something Pillow reads", {}) == (
+        None,
+        "no match (image could not be hashed)",
+    )
+    assert pdfdeck.match_image(_figure_png(47), {}) == (None, "no match")
