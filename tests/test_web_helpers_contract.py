@@ -16,10 +16,12 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
 from figcite import service, web
+from figcite.provenance import Record
 
 
 @pytest.fixture
@@ -85,3 +87,67 @@ def test_a_route_answers_the_whole_unknown_field_list(port, monkeypatch):
 
     assert _post(port, "/api/skip", {"ref": "r"}) == (200, json.dumps({"ok": True}).encode())
     assert calls == ["r"]
+
+
+# --- _confirm_payload --------------------------------------------------------
+
+
+def test_confirm_payload_falls_back_field_by_field_when_the_record_is_bare():
+    """A record with no reuse verdict reads as "unknown", a missing licence
+    and sha256 as "", and a `filed:` confirm, which wrote nothing new and has
+    no path, as "". Each fallback is checked beside the filled-in answer."""
+    bare = service.ConfirmResult(
+        record=Record(citation="Bare, B. (2026). Nothing else.", reuse="", confirmed=True)
+    )
+    assert web._confirm_payload(bare) == {
+        "ok": True,
+        "citation": "Bare, B. (2026). Nothing else.",
+        "retracted": False,
+        "license_url": "",
+        "reuse": "unknown",
+        "path": "",
+        "sha256": "",
+    }
+
+    full = service.ConfirmResult(
+        record=Record(
+            sha256="ab" * 32,
+            doi="10.5555/full",
+            citation="Full, F. (2026). Everything.",
+            license_url="https://creativecommons.org/licenses/by/4.0/",
+            reuse="reuse-ok-attribution-required",
+            retracted=True,
+            confirmed=True,
+        ),
+        path=Path("/library/2026/full.png"),
+    )
+    assert web._confirm_payload(full) == {
+        "ok": True,
+        "citation": "RETRACTED — Full, F. (2026). Everything. https://doi.org/10.5555/full",
+        "retracted": True,
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "reuse": "reuse-ok-attribution-required",
+        "path": "/library/2026/full.png",
+        "sha256": "ab" * 32,
+    }
+
+
+def test_a_filed_confirm_with_a_bare_record_is_answered_with_the_fallbacks(port, monkeypatch):
+    """The same fallbacks, read by a client off a real socket: a `filed:`
+    confirm answers `path: ""`, not `"None"`."""
+    bare = service.ConfirmResult(record=Record(citation="Bare.", reuse="", confirmed=True))
+    monkeypatch.setattr(service, "confirm", lambda ref, **kw: bare)
+
+    status, body = _post(port, "/api/confirm", {"ref": "filed:" + "cd" * 32})
+    assert (status, json.loads(body)) == (
+        200,
+        {
+            "ok": True,
+            "citation": "Bare.",
+            "retracted": False,
+            "license_url": "",
+            "reuse": "unknown",
+            "path": "",
+            "sha256": "",
+        },
+    )
