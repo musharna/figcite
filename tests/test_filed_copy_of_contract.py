@@ -45,7 +45,12 @@ def library(tmp_path, monkeypatch):
     return lib
 
 
-def _filed(lib, name, *, png, width=40, height=30, mtime=1_700_000_000, image=True):
+# Newer than every real match below, so a decoy the search wrongly takes in
+# wins `max(..., key=mtime)` and changes the answer instead of losing to it.
+DECOY_MTIME = 1_700_000_900
+
+
+def _filed(lib, name, *, png, width=40, height=30, mtime=DECOY_MTIME, image=True):
     """A library image and the sidecar filing writes beside it."""
     if image:
         (lib / name).write_bytes(b"\x89PNG stand-in")
@@ -64,7 +69,8 @@ def _staged(md5_8: str, folder: str = r"C:\Users\Jane Doe\.figcite\staging") -> 
 
 def test_the_newest_filed_image_with_this_prefix_and_size_is_the_match(library):
     # Each of these sorts ahead of the matches and must be passed over, not
-    # end the search.
+    # end the search. Each decoy that has an image is the newest file in the
+    # library, so a search that took one in would return it.
     (library / "a-not-json.png.figcite.json").write_text("{", encoding="utf-8")
     (library / "b-no-detail.png.figcite.json").write_text("{}", encoding="utf-8")
     (library / "c-not-a-dict.png.figcite.json").write_text(
@@ -76,7 +82,9 @@ def test_the_newest_filed_image_with_this_prefix_and_size_is_the_match(library):
     # The prefix is the md5's first EIGHT characters: nine would not match.
     _filed(library, "g-nine.png", png=_staged("3142010B5"))
     _filed(library, "h-seven.png", png=_staged("3142010-"))
-    # Only the file's NAME carries the prefix, not the folder it was in.
+    # Only the file's NAME carries the prefix, not the folder it was in: a
+    # search of the whole path would match this one, the right size, and
+    # return it as the newest.
     _filed(library, "i-in-folder-name.png", png=_staged("AAAABBBB", r"C:\x-3142010B.y"))
     _filed(library, "j-wrong-width.png", png=_staged("3142010B"), width=41)
     _filed(library, "k-wrong-height.png", png=_staged("3142010B"), height=31)
@@ -84,6 +92,7 @@ def test_the_newest_filed_image_with_this_prefix_and_size_is_the_match(library):
     newest = _filed(library, "m-newest.png", png=_staged("3142010b"), mtime=1_700_000_200)
     _filed(library, "n-older.png", png=_staged("3142010B"), mtime=1_700_000_100)
     _filed(library, "o-oldest.png", png=_staged("3142010B"), mtime=1_700_000_000)
+    assert max(1_700_000_200, 1_700_000_100) < DECOY_MTIME
 
     assert clipboard._filed_copy_of(MD5, "40", "30") == newest
     # Upper-case md5 from the watcher matches a lower-case name, and the other
