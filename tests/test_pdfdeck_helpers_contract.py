@@ -286,3 +286,48 @@ def test_bytes_that_are_not_an_image_are_reported_as_unhashable():
         "no match (image could not be hashed)",
     )
     assert pdfdeck.match_image(_figure_png(47), {}) == (None, "no match")
+
+
+# ---------------------------------------------------------------------- audit
+
+
+def test_audit_s_default_threshold_and_sizes_to_the_hundredth(tmp_path):
+    """`min_inches: float = 1.0` survived `2.0` (mutant 1), and both
+    `round(..., 2)` survived `3` (mutants 50, 55): the audit tests passed
+    `min_inches` themselves or placed images at whole and half inches, where
+    a third decimal is zero and nothing falls between one and two inches.
+
+    An unsourced figure 1.5123 in x 1.4567 in is substantive by default (it
+    is over an inch on both sides) and is reported as 1.51 x 1.46, the size
+    the audit table shows. The same file audited with a 2-inch threshold
+    calls it decorative, so the default is what decided it.
+    """
+    w_pt, h_pt = 1.5123 * 72, 1.4567 * 72
+    with fitz.open() as made:
+        made.new_page(width=612, height=792).insert_image(
+            fitz.Rect(72, 72, 72 + w_pt, 72 + h_pt), stream=_figure_png(53), keep_proportion=False
+        )
+        made.save(str(tmp_path / "export.pdf"))
+        xref = made[0].get_images(full=True)[0][0]
+
+    def report(decorative):
+        return {
+            "file": str(tmp_path / "export.pdf"),
+            "pictures": 1,
+            "tagged": 0,
+            "unconfirmed": 0,
+            "untagged_substantive": 0 if decorative else 1,
+            "rows": [
+                {
+                    "page": 1,
+                    "xref": xref,
+                    "size_in": [1.51, 1.46],
+                    "decorative": decorative,
+                    "matched_by": "no match",
+                    "record": None,
+                }
+            ],
+        }
+
+    assert pdfdeck.audit(tmp_path / "export.pdf") == report(decorative=False)
+    assert pdfdeck.audit(tmp_path / "export.pdf", min_inches=2.0) == report(decorative=True)
