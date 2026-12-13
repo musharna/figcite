@@ -25,6 +25,7 @@ import random
 from dataclasses import asdict
 
 import fitz
+import pytest
 from PIL import Image, ImageDraw
 
 from figcite import pdfdeck, store
@@ -412,3 +413,64 @@ def test_an_unconfirmed_credit_names_its_context_only_when_it_has_one():
         "[4] Guess, G. (2020). A candidate."
         "  License: https://creativecommons.org/licenses/by/4.0/ (reuse-ok-attribution-required)"
     )
+
+
+# ---------------------------------------------------------------- _fit_textbox
+
+
+def test_the_default_font_is_written_as_helv():
+    """`fontname: str = "helv"` survived `"HELV"` (mutant 2): every caller
+    names the font, and PyMuPDF draws Helvetica for either spelling. But it
+    writes the name it is given as the page's font resource, so the default
+    is observable in the file: one `helv` resource, shared with every other
+    text on the page that names Helvetica, not a second `HELV` one.
+    """
+    doc = fitz.open()
+    try:
+        page = doc.new_page(width=612, height=792)
+        rect = fitz.Rect(72, 72, 300, 120)
+        pdfdeck._fit_textbox(page, rect, "Image credits", 9)
+        pdfdeck._fit_textbox(page, fitz.Rect(72, 200, 300, 248), "named", 9, "helv")
+        fonts = [f[1:] for f in page.get_fonts()]
+        text = page.get_text("text")
+    finally:
+        doc.close()
+
+    assert fonts == [("n/a", "Type1", "Helvetica", "helv", "WinAnsiEncoding")]
+    assert text == "Image credits\nnamed\n"
+
+
+class _Box:
+    """A page whose text fits only at the stated sizes; it records each size tried.
+
+    It refuses a twentieth attempt, so a loop that never reaches its floor
+    fails here instead of running until the harness kills it.
+    """
+
+    def __init__(self, fits_at=()):
+        self.fits_at = set(fits_at)
+        self.tried: list[float] = []
+
+    def insert_textbox(self, rect, text, fontsize, fontname, color):
+        self.tried.append(fontsize)
+        assert len(self.tried) < 20, f"no floor reached: tried {self.tried}"
+        return 3.0 if fontsize in self.fits_at else -1.0
+
+
+def test_the_font_steps_down_half_a_point_at_a_time_to_the_floor():
+    """`fs -= 0.5` was only ever seen to time out as `fs += 0.5` (mutant 21),
+    which grows the font for ever when the text does not fit. Here the sizes
+    tried are read: 7, 6.5, 6, 5.5 and the 5-point floor, then the refusal,
+    whose message is compared whole. Positive control: text that fits at 6
+    stops there and reports the room it used."""
+    rect = fitz.Rect(40, 40, 300, 70)
+
+    never = _Box()
+    with pytest.raises(ValueError) as e:
+        pdfdeck._fit_textbox(never, rect, "W" * 80, 7)
+    assert str(e.value) == f"text does not fit in 30pt even at 5.0pt: {'W' * 60!r}"
+    assert never.tried == [7, 6.5, 6.0, 5.5, 5.0]
+
+    at_six = _Box(fits_at={6.0})
+    assert pdfdeck._fit_textbox(at_six, rect, "fits", 7) == 27.0
+    assert at_six.tried == [7, 6.5, 6.0]
