@@ -331,3 +331,43 @@ def test_audit_s_default_threshold_and_sizes_to_the_hundredth(tmp_path):
 
     assert pdfdeck.audit(tmp_path / "export.pdf") == report(decorative=False)
     assert pdfdeck.audit(tmp_path / "export.pdf", min_inches=2.0) == report(decorative=True)
+
+
+# ---------------------------------------------------------------- _caption_text
+
+# 75 characters; the 60th is the "s" of "sorghum", the 61st the "o" after it.
+LONG_CITATION = "Okonkwo, C. (2023). Leaf angle and canopy light in dryland sorghum. 4: 1-9."
+
+
+def test_a_caption_with_no_short_cite_takes_the_citation_s_first_60_characters():
+    """`rec.citation[:60]` survived `[:61]` (mutant 4): the captions under
+    test all had a short cite, or a citation shorter than 60 characters.
+
+    The cut falls inside a word, as a 60-character cut does: the caption
+    ends "dryland s", and a cut one later ends "dryland so". Positive controls: a short cite is
+    used whole, a record without a DOI has no DOI part, and an unconfirmed one
+    is withheld unless asked for.
+    """
+    assert LONG_CITATION[59:61] == "so"
+    rec = Record(citation=LONG_CITATION, doi="10.5555/sorghum.4", confirmed=True)
+
+    assert (
+        pdfdeck._caption_text(3, rec, False)
+        == "[3] Okonkwo, C. (2023). Leaf angle and canopy light in dryland s · doi:10.5555/sorghum.4"
+    )
+    assert (
+        pdfdeck._caption_text(3, Record(citation=LONG_CITATION, confirmed=True), False)
+        == "[3] Okonkwo, C. (2023). Leaf angle and canopy light in dryland s"
+    )
+    assert (
+        pdfdeck._caption_text(
+            3, Record(citation=LONG_CITATION, short_cite="Okonkwo 2023", confirmed=True), False
+        )
+        == "[3] Okonkwo 2023"
+    )
+    unconfirmed = Record(citation=LONG_CITATION, doi="10.5555/sorghum.4")
+    assert pdfdeck._caption_text(3, unconfirmed, False) == "[3] source unconfirmed"
+    assert (
+        pdfdeck._caption_text(3, unconfirmed, True)
+        == "[3] Okonkwo, C. (2023). Leaf angle and canopy light in dryland s · doi:10.5555/sorghum.4"
+    )
