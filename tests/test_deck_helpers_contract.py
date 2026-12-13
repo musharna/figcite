@@ -105,3 +105,40 @@ def test_each_picture_is_yielded_with_the_shape_that_holds_it(tmp_path):
         ("in-outer", ("grpSp", "outer")),
         ("in-inner", ("grpSp", "inner")),
     ]
+
+
+# ---------------------------------------------------------------- get_alt_text
+
+
+def _picture(tmp_path):
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    return slide.shapes.add_picture(_png(tmp_path / "fig.png", (90, 120, 30)), 0, 0)
+
+
+# python-pptx makes every shape element with a cNvPr; this one has none, like
+# an element outside python-pptx's shape classes.
+NO_CNVPR = SimpleNamespace(_element=etree.Element(f"{{{P}}}contentPart"))
+
+
+def test_alt_text_is_empty_when_there_is_none_to_read(tmp_path):
+    """`(c.get("descr") or "") if c is not None else ""` survived `or "XXXX"`,
+    `else "XXXX"` and `or True` (mutants 9, 11, 4): the pictures under test
+    always had alt text by the time it was read, and always had a `cNvPr`.
+
+    python-pptx fills `descr` with the image's file name, but a picture from
+    a deck another program wrote often has no `descr` at all (removed here to
+    stand for one), and a shape with no `cNvPr` has nowhere to keep one: both
+    read as "", which `audit` reports as no alt text. Positive controls: the
+    file name python-pptx wrote reads back, and so does alt text written over
+    it.
+    """
+    pic = _picture(tmp_path)
+    assert deck.get_alt_text(pic) == "fig.png"
+    del pic._element.nvPicPr.cNvPr.attrib["descr"]
+
+    assert deck.get_alt_text(pic) == ""
+    assert deck.get_alt_text(NO_CNVPR) == ""
+
+    pic._element.nvPicPr.cNvPr.set("descr", "Stomata at dawn — Müller 2020")
+    assert deck.get_alt_text(pic) == "Stomata at dawn — Müller 2020"
