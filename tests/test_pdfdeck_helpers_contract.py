@@ -371,3 +371,44 @@ def test_a_caption_with_no_short_cite_takes_the_citation_s_first_60_characters()
         pdfdeck._caption_text(3, unconfirmed, True)
         == "[3] Okonkwo, C. (2023). Leaf angle and canopy light in dryland s · doi:10.5555/sorghum.4"
     )
+
+
+# ---------------------------------------------------------------- _credit_line
+
+
+def test_an_unconfirmed_credit_names_its_context_only_when_it_has_one():
+    """`(f" — {ctx}" if ctx else "")` survived `or True` and `else "XXXX"`
+    (mutants 9, 10): every unconfirmed record under test had been captured
+    from somewhere, so the branch for a capture with no context never ran.
+
+    With no context the line is the withheld credit alone, with no dangling
+    dash. Positive controls: a capture with context names it between the two
+    dashes, and a confirmed record prints its citation and licence.
+    """
+    bare = Record(doi="10.5555/guess.1", citation="Guess, G. (2020). A candidate.")
+    assert bare.context_line() == ""
+    assert pdfdeck._credit_line(4, bare, False) == (
+        "[4] SOURCE UNCONFIRMED — resolve with `figcite pending`"
+    )
+
+    seen = Record(
+        doi="10.5555/guess.1",
+        citation="Guess, G. (2020). A candidate.",
+        source_detail={"app": "SumatraPDF", "pdf": "Guess 2020.pdf"},
+        captured_local="2026-12-13T09:41:07",
+    )
+    assert pdfdeck._credit_line(4, seen, False) == (
+        "[4] SOURCE UNCONFIRMED — captured from SumatraPDF — pdf: Guess 2020.pdf"
+        " — 2026-12-13 09:41:07 — resolve with `figcite pending`"
+    )
+
+    licensed = Record(
+        citation="Guess, G. (2020). A candidate.",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        reuse="reuse-ok-attribution-required",
+        confirmed=True,
+    )
+    assert pdfdeck._credit_line(4, licensed, False) == (
+        "[4] Guess, G. (2020). A candidate."
+        "  License: https://creativecommons.org/licenses/by/4.0/ (reuse-ok-attribution-required)"
+    )
