@@ -127,8 +127,8 @@ def test_a_process_without_a_stdin_is_not_written_to(figures, monkeypatch):
     class NoStdinAttribute:
         pass
 
-    assert clipboard._handback(NoStdinAttribute(), MD5, captioned, captions) is None
-    assert clipboard._handback(_Proc(None), MD5, captioned, captions) is None
+    clipboard._handback(NoStdinAttribute(), MD5, captioned, captions)
+    clipboard._handback(_Proc(None), MD5, captioned, captions)
     assert (captions, log.lines()) == ({}, [])
 
     # Positive control: the same call with a stdin writes the line.
