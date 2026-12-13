@@ -63,3 +63,67 @@ def test_one_line_that_is_not_utf8_is_skipped_and_every_other_record_is_read():
     store.put(after)
 
     assert list(store.iter_records()) == [before, after]
+
+
+def test_blank_and_unreadable_lines_are_passed_over_and_the_lines_after_them_read():
+    """`continue` -> `break`, on the blank-line skip and on the parse skip.
+
+    The manifest is append-only, so a blank line (a hand edit, a trailing
+    newline doubled) or a line that is not a record (a write cut short,
+    JSON that is not an object, a field of the wrong type) can sit anywhere,
+    with every record filed since it written after it. Stopping there would
+    drop all of them. A line ended "\\r\\n" (the file saved on Windows) reads
+    as the same record.
+    """
+    a = Record(sha256="a" * 64, title="first")
+    b = Record(sha256="b" * 64, title="after a blank line")
+    c = Record(sha256="c" * 64, title="after a line that is not JSON")
+    d = Record(sha256="d" * 64, title="after a record of the wrong type")
+    e = Record(sha256="e" * 64, title="ended with CRLF")
+    lines = [
+        a.to_json(),
+        "",
+        "   \t",
+        b.to_json(),
+        '{"sha256": "' + "f" * 64 + '", "title": ',  # cut short
+        c.to_json(),
+        "[1, 2]",  # JSON, not an object
+        '{"sha256": "' + "0" * 64 + '", "doi": [null]}',  # wrong type
+        d.to_json(),
+        e.to_json() + "\r",
+    ]
+    store._ensure()
+    store.MANIFEST.write_bytes("\n".join(lines).encode("utf-8") + b"\n")
+
+    assert list(store.iter_records()) == [a, b, c, d, e]
+
+
+def test_no_manifest_reads_as_no_records_and_one_written_reads_back():
+    """Before the first `put` there is no file, which is an empty store, not
+    an error; after it, that record is the store."""
+    assert not store.MANIFEST.exists()
+    assert list(store.iter_records()) == []
+
+    rec = Record(sha256="9" * 64, doi="10.1/x")
+    store.put(rec)
+    assert list(store.iter_records()) == [rec]
+
+
+# ------------------------------------------------------- all_records / get
+
+
+def test_the_newest_record_for_a_sha_wins_and_get_finds_it_or_nothing():
+    """The manifest is append-only, so confirming or dismissing a capture
+    appends a new record under the same sha256: the newest one is the
+    record, kept in the place its sha was first filed."""
+    old = Record(sha256="a" * 64, doi="10.1/old")
+    other = Record(sha256="b" * 64, doi="10.1/other")
+    new = Record(sha256="a" * 64, doi="10.1/new", confirmed=True)
+    for rec in (old, other, new):
+        store.put(rec)
+
+    got = store.all_records()
+
+    assert list(got.items()) == [("a" * 64, new), ("b" * 64, other)]
+    assert store.get("a" * 64) == new
+    assert store.get("c" * 64) is None
