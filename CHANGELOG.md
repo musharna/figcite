@@ -24,6 +24,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   A description that is not valid UTF-8 (one written in a Windows code page
   by another program) reads as before. ASCII citations are stored byte for
   byte as before.
+- **A citation built from CrossRef no longer prints a doubled full stop.**
+  Each part of the citation was closed with "." whatever it already ended
+  with, so a work with no authors or publisher was credited "Anon..", an
+  author CrossRef records with initials read "Smith, J. R..", a title that
+  is a question read "Do badgers dig?.", and an abbreviated journal read
+  "Mammal Rev..". A part that already ends in ".", "?" or "!" now gets no
+  second stop. Records already in the library keep the citation they were
+  made with.
 - **`figcite grab` and `watch` find a DOI that a PDF carries only in its XMP
   metadata.** The XMP step read the packet's object number instead of its
   text, failed, and silently moved on, so a paper whose publisher stamped its
