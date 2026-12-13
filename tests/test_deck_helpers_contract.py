@@ -142,3 +142,35 @@ def test_alt_text_is_empty_when_there_is_none_to_read(tmp_path):
 
     pic._element.nvPicPr.cNvPr.set("descr", "Stomata at dawn — Müller 2020")
     assert deck.get_alt_text(pic) == "Stomata at dawn — Müller 2020"
+
+
+# ---------------------------------------------------------------- set_alt_text
+
+
+def test_set_alt_text_writes_what_it_is_given_and_says_whether_it_could(tmp_path):
+    """`title: str = ""` survived `"XXXX"`, and both returns survived being
+    flipped (mutants 1, 18, 5): `apply` always passes a title and ignores the
+    return value, and no test called it on a shape with no `cNvPr`.
+
+    With no title, only the description is written: no title attribute
+    appears. With one, both are. Either way it returns True, and the saved
+    deck reads back the same attributes. On a shape with nowhere to write, it
+    returns False and writes nothing.
+    """
+    pic = _picture(tmp_path)
+    cnvpr = pic._element.nvPicPr.cNvPr
+    ident = {"id": cnvpr.get("id"), "name": cnvpr.get("name")}
+
+    assert deck.set_alt_text(pic, "Leaf hairs — Ødegaard 2021") is True
+    assert dict(cnvpr.attrib) == {**ident, "descr": "Leaf hairs — Ødegaard 2021"}
+
+    assert deck.set_alt_text(pic, "Leaf hairs, Fig. 2", "figcite [3]") is True
+    assert dict(cnvpr.attrib) == {**ident, "descr": "Leaf hairs, Fig. 2", "title": "figcite [3]"}
+
+    pic.part.package.presentation_part.presentation.save(str(tmp_path / "alt.pptx"))
+    (saved,) = Presentation(str(tmp_path / "alt.pptx")).slides[0].shapes
+    assert dict(saved._element.nvPicPr.cNvPr.attrib) == dict(cnvpr.attrib)
+
+    before = etree.tostring(NO_CNVPR._element)
+    assert deck.set_alt_text(NO_CNVPR, "nowhere to put this", "figcite [4]") is False
+    assert etree.tostring(NO_CNVPR._element) == before
