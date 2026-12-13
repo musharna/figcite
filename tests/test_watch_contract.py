@@ -723,3 +723,77 @@ def test_ctrl_c_says_the_watcher_is_stopping_and_asks_it_to_exit(rig):
         "stopping watcher",
     ]
     assert s.to_watcher == ["close", "wait"]
+
+
+# ------------------------------------------------------------- the protocol's edges
+
+
+def test_a_line_without_its_payload_is_relayed_and_the_run_reads_on(rig):
+    """A bare WATCH_ALREADY_RUNNING (the watcher was handed an empty staging
+    directory) survived its payload being read as `[+1]` (#86), an IndexError
+    that ends `figcite watch`, and `continue` -> `break` (#89), which stops
+    reading the watcher's output there. A HANDBACK_FAILED with no " :: " reason
+    survived the same `[+1]` (#132). Each is relayed whole and the run reads
+    the line after it; the run's last line is an ordinary one, as the positive
+    control that reading went on."""
+    s = rig.run(
+        [
+            "WATCH_ALREADY_RUNNING",
+            r"HANDBACK_FAILED \\wsl.localhost\Ubuntu\lib\fig.png",
+            "WATCH_END",
+        ]
+    )
+
+    assert s.rc == 0
+    assert s.printed == [
+        rig.banner("8.0"),
+        "  another watcher already owns this staging directory; not starting a second one "
+        "(WATCH_ALREADY_RUNNING)",
+        r"    clipboard NOT updated: \\wsl.localhost\Ubuntu\lib\fig.png",
+        "  WATCH_END",
+    ]
+    assert s.to_watcher == ["close", "wait"]
+
+
+def test_a_payload_is_everything_after_the_first_space_verbatim(rig):
+    """Splitting on any run of whitespace instead of the one space the watcher
+    writes survived at WATCH_ALREADY_RUNNING (#79), HANDBACK_OK (#94) and
+    CAPTURED (#188): every test sent one space. The watcher writes exactly one
+    space, then the path; a second space is part of what it announced, so it is
+    echoed as is, it is not the path a caption was recorded under, and a
+    capture announced that way is not repaired into the staged file's path but
+    ignored like any other announcement that names no file on disk."""
+    png = rig.stage(CLIP)
+    rig.stage(CLIP2)
+    dest = rig.filed(FILED, staged_as=CLIP)
+    rig.enrich.answers = [PENDING]
+    rig.auto_finalize.answers = [dest]
+    spaced = f"CAPTURED  {WIN_STAGING}\\{CLIP2}"
+
+    s = rig.run(
+        [
+            r"WATCH_ALREADY_RUNNING  D:\queue",
+            f"CAPTURED {WIN_STAGING}\\{CLIP}",
+            f"HANDBACK_OK {win(dest)}",
+            f"HANDBACK_OK  {win(dest)}",
+            spaced,
+        ]
+    )
+
+    assert s.printed == [
+        rig.banner("8.0"),
+        "  another watcher already owns this staging directory; not starting a second one "
+        r"( D:\queue)",
+        f"  captured {CLIP}",
+        f"    clipboard now carries the tagged file: {FILED}",
+        f"      pasting into PowerPoint adds: {CAPTION}",
+        f"    clipboard now carries the tagged file: {FILED}",
+        IGNORED + repr(spaced),
+    ]
+    assert rig.enrich.calls == [((str(png),), {})]
+    assert s.to_watcher == [
+        f"write HANDBACK {md5_of(png)} {b64(CAPTION)} {win(dest)}\n",
+        "flush",
+        "close",
+        "wait",
+    ]
