@@ -230,6 +230,16 @@ def classify_reuse(license_urls: list[str]) -> tuple[Optional[str], str]:
     return lic, verdict
 
 
+def _sentence(part: str) -> str:
+    """`part` closed with a full stop, unless it already ends a sentence.
+
+    CrossRef's own text often does: a credit of initials ("Smith, J. R."), a
+    title that is a question, an abbreviated journal ("Mammal Rev."), and
+    figcite's own "Anon.". A second stop after those is a typo on a slide.
+    """
+    return part if part.endswith((".", "?", "!")) else f"{part}."
+
+
 def format_citation(msg: dict) -> tuple[str, str]:
     """(full citation, short cite)."""
     auth = _authors(msg)
@@ -250,16 +260,16 @@ def format_citation(msg: dict) -> tuple[str, str]:
     cont = (msg.get("container-title") or [""])[0]
     vol = msg.get("volume")
     pages = msg.get("page")
-    bits = [f"{who} ({yr})." if yr else f"{who}."]
+    bits = [f"{who} ({yr})." if yr else _sentence(who)]
     if title:
-        bits.append(f"{title}.")
+        bits.append(_sentence(title))
     tail = cont or ""
     if vol:
         tail += f" {vol}"
     if pages:
         tail += f": {pages}"
     if tail.strip():
-        bits.append(tail.strip() + ".")
+        bits.append(_sentence(tail.strip()))
     full = " ".join(bits)
     short = f"{short_who} {yr}" if yr else short_who
     return full, short
