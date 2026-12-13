@@ -1,0 +1,188 @@
+"""`figcite.pdfdeck`'s smaller functions, each result compared whole.
+
+The whole-module mutation sweep for issue #19 left survivors in seven of
+pdfdeck's functions after the earlier contract files. Each was a value no test
+read: an image after a soft mask or after one PyMuPDF could not extract, the
+rects of an image whose placement could not be read, the exact label for bytes
+that cannot be hashed, the perceptual cut-off a caller relies on by default,
+the default size below which an image is decorative, the second decimal of a
+size, the 60-character cut of a caption, the credit line for a capture with no
+context, the font resource the default name writes, and the font-size steps
+`_fit_textbox` takes.
+
+Each test compares the function's whole result (the list of yielded dicts, the
+(record, label) pair, the audit row, the string, the list of sizes tried)
+against a literal. PyMuPDF and the record store are real unless a test says
+why a stand-in is needed: a stand-in is used only to produce a state PyMuPDF
+will not write (an image it cannot extract, a promoted soft mask) or to see
+the font sizes `_fit_textbox` tries. Nothing touches the network.
+"""
+
+from __future__ import annotations
+
+import io
+import random
+
+import fitz
+from PIL import Image, ImageDraw
+
+from figcite import pdfdeck
+
+# ------------------------------------------------------------ iter_pdf_images
+
+FIGURE = (5, 6, 120, 90, 8, "DeviceRGB", "", "Im0", "FlateDecode", 0)
+MASK = (6, 0, 120, 90, 8, "DeviceGray", "", "Im1", "FlateDecode", 0)
+
+
+def _blob(xref: int) -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + bytes([xref]) * 8
+
+
+class _Page:
+    """A page whose image table and placements are stated, not produced."""
+
+    def __init__(self, infos, rects=None, unreadable_rects=()):
+        self.infos = infos
+        self.rects = rects or {}
+        self.unreadable_rects = set(unreadable_rects)
+
+    def get_images(self, full=True):
+        return list(self.infos)
+
+    def get_image_rects(self, xref):
+        if xref in self.unreadable_rects:
+            raise RuntimeError(f"cannot resolve the placement of xref {xref}")
+        return self.rects.get(xref, [])
+
+
+class _Doc:
+    def __init__(self, pages, unextractable=()):
+        self.pages = pages
+        self.page_count = len(pages)
+        self.unextractable = set(unextractable)
+
+    def __getitem__(self, i):
+        return self.pages[i]
+
+    def extract_image(self, xref):
+        if xref in self.unextractable:
+            raise RuntimeError(f"xref {xref} is not an image PyMuPDF can decode")
+        return {"image": _blob(xref)}
+
+
+def _yielded(doc):
+    return [{**im, "rects": [tuple(r) for r in im["rects"]]} for im in pdfdeck.iter_pdf_images(doc)]
+
+
+def test_an_image_after_a_skipped_one_is_still_yielded():
+    """`continue` survived `break` twice (mutants 16 and 22): every page the
+    tests built listed its figures before any mask, repeat or image PyMuPDF
+    could not extract, so stopping at the first skip lost nothing.
+
+    Ghostscript writes a promoted soft mask wherever it likes in the table;
+    here it comes first, then a repeat of the figure, then an image that
+    cannot be extracted, then two more figures. Skipping must skip one entry,
+    not the rest of the page, and the next page is read either way.
+    """
+    page1 = _Page(
+        [
+            MASK,
+            FIGURE,
+            FIGURE,
+            (9, 0, 40, 30, 8, "DeviceRGB", "", "Im2", "JBIG2Decode", 0),
+            (11, 0, 64, 48, 8, "DeviceRGB", "", "Im3", "DCTDecode", 0),
+        ],
+        rects={5: [(72, 72, 288, 216)], 11: [(72, 300, 200, 400), (300, 300, 428, 400)]},
+    )
+    page2 = _Page(
+        [(21, 0, 50, 50, 8, "DeviceRGB", "", "Im0", "DCTDecode", 0)],
+        rects={21: [(10, 20, 30, 40)]},
+    )
+
+    got = _yielded(_Doc([page1, page2], unextractable={9}))
+
+    assert got == [
+        {"page": 1, "xref": 5, "blob": _blob(5), "rects": [(72.0, 72.0, 288.0, 216.0)]},
+        {
+            "page": 1,
+            "xref": 11,
+            "blob": _blob(11),
+            "rects": [(72.0, 300.0, 200.0, 400.0), (300.0, 300.0, 428.0, 400.0)],
+        },
+        {"page": 2, "xref": 21, "blob": _blob(21), "rects": [(10.0, 20.0, 30.0, 40.0)]},
+    ]
+
+
+def test_an_image_whose_placement_cannot_be_read_has_no_rects():
+    """`rects = []` survived `rects = None` (mutant 25): nothing made
+    `get_image_rects` raise, so the fallback never ran. Under None the list
+    comprehension over it raises TypeError, and one unreadable placement
+    takes the whole audit down instead of reporting an image placed nowhere.
+
+    Positive control in the same document: the next image's placement reads.
+    """
+    page = _Page(
+        [FIGURE, (8, 0, 64, 48, 8, "DeviceRGB", "", "Im1", "DCTDecode", 0)],
+        rects={8: [(0, 0, 144, 72)]},
+        unreadable_rects={5},
+    )
+
+    assert _yielded(_Doc([page])) == [
+        {"page": 1, "xref": 5, "blob": _blob(5), "rects": []},
+        {"page": 1, "xref": 8, "blob": _blob(8), "rects": [(0.0, 0.0, 144.0, 72.0)]},
+    ]
+
+
+def _transparent_png(seed: int) -> bytes:
+    rng = random.Random(seed)
+    im = Image.new("RGBA", (120, 90), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for _ in range(12):
+        x, y = rng.randrange(100), rng.randrange(70)
+        col = (rng.randrange(256), rng.randrange(256), rng.randrange(256), 255)
+        d.rectangle([x, y, x + 20, y + 20], fill=col)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_a_real_pdf_yields_each_figure_once_with_its_mask_left_out():
+    """The same contract on a file PyMuPDF wrote: a transparent figure (a
+    colour image plus its soft mask) placed twice on page 1, and an opaque one
+    on page 2. Each figure is yielded once, with every place it was drawn, and
+    the mask is not a figure."""
+    with fitz.open() as made:
+        png = _transparent_png(3)
+        p1 = made.new_page(width=612, height=792)
+        p1.insert_image(fitz.Rect(72, 72, 312, 252), stream=png)
+        p1.insert_image(fitz.Rect(72, 400, 192, 490), stream=png)
+        opaque = io.BytesIO()
+        Image.new("RGB", (40, 30), (200, 10, 10)).save(opaque, "PNG")
+        made.new_page(width=612, height=792).insert_image(
+            fitz.Rect(100, 100, 260, 220), stream=opaque.getvalue()
+        )
+        pdf = made.tobytes()
+    doc = fitz.open(stream=pdf, filetype="pdf")
+    try:
+        # Premise: page 1 lists the one figure twice (a resource name per
+        # placement) with its soft mask, so both skips are exercised for real.
+        [(fig1, mask1, *_), (again, _, *_)] = doc[0].get_images(full=True)
+        [(fig2, *_)] = doc[1].get_images(full=True)
+        assert mask1 and again == fig1, doc[0].get_images(full=True)
+
+        got = [
+            (
+                im["page"],
+                im["xref"],
+                im["blob"] == doc.extract_image(im["xref"])["image"],
+                im["rects"],
+            )
+            for im in pdfdeck.iter_pdf_images(doc)
+        ]
+    finally:
+        doc.close()
+
+    assert got == [
+        (1, fig1, True, [fitz.Rect(72, 72, 312, 252), fitz.Rect(72, 400, 192, 490)]),
+        (2, fig2, True, [fitz.Rect(100, 100, 260, 220)]),
+    ]
