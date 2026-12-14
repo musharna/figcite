@@ -19,10 +19,13 @@ prefix.
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
 
 import pytest
 
 from figcite import _actions, store
+from figcite.provenance import Record
 
 STAMPS = ("2026-12-09T15:04:05+00:00", "2026-12-09T10:04:05-05:00")
 
@@ -72,3 +75,59 @@ def test_slug_cuts_at_sixty_characters_unless_told_otherwise():
     # nothing is still "image".
     assert _actions.slug("--abcdef", 2) == "ab"
     assert _actions.slug("abc", 0) == "image"
+
+
+# ---------------------------------------------------------------- library_dest
+
+
+def _rec(**kw: Any) -> Record:
+    return Record(**kw)
+
+
+@pytest.mark.parametrize(
+    "rec, src, want",
+    [
+        # The DOI names the file even when there is a citation too.
+        (
+            _rec(
+                doi="10.5555/Fig.2020",
+                short_cite="Harris et al. 2020",
+                captured_local=STAMPS[1],
+            ),
+            "capture.PNG",
+            "10.5555-Fig.2020--20261209T100405.png",
+        ),
+        # No DOI: the short citation.
+        (
+            _rec(short_cite="Harris et al. 2020", captured_local=STAMPS[1]),
+            "capture.Jpg",
+            "Harris-et-al.-2020--20261209T100405.jpg",
+        ),
+        # Neither: the source file's own stem.
+        (
+            _rec(captured_local=STAMPS[1]),
+            "clip 7.jpeg",
+            "clip-7--20261209T100405.jpeg",
+        ),
+        # The offset east of UTC is cut off with the rest, its `+` included
+        # (west of UTC, its `-` would go with the date's hyphens anyway).
+        (
+            _rec(short_cite="Lee 2019", captured_local="2026-12-09T16:04:05+01:00"),
+            "a.png",
+            "Lee-2019--20261209T160405.png",
+        ),
+        # No capture time: "na". No suffix: ".png".
+        (_rec(short_cite="Lee 2019"), "clip", "Lee-2019--na.png"),
+        # A capture time without seconds is cut short, not padded.
+        (
+            _rec(short_cite="Lee 2019", captured_local="2026-12-09T10:04"),
+            "a.gif",
+            "Lee-2019--20261209T1004.gif",
+        ),
+    ],
+)
+def test_library_dest_names_the_file_from_the_record(library, rec, src, want):
+    got = _actions.library_dest(rec, Path(src))
+    assert got == library / want
+    # The folders the file goes into exist once the name is handed out.
+    assert library.is_dir() and store.STAGING.is_dir() and store.DATA_DIR.is_dir()
