@@ -8,6 +8,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite audit` and `apply` on a PDF count an image they cannot read.**
+  An image PyMuPDF refused to extract (a colour space it does not know, a
+  zero-width image) was left out entirely: the audit counted one picture
+  fewer than the document shows, and the credits page named only the other
+  pages as holding images with no recorded source, so a page with an
+  uncredited figure read as covered. Such an image is now a row of its own,
+  "unreadable image (...)" with MuPDF's reason, as a .pptx picture already
+  was, and its page is named on the credits page.
 - **A browser snip whose lookup failed says so, instead of naming a miss.**
   When CrossRef could not be reached while checking a DOI read from the
   page's address or its citation_doi tag, the pending card said "candidate

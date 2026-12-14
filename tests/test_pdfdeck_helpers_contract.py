@@ -85,7 +85,9 @@ def test_an_image_after_a_skipped_one_is_still_yielded():
     Ghostscript writes a promoted soft mask wherever it likes in the table;
     here it comes first, then a repeat of the figure, then an image that
     cannot be extracted, then two more figures. Skipping must skip one entry,
-    not the rest of the page, and the next page is read either way.
+    not the rest of the page, and the next page is read either way. The image
+    that cannot be extracted is not skipped: it is yielded with no bytes and
+    the reason, so the audit counts it (tests/test_pdfdeck_unreadable_image.py).
     """
     page1 = _Page(
         [
@@ -106,6 +108,13 @@ def test_an_image_after_a_skipped_one_is_still_yielded():
 
     assert got == [
         {"page": 1, "xref": 5, "blob": _blob(5), "rects": [(72.0, 72.0, 288.0, 216.0)]},
+        {
+            "page": 1,
+            "xref": 9,
+            "blob": None,
+            "rects": [],
+            "error": "RuntimeError: xref 9 is not an image PyMuPDF can decode",
+        },
         {
             "page": 1,
             "xref": 11,

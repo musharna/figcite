@@ -38,6 +38,11 @@ RED = (0.69, 0.25, 0.25)
 def iter_pdf_images(doc) -> Iterator[dict[str, Any]]:
     """Every raster image placed on a page, with its bytes and placement.
 
+    An image PyMuPDF cannot extract is still yielded, with `blob` None and
+    `error` saying why, so the audit counts it and the credits page names
+    its page. Skipping it made a picture the deck shows vanish from both,
+    and a credits page with nothing missing read as a complete one.
+
     Soft masks are excluded. A transparent figure is stored as two objects -- the
     colour image and a greyscale alpha channel -- and some writers emit that mask
     as a top-level image rather than a child of the image it belongs to. Counting
@@ -62,20 +67,31 @@ def iter_pdf_images(doc) -> Iterator[dict[str, Any]]:
             if xref in seen or xref in masks:
                 continue
             seen.add(xref)
+            error = None
             try:
                 blob = doc.extract_image(xref)["image"]
-            except Exception:
-                continue
+            except Exception as e:
+                blob, error = None, f"{type(e).__name__}: {e}"
             try:
                 rects = page.get_image_rects(xref)
             except Exception:
                 rects = []
-            yield {
+            item = {
                 "page": pno + 1,
                 "xref": xref,
                 "blob": blob,
                 "rects": [fitz.Rect(r) for r in rects],
             }
+            if error is not None:
+                item["error"] = error
+            yield item
+
+
+def _match_item(im: dict[str, Any], manifest: dict[str, Record]) -> tuple[Optional[Record], str]:
+    """`match_image` for one item `iter_pdf_images` yielded, readable or not."""
+    if im["blob"] is None:
+        return None, f"unreadable image ({im['error']})"
+    return match_image(im["blob"], manifest)
 
 
 def match_image(
@@ -112,7 +128,7 @@ def audit(pdf_path: str | Path, min_inches: float = 1.0) -> dict:
             r = im["rects"][0] if im["rects"] else None
             w_in = (r.width / 72) if r else 0.0
             h_in = (r.height / 72) if r else 0.0
-            rec, how = match_image(im["blob"], manifest)
+            rec, how = _match_item(im, manifest)
             rows.append(
                 {
                     "page": im["page"],
@@ -166,7 +182,7 @@ def apply(
             w_in = (r.width / 72) if r else 0.0
             h_in = (r.height / 72) if r else 0.0
             decorative = bool(r) and w_in < min_inches and h_in < min_inches
-            rec, how = match_image(im["blob"], manifest)
+            rec, how = _match_item(im, manifest)
 
             if rec is None:
                 if not decorative:
