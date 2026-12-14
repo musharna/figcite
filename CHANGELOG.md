@@ -22,6 +22,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   hold either, and a citation with one stopped the whole deck with "All
   strings must be XML compatible" while its alt text was written. Each such
   character is now written as a space in the alt text, caption and credits.
+- **`figcite ui` answers a request it cannot serve instead of hanging up.**
+  A capture the watcher was stopped while writing (an empty or cut-off PNG)
+  made the thumbnail request close with no response, and so did the pending
+  list when the staging folder could not be found. They are now answered
+  with an error that names the reason, as the page's other requests already
+  were.
 - **A transparent WebP or TIFF figure stays transparent when tagged.**
   figcite converts those formats to PNG so they can carry the record, and
   converted them to RGB on the way, so a transparent background came out

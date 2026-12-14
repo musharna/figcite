@@ -215,35 +215,43 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._host_ok():
             return self._json({"error": "unrecognized Host"}, 403)
-        u = urlparse(self.path)
-        if u.path == "/":
-            body = PAGE.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif u.path == "/api/pending":
-            items = [i.__dict__ for i in service.pending_items()]
-            self._json({"items": items})
-        elif u.path == "/api/thumb":
-            ref = (parse_qs(u.query).get("ref") or [""])[0]
-            try:
-                blob, mime = service.thumbnail(ref)
-            except service.LibraryFileMissing:
-                # Ruling 10. The ref is real; its bytes are not. 410 rather than
-                # 404, because "this never existed" and "this existed and its
-                # file is gone" are different problems for whoever is debugging.
-                return self._json({"error": "image file missing"}, 410)
-            except KeyError:
-                return self._json({"error": "unknown ref"}, 404)
-            self.send_response(200)
-            self.send_header("Content-Type", mime)
-            self.send_header("Content-Length", str(len(blob)))
-            self.end_headers()
-            self.wfile.write(blob)
-        else:
-            self._json({"error": "not found"}, 404)
+        # Every failure gets an answer, as in do_POST (round-2 I1). A staged
+        # capture the watcher was killed while writing (a zero-byte or cut-off
+        # PNG, which `list_pending` lists on purpose) made `service.thumbnail`
+        # raise OSError out of Pillow, which nothing here caught, so the
+        # connection closed with no response and the card's image just broke.
+        try:
+            u = urlparse(self.path)
+            if u.path == "/":
+                body = PAGE.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif u.path == "/api/pending":
+                items = [i.__dict__ for i in service.pending_items()]
+                self._json({"items": items})
+            elif u.path == "/api/thumb":
+                ref = (parse_qs(u.query).get("ref") or [""])[0]
+                try:
+                    blob, mime = service.thumbnail(ref)
+                except service.LibraryFileMissing:
+                    # Ruling 10. The ref is real; its bytes are not. 410 rather than
+                    # 404, because "this never existed" and "this existed and its
+                    # file is gone" are different problems for whoever is debugging.
+                    return self._json({"error": "image file missing"}, 410)
+                except KeyError:
+                    return self._json({"error": "unknown ref"}, 404)
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(blob)))
+                self.end_headers()
+                self.wfile.write(blob)
+            else:
+                self._json({"error": "not found"}, 404)
+        except Exception as e:  # fail loud, with the real reason
+            self._json({"error": f"{type(e).__name__}: {e}"}, 500)
 
     def do_POST(self):
         if not self._host_ok():
