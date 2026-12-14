@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -29,6 +30,23 @@ CAPTION_PT = 8
 CREDITS_TITLE_PT = 24
 CREDITS_BODY_PT = 11
 CREDITS_PER_SLIDE = 8
+
+# The characters XML 1.0 cannot hold, escaped or not; lxml refuses any string
+# with one in it. A record's text is whatever was pasted or read out of a file,
+# and Office puts a vertical tab in copied text for a soft line break.
+_NOT_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def _xml_text(s: str) -> str:
+    """`s` with each character XML cannot hold read as a space.
+
+    Every string from a record goes through this on its way into the deck.
+    python-pptx escapes the C0 controls in a run (as `_x000B_`) but not U+FFFE
+    or U+FFFF, and an attribute such as alt text gets no escape at all, so
+    `set_alt_text` failed the whole `apply` with lxml's "All strings must be
+    XML compatible". A space is what a soft line break reads as on one line.
+    """
+    return _NOT_XML.sub(" ", s)
 
 
 # ------------------------------------------------------------- traversal
@@ -80,9 +98,9 @@ def set_alt_text(shape, descr: str, title: str = "") -> bool:
     c = _cnvpr(shape)
     if c is None:
         return False
-    c.set("descr", descr)
+    c.set("descr", _xml_text(descr))
     if title:
-        c.set("title", title)
+        c.set("title", _xml_text(title))
     return True
 
 
@@ -202,7 +220,7 @@ def _add_caption(slide, pic, text: str, index: int, prs) -> None:
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     p = tf.paragraphs[0]
     run = p.add_run()
-    run.text = text
+    run.text = _xml_text(text)
     run.font.size = Pt(CAPTION_PT)
     run.font.color.rgb = RGBColor(0x66, 0x66, 0x66)
     run.font.italic = True
@@ -240,7 +258,7 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
             p = tf.paragraphs[0] if first else tf.add_paragraph()
             first = False
             r = p.add_run()
-            r.text = line
+            r.text = _xml_text(line)
             r.font.size = Pt(CREDITS_BODY_PT)
         if ci == len(chunks) - 1 and missing_note:
             # A credits list with no entries (every picture unsourced) has not
