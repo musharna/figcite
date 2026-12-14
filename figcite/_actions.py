@@ -7,9 +7,12 @@ with the CLI; this module never prints.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Optional
+
+from PIL import Image
 
 from . import store
 from .crossref import normalize_doi, record_from_doi
@@ -27,11 +30,31 @@ def library_dest(rec: Record, src: Path) -> Path:
     return store.LIBRARY / f"{base}--{stamp or 'na'}{src.suffix.lower() or '.png'}"
 
 
+def _written_path(src: Path, dest: Path) -> Path:
+    """Where `embed(src, dest, ...)` writes the file.
+
+    `embed` keeps a PNG or a JPEG, or anything bound for a name that says
+    PNG or JPEG, at `dest`, and writes every other format as a PNG beside
+    it, because only those two formats carry the record. `finalize` used to
+    return `dest` whatever was written, so tagging a WebP printed the name
+    of a file that does not exist. This repeats embed's own test;
+    tests/test_finalize_names_the_file_it_wrote.py drives the real `embed`
+    for each format, so the two cannot drift apart unseen.
+    """
+    with Image.open(src) as im:
+        fmt = (im.format or "").upper()
+    if fmt in ("PNG", "JPEG", "JPG") or str(dest).lower().endswith((".png", ".jpg", ".jpeg")):
+        return dest
+    return Path(os.path.splitext(str(dest))[0] + ".png")
+
+
 def finalize(src: Path, rec: Record, out: Optional[str]) -> Path:
     dest = Path(out) if out else library_dest(rec, src)
+    # Read before `embed` runs: with `-o` naming the source, embed rewrites it.
+    written = _written_path(src, dest)
     rec = embed(src, dest, rec)
     store.put(rec)
-    return dest
+    return written
 
 
 def record_for(
