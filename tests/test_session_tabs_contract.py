@@ -214,3 +214,71 @@ def test_a_file_without_the_magic_is_refused_with_what_it_held(tmp_path):
     assert (
         str(e.value) == f"{tiny} is not a mozLz4 file (magic was b'moz', expected b'mozLz40\\x00')"
     )
+
+
+# -------------------------------------------------------- session_store_path
+
+
+def _store(profile, payload: bytes = b'{"windows":[]}'):
+    p = profile / "sessionstore-backups" / "recovery.jsonlz4"
+    p.parent.mkdir(parents=True)
+    p.write_bytes(_mozlz4(_seq(payload), len(payload)))
+    return p
+
+
+def test_the_store_is_taken_from_the_first_profile_that_has_one(tmp_path, monkeypatch):
+    """`firefox_profiles` lists the newest history first; the first of them
+    holding a session store wins, and a profile without one is passed over."""
+    empty, second, third = (tmp_path / n for n in ("a.empty", "b.second", "c.third"))
+    for d in (empty, second, third):
+        d.mkdir()
+    # A store in the wrong place is not a store.
+    (empty / "recovery.jsonlz4").write_bytes(b"")
+    (empty / "sessionstore-backups").mkdir()
+    (empty / "sessionstore-backups" / "previous.jsonlz4").write_bytes(b"")
+    _store(second)
+    _store(third)
+    monkeypatch.setattr(st, "firefox_profiles", lambda: [empty, second, third])
+
+    assert st.session_store_path() == second / "sessionstore-backups" / "recovery.jsonlz4"
+
+
+def test_no_profile_or_no_store_is_none(tmp_path, monkeypatch):
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    monkeypatch.setattr(st, "firefox_profiles", lambda: [])
+    assert st.session_store_path() is None
+
+    monkeypatch.setattr(st, "firefox_profiles", lambda: [bare])
+    assert st.session_store_path() is None
+
+    # Positive control: the same profile, once it has a store, is found.
+    _store(bare)
+    assert st.session_store_path() == bare / "sessionstore-backups" / "recovery.jsonlz4"
+
+
+def test_the_store_is_found_through_the_real_profile_lookup(tmp_path, monkeypatch):
+    """Firefox's own layout, read by the real `browser.firefox_profiles`: only
+    the Windows home folder is supplied (no PowerShell), and `win_to_wsl`
+    runs for real (no `wslpath` here, or one that leaves a POSIX path as it
+    is). The profile whose history was written last is asked first."""
+    import os
+
+    from figcite import browser
+
+    root = tmp_path / "AppData" / "Roaming" / "Mozilla" / "Firefox" / "Profiles"
+    old, new = root / "x1.default", root / "x2.default-release"
+    for i, d in enumerate((old, new)):
+        d.mkdir(parents=True)
+        (d / "places.sqlite").write_bytes(b"")
+        os.utime(d / "places.sqlite", (1_700_000_000 + i, 1_700_000_000 + i))
+    old_store = _store(old)
+    monkeypatch.setattr(browser, "_win_userprofile", lambda: str(tmp_path))
+
+    # Only the older profile has a store: it is the one found.
+    assert st.session_store_path() == old_store
+
+    # Once the newer one has a store too, the newer one wins.
+    new_store = _store(new, b'{"windows":[{"tabs":[]}]}')
+    assert st.session_store_path() == new_store
+    assert st.read_mozlz4(st.session_store_path()) == b'{"windows":[{"tabs":[]}]}'
