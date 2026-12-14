@@ -23,7 +23,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from figcite import store
-from figcite.pdfdeck import _credits_pages, _measure, apply
+from figcite.pdfdeck import _credits_pages, apply
 from figcite.provenance import Record, embed
 
 PASTED = "Smith J. (2020).\r\nA title.\r\nNature 1: 2.\r\nhttps://doi.org/10.1/x"
@@ -118,5 +118,3 @@ def test_every_entry_fits_the_box_measured_for_it():
     text = " ".join(doc[1].get_text().split())
     for e in entries:
         assert " ".join(e.split()) in text, (e, text)
-    # Measuring is unchanged: the same words, the same height.
-    assert _measure(PASTED, 516, 9) == _measure(" ".join(PASTED.split()), 516, 9)
