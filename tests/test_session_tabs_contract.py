@@ -151,3 +151,66 @@ def test_a_corrupt_back_offset_is_refused_with_its_value_and_position():
     with pytest.raises(ValueError) as later:
         st.lz4_block_decompress(_seq(b"ab", offset=1, match=4) + _seq(b"c", offset=9), 100)
     assert str(later.value) == "corrupt LZ4 back-offset 9 at byte 9"
+
+
+# --------------------------------------------------------------- read_mozlz4
+
+
+def _mozlz4(block: bytes, size: int, magic: bytes = st.MAGIC) -> bytes:
+    return magic + struct.pack("<I", size) + block
+
+
+def test_read_mozlz4_returns_what_the_block_decodes_to(tmp_path):
+    payload = b'{"windows":[{"tabs":[]}]}'
+    p = tmp_path / "recovery.jsonlz4"
+    p.write_bytes(_mozlz4(_seq(payload), len(payload)))
+
+    assert st.read_mozlz4(p) == payload
+    assert st.read_mozlz4(str(p)) == payload
+
+
+def test_the_size_in_the_header_cuts_the_output(tmp_path):
+    """The header's size is handed to the decoder, not dropped: a header that
+    claims less than the block holds gets that much."""
+    payload = b"0123456789abcdef"
+    p = tmp_path / "short.jsonlz4"
+    p.write_bytes(_mozlz4(_seq(payload), 10))
+
+    assert st.read_mozlz4(p) == b"0123456789"
+
+
+def test_the_size_in_the_header_is_unsigned(tmp_path):
+    """mozLz4's size is a little-endian uint32. Read as signed (`<i`), a size
+    of 2**31 or more comes out negative, and a negative cut drops bytes from
+    the END of the output: here, all of them."""
+    payload = b'{"windows":[]}'
+    p = tmp_path / "big.jsonlz4"
+    p.write_bytes(_mozlz4(_seq(payload), 0x80000005))
+    assert struct.unpack("<i", p.read_bytes()[8:12]) == (-2147483643,)
+
+    assert st.read_mozlz4(p) == payload
+
+
+def test_a_file_without_the_magic_is_refused_with_what_it_held(tmp_path):
+    payload = b'{"windows":[]}'
+    good = tmp_path / "good.jsonlz4"
+    good.write_bytes(_mozlz4(_seq(payload), len(payload)))
+    # Positive control in the same test.
+    assert st.read_mozlz4(good) == payload
+
+    bad = tmp_path / "bad.jsonlz4"
+    bad.write_bytes(_mozlz4(_seq(payload), len(payload), magic=b"mozLz41\0"))
+    with pytest.raises(ValueError) as e:
+        st.read_mozlz4(bad)
+    assert str(e.value) == (
+        f"{bad} is not a mozLz4 file (magic was b'mozLz41\\x00', expected b'mozLz40\\x00')"
+    )
+
+    # A file shorter than the magic reports the bytes it had.
+    tiny = tmp_path / "tiny.jsonlz4"
+    tiny.write_bytes(b"moz")
+    with pytest.raises(ValueError) as e:
+        st.read_mozlz4(tiny)
+    assert (
+        str(e.value) == f"{tiny} is not a mozLz4 file (magic was b'moz', expected b'mozLz40\\x00')"
+    )
