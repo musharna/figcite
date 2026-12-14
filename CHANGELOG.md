@@ -16,6 +16,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   four lines stopped the whole document with "text does not fit". Captions
   and credits are now drawn as one paragraph, with the breaks read as
   spaces. A citation without breaks is laid out as before.
+- **`figcite apply` on a .pptx no longer fails over a control character in
+  a citation.** PowerPoint and Word put a vertical tab in copied text for a
+  soft line break, and text taken from a PDF can hold a form feed. XML cannot
+  hold either, and a citation with one stopped the whole deck with "All
+  strings must be XML compatible" while its alt text was written. Each such
+  character is now written as a space in the alt text, caption and credits.
 - **A transparent WebP or TIFF figure stays transparent when tagged.**
   figcite converts those formats to PNG so they can carry the record, and
   converted them to RGB on the way, so a transparent background came out
