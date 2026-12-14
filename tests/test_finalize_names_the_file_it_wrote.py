@@ -87,6 +87,7 @@ def test_the_library_path_returned_is_the_file_written(library, tmp_path, name, 
         # And a name that says PNG or JPEG keeps a converted format there.
         ("fig.webp", "WEBP", "mine.PNG", "mine.PNG"),
         ("fig.webp", "WEBP", "mine.jpg", "mine.jpg"),
+        ("fig.tif", "TIFF", "mine.Jpeg", "mine.Jpeg"),
     ],
 )
 def test_the_out_path_returned_is_the_file_written(
