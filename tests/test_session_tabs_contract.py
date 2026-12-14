@@ -134,11 +134,10 @@ def test_the_size_argument_cuts_the_output_and_never_pads_it():
 def test_a_corrupt_back_offset_is_refused_with_its_value_and_position():
     """The older refusal tests matched a substring, which a message with text
     around it still contains. The position is the byte after the offset, so a
-    decoder that stepped BACK over it (`pos += 2 -> pos -= 2`, which otherwise
-    loops for ever on any match) reports byte 0 here and fails at once."""
-    # Positive control: the same shape with a legal offset decodes.
-    assert st.lz4_block_decompress(_seq(b"A", offset=1, match=4), 100) == b"AAAAA"
-
+    decoder that stepped BACK over it (`pos += 2 -> pos -= 2`) reports byte 0
+    here and fails at once. The positive control comes LAST: under that mutant
+    a one-literal block with a legal match re-reads its own token for ever, so
+    asked first it would turn a fast failure into a timeout."""
     with pytest.raises(ValueError) as zero:
         st.lz4_block_decompress(_seq(b"A", offset=0, match=4), 100)
     assert str(zero.value) == "corrupt LZ4 back-offset 0 at byte 4"
@@ -151,6 +150,9 @@ def test_a_corrupt_back_offset_is_refused_with_its_value_and_position():
     with pytest.raises(ValueError) as later:
         st.lz4_block_decompress(_seq(b"ab", offset=1, match=4) + _seq(b"c", offset=9), 100)
     assert str(later.value) == "corrupt LZ4 back-offset 9 at byte 9"
+
+    # Positive control: the same shape with a legal offset decodes.
+    assert st.lz4_block_decompress(_seq(b"A", offset=1, match=4), 100) == b"AAAAA"
 
 
 # --------------------------------------------------------------- read_mozlz4
