@@ -8,6 +8,16 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A browser snip whose lookup failed says so, instead of naming a miss.**
+  When CrossRef could not be reached while checking a DOI read from the
+  page's address or its citation_doi tag, the pending card said "candidate
+  DOIs found but none resolved in CrossRef", which reads as settled, and
+  invites dismissing the capture as not attributable. It now says LOOKUP
+  FAILED, names the DOI and the error, and asks for a retry, as the PubMed
+  and publisher-ID routes already did. And a copy of Firefox's history that
+  sqlite could not read was reported as "no history entry titled ...
+  (private-browsing windows leave no history)"; it now names the file and
+  sqlite's error.
 - **A figure whose title or citation holds a Unicode line separator stays
   filed.** The manifest is one record per line, and figcite read it back by
   splitting at every kind of line break Python knows, including U+2028,

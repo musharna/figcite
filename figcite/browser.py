@@ -70,6 +70,32 @@ UA = "figcite/0.1 (+local provenance tool)"
 # --------------------------------------------------------------- history
 
 
+class HistoryUnreadable(RuntimeError):
+    """A copy of Firefox's history that sqlite could not query.
+
+    A failure to look, not a miss: answering None here was reported as "no
+    history entry titled X (private-browsing windows leave no history)".
+    """
+
+
+def _query_history(db: Path, sql: str, params: tuple) -> list[tuple]:
+    """Rows of `sql` over the history snapshot at `db`, read-only.
+
+    Only sqlite's own refusal is translated, to name the file it refused;
+    anything else is a bug here and propagates as itself.
+    """
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            return con.execute(sql, params).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        raise HistoryUnreadable(
+            f"could not read the Firefox history copied to {db}: {type(e).__name__}: {e}"
+        ) from e
+
+
 def _win_userprofile() -> Optional[str]:
     from .clipboard import _win_userprofile as w
 
@@ -128,17 +154,13 @@ def lookup_by_title(db: Path, page_title: str) -> Optional[dict[str, Any]]:
     """Exact title match -> most recently visited URL with that title."""
     if not page_title:
         return None
-    try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        rows = con.execute(
-            "select url, title, last_visit_date from moz_places "
-            "where title = ? and url like 'http%' "
-            "order by last_visit_date desc limit 5",
-            (page_title,),
-        ).fetchall()
-        con.close()
-    except Exception:
-        return None
+    rows = _query_history(
+        db,
+        "select url, title, last_visit_date from moz_places "
+        "where title = ? and url like 'http%' "
+        "order by last_visit_date desc limit 5",
+        (page_title,),
+    )
     if not rows:
         return None
     url, title, ts = rows[0]
@@ -155,18 +177,14 @@ def lookup_by_time(db: Path, when_epoch: float, window_s: int = 180) -> Optional
     """Nearest visit to the capture time. A GUESS about which tab was showing."""
     lo = int((when_epoch - window_s) * 1e6)
     hi = int((when_epoch + window_s) * 1e6)
-    try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        rows = con.execute(
-            "select p.url, p.title, v.visit_date from moz_historyvisits v "
-            "join moz_places p on p.id = v.place_id "
-            "where v.visit_date between ? and ? and p.url like 'http%' "
-            "order by abs(v.visit_date - ?) limit 1",
-            (lo, hi, int(when_epoch * 1e6)),
-        ).fetchall()
-        con.close()
-    except Exception:
-        return None
+    rows = _query_history(
+        db,
+        "select p.url, p.title, v.visit_date from moz_historyvisits v "
+        "join moz_places p on p.id = v.place_id "
+        "where v.visit_date between ? and ? and p.url like 'http%' "
+        "order by abs(v.visit_date - ?) limit 1",
+        (lo, hi, int(when_epoch * 1e6)),
+    )
     if not rows:
         return None
     url, title, ts = rows[0]
@@ -344,8 +362,15 @@ def doi_from_page_meta(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
 
 
 def url_to_doi(url: str, *, allow_fetch: bool = True) -> tuple[Optional[str], str]:
-    """(doi, evidence). Every candidate is checked against CrossRef before use."""
+    """(doi, evidence). Every candidate is checked against CrossRef before use.
+
+    CrossRef answering "no such work" (`fetch_work` -> None) rejects a
+    candidate. CrossRef failing to answer (`fetch_work` raises) is a lookup
+    that did not happen, on every route: it is reported as LOOKUP FAILED, to
+    retry, and never as "none resolved", which reads as a settled miss.
+    """
     tried: list[str] = []
+    unavailable: list[str] = []
     for label, cand in (
         ("the URL itself", doi_from_url_text(url)),
         ("a known publisher URL pattern", doi_from_publisher_pattern(url)),
@@ -355,11 +380,10 @@ def url_to_doi(url: str, *, allow_fetch: bool = True) -> tuple[Optional[str], st
             try:
                 if fetch_work(cand) is not None:
                     return cand, f"{label} (verified in CrossRef)"
-            except Exception:
-                pass
+            except Exception as e:
+                unavailable.append(f"CrossRef verification failed for {cand}: {e}")
     # CrossRef-only lookup (no publisher fetch), so it works even where the
     # publisher blocks bots -- which is exactly where it is needed.
-    unavailable: list[str] = []
     for fn, label in (
         (doi_from_alternative_id, "a publisher article ID (PII)"),
         (doi_from_ncbi_id, "a PubMed/PMC identifier"),
@@ -390,8 +414,8 @@ def url_to_doi(url: str, *, allow_fetch: bool = True) -> tuple[Optional[str], st
                         cand,
                         "the page's own citation_doi meta tag (verified in CrossRef)",
                     )
-            except Exception:
-                pass
+            except Exception as e:
+                unavailable.append(f"CrossRef verification failed for {cand}: {e}")
     if unavailable:
         return None, (
             "LOOKUP FAILED (not an absence of provenance -- retry): " + "; ".join(unavailable)
@@ -405,6 +429,22 @@ def url_to_doi(url: str, *, allow_fetch: bool = True) -> tuple[Optional[str], st
 
 
 # --------------------------------------------------------------- top level
+
+
+def _capture_epoch(captured_local: Any) -> Optional[float]:
+    """The capture time in epoch seconds, or None when it cannot be read.
+
+    Deliberately not an error: a time that is not ISO 8601 cannot anchor the
+    clock, so a title's miss stands as if no time had been recorded. The
+    nearest-visit lookup it feeds is a guess that never grounds, so losing
+    it loses no evidence (tests/test_resolve_from_capture_contract.py,
+    `test_a_capture_time_that_cannot_be_read_is_a_miss_not_a_crash`). Only
+    the parse is guarded, so a history that cannot be read still says so.
+    """
+    try:
+        return datetime.fromisoformat(captured_local).timestamp()
+    except (TypeError, ValueError):
+        return None
 
 
 def resolve_from_capture(capture: dict, *, allow_fetch: bool = True) -> dict[str, Any]:
@@ -450,13 +490,17 @@ def resolve_from_capture(capture: dict, *, allow_fetch: bool = True) -> dict[str
         out["evidence"] = foreign + f"could not snapshot history from {profiles[0].name}"
         return out
 
-    hit = lookup_by_title(db, page_title)
-    if hit is None and capture.get("captured_local"):
-        try:
-            ts = datetime.fromisoformat(capture["captured_local"]).timestamp()
-            hit = lookup_by_time(db, ts)
-        except Exception:
-            hit = None
+    # A history that cannot be read is said to be unreadable, like one that
+    # cannot be copied above; it is not "no entry", and not private browsing.
+    try:
+        hit = lookup_by_title(db, page_title)
+        if hit is None and capture.get("captured_local"):
+            ts = _capture_epoch(capture["captured_local"])
+            if ts is not None:
+                hit = lookup_by_time(db, ts)
+    except HistoryUnreadable as e:
+        out["evidence"] = foreign + f"{e} (from profile {profiles[0].name})"
+        return out
     if hit is None:
         # The commonest shape of this failure: a Firefox profile exists, so the
         # lookup runs, but the page was open in a browser whose history we
