@@ -68,10 +68,14 @@ def test_a_back_offset_of_one_is_legal_and_is_a_run(self_check=None):
     "repeat the previous byte", and the module's own docstring calls it out
     as the overlapping case a slice copy gets wrong. Rejecting it as corrupt
     would make ordinary session files unreadable.
-    """
-    got = st.lz4_block_decompress(_block(b"A", 0, 1), 5)
 
-    assert got == b"AAAAA", got
+    Two literals, not one: under `pos += 2 -> pos -= 2` a one-literal block
+    steps back onto its own token and decodes it again for ever, so mutmut
+    records a timeout where it should record a failure.
+    """
+    got = st.lz4_block_decompress(_block(b"AB", 0, 1), 6)
+
+    assert got == b"ABBBBB", got
 
 
 def test_a_back_offset_exactly_at_the_output_length_is_legal():
@@ -103,9 +107,10 @@ def test_a_match_length_of_fifteen_reads_its_continuation_byte():
 def test_a_match_length_of_fourteen_does_not_read_a_continuation():
     """Positive control: "always read a continuation byte" passes the test
     above and eats the next token on every short match."""
-    got = st.lz4_block_decompress(_block(b"A", 0xE, 1), 19)
+    # Two literals, for the reason given in the offset-of-one test above.
+    got = st.lz4_block_decompress(_block(b"AB", 0xE, 1), 20)
 
-    assert got == b"A" * 19, f"{len(got)} bytes: {got[:40]!r}"
+    assert got == b"A" + b"B" * 19, f"{len(got)} bytes: {got[:40]!r}"
 
 
 def test_a_two_five_five_continuation_byte_means_the_length_continues():
@@ -223,9 +228,9 @@ def test_the_fully_qualified_localhost_name_is_also_loopback(tmp_path):
 
 
 def test_a_back_offset_strictly_inside_the_output_is_legal():
-    """Every legal-offset test in this file uses `offset == len(out)`.
+    """Every legal-offset test in this file used `offset == len(out)`.
 
-    `_block(b"abc", 0, 3)` and `_block(b"A", 0, 1)` both look back to the very
+    `_block(b"abc", 0, 3)` and `_block(b"A", 0, 1)` both looked back to the very
     first byte written, and at that point `offset > len(out)` and
     `offset != len(out)` give the SAME answer. So the guard could be checking
     inequality rather than range and nothing here would notice -- which is what
