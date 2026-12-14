@@ -96,6 +96,17 @@ WHEREIS_FIELDS = {"ref"}
 # holds nothing slow.
 _LOCK = threading.Lock()
 
+# The page's buttons write to the library with one click, and the `Origin`
+# check above cannot see a click: a page on another site that loads this one
+# in an <iframe> makes every request from inside the frame same-origin. So the
+# page tells the browser it may not be framed at all. `frame-ancestors` is the
+# current mechanism; `X-Frame-Options` covers browsers that predate it. Only
+# the HTML page carries these: JSON and image replies render no buttons.
+PAGE_HEADERS = (
+    ("X-Frame-Options", "DENY"),
+    ("Content-Security-Policy", "frame-ancestors 'none'"),
+)
+
 
 def _fields(payload: dict, allowed: set) -> dict:
     """Wire fields -> kwargs, allowlisted -- and unknown fields are a 400.
@@ -120,13 +131,18 @@ def _fields(payload: dict, allowed: set) -> dict:
     return dict(payload)
 
 
-def _json_reply(obj, status: int = 200) -> tuple[int, str, bytes]:
-    """`(status, content type, body)` for a JSON answer, built before any write.
+# What a handler hands `_send`: status, content type, body, and any headers
+# after those two. Every reply has all four, so one call writes any of them.
+_Reply = tuple[int, str, bytes, tuple[tuple[str, str], ...]]
+
+
+def _json_reply(obj, status: int = 200) -> _Reply:
+    """`(status, content type, body, ())` for a JSON answer, built before any write.
 
     Serialising inside a handler's `try` means an object `json` cannot encode
     is answered as a 500 rather than failing after the status line is out.
     """
-    return status, "application/json", json.dumps(obj).encode()
+    return status, "application/json", json.dumps(obj).encode(), ()
 
 
 def _confirm_payload(res) -> dict:
@@ -213,8 +229,16 @@ class _Handler(BaseHTTPRequestHandler):
             return True
         return origin in {f"http://{h}" for h in self._own_origins()}
 
-    def _send(self, status: int, content_type: str, body: bytes) -> None:
+    def _send(
+        self,
+        status: int,
+        content_type: str,
+        body: bytes,
+        extra_headers: tuple[tuple[str, str], ...],
+    ) -> None:
         """Write one whole response. The only place a handler writes.
+
+        `extra_headers` follow Content-Type and Content-Length, in order.
 
         `end_headers()` puts the status line on the wire before the body is
         written, so from there on the response is committed: if the body's
@@ -226,6 +250,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        for name, value in extra_headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -244,14 +270,14 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             u = urlparse(self.path)
             if u.path == "/":
-                reply = (200, "text/html; charset=utf-8", PAGE.encode())
+                reply = (200, "text/html; charset=utf-8", PAGE.encode(), PAGE_HEADERS)
             elif u.path == "/api/pending":
                 reply = _json_reply({"items": [i.__dict__ for i in service.pending_items()]})
             elif u.path == "/api/thumb":
                 ref = (parse_qs(u.query).get("ref") or [""])[0]
                 try:
                     blob, mime = service.thumbnail(ref)
-                    reply = (200, mime, blob)
+                    reply = (200, mime, blob, ())
                 except service.LibraryFileMissing:
                     # Ruling 10. The ref is real; its bytes are not. 410 rather than
                     # 404, because "this never existed" and "this existed and its

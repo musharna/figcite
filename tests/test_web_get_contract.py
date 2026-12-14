@@ -159,13 +159,20 @@ def test_a_forged_host_on_get_is_refused_whole_on_every_route(port, thumbs):
 
 def test_the_root_page_goes_out_whole_with_its_own_headers(port):
     """The page is served as UTF-8 HTML, its length is its encoded length,
-    and its body is `webui.PAGE` byte for byte."""
+    its body is `webui.PAGE` byte for byte, and it tells the browser no other
+    page may frame it (`test_web_framing.py` drives that in a real browser).
+    JSON replies carry neither framing header."""
     page = web.PAGE.encode()
     assert len(page) > len(web.PAGE)  # it has non-ASCII text: length is in bytes
     assert get(port, "/") == Reply(
         200,
         "OK",
-        [("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(page)))],
+        [
+            ("Content-Type", "text/html; charset=utf-8"),
+            ("Content-Length", str(len(page))),
+            ("X-Frame-Options", "DENY"),
+            ("Content-Security-Policy", "frame-ancestors 'none'"),
+        ],
         page,
     )
     assert get(port, "/?anything=1") == get(port, "/")
