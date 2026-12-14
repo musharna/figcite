@@ -8,6 +8,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite apply` on a PDF no longer fails over a citation with line
+  breaks in it.** A reference copied out of a PDF's reference list, or
+  pasted on Windows, keeps a break at every line, and `--cite` stores it as
+  typed. The credits page sized each entry's box without counting those
+  breaks while the page drew a new line at each one, so a short citation of
+  four lines stopped the whole document with "text does not fit". Captions
+  and credits are now drawn as one paragraph, with the breaks read as
+  spaces. A citation without breaks is laid out as before.
 - **A transparent WebP or TIFF figure stays transparent when tagged.**
   figcite converts those formats to PNG so they can carry the record, and
   converted them to RGB on the way, so a transparent background came out

@@ -266,7 +266,16 @@ def _fit_textbox(
     it fit, and running out of room raises instead of vanishing.
 
     Returns the vertical space consumed.
+
+    The text is drawn as the words `_measure` reads, one space apart.
+    `insert_textbox` starts a new line at every line break, while `_measure`
+    sizes a box from `str.split()` words, which have none, so a citation
+    pasted with `\\r\\n` at each visual line needed four lines in a box sized
+    for one, and no font size removes a line break. A credit or caption is one
+    paragraph; its breaks and runs of spaces are how it was copied, not
+    layout.
     """
+    text = " ".join(text.split())
     fs = fontsize
     while fs >= min_fontsize:
         rc = page.insert_textbox(rect, text, fontsize=fs, fontname=fontname, color=color)
