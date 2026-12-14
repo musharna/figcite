@@ -8,6 +8,21 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A figure whose title or citation holds a Unicode line separator stays
+  filed.** The manifest is one record per line, and figcite read it back by
+  splitting at every kind of line break Python knows, including U+2028,
+  U+2029 and U+0085, which a record's text holds as themselves. Such a
+  record was cut in two and dropped without a word: `figcite tag` reported
+  it filed, and `audit` and `pending` no longer knew it. The manifest is now
+  split only at the newline figcite writes. Records already in the manifest
+  were never changed on disk, so they come back as soon as this is
+  installed.
+- **One damaged line in the manifest no longer hides every record.** figcite
+  skips a manifest line it cannot read, but it decoded the whole file before
+  splitting it into lines, so a single byte that is not UTF-8 (a write cut
+  off by a crash, a line saved from an editor in a Windows code page) made
+  every command that reads the store fail. That line is now skipped like any
+  other unreadable line, and every other record is read.
 - **A transparent WebP or TIFF figure stays transparent when tagged.**
   figcite converts those formats to PNG so they can carry the record, and
   converted them to RGB on the way, so a transparent background came out
