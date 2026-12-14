@@ -23,6 +23,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   off by a crash, a line saved from an editor in a Windows code page) made
   every command that reads the store fail. That line is now skipped like any
   other unreadable line, and every other record is read.
+- **`figcite tag` names the file it actually wrote for a WebP, GIF, TIFF or
+  BMP figure.** Those formats are written as a PNG so they can carry the
+  record, but `tag` reported the name it had asked for, so
+  `tag figure.webp` printed `tagged -> …--<stamp>.webp` (or `-o mine.webp`
+  printed `mine.webp`), a file that does not exist, beside the `.png` it
+  wrote. The file written and its record are unchanged; only the path
+  reported is now the real one. `grab` and `confirm` file PNGs and were
+  not affected.
 - **A transparent WebP or TIFF figure stays transparent when tagged.**
   figcite converts those formats to PNG so they can carry the record, and
   converted them to RGB on the way, so a transparent background came out
