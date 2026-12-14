@@ -394,3 +394,32 @@ def test_with_no_path_the_live_store_is_read(tmp_path, monkeypatch):
 
     monkeypatch.setattr(st, "session_store_path", lambda: None)
     assert st.open_tabs() == []
+
+
+# -------------------------------------------------------------- _is_loopback
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        # Loopback by name, in any case (urlsplit lower-cases the host).
+        ("http://localhost:8765/", True),
+        ("http://LOCALHOST:8765/doi/10.1111/nph.71477", True),
+        ("http://localhost.localdomain/", True),
+        # Loopback by address, v4 anywhere in 127/8 and v6.
+        ("http://127.0.0.1:8765/", True),
+        ("http://127.0.0.2/", True),
+        ("http://[::1]:8765/", True),
+        # Not loopback: other names and addresses.
+        ("https://nph.onlinelibrary.wiley.com/doi/10.1111/nph.71477", False),
+        ("http://localhost.example.org/", False),
+        ("http://10.0.0.1/", False),
+        ("http://[2001:db8::1]/", False),
+        # No host at all is not loopback: there is nothing to be.
+        ("https:///doi/10.1111/nph.71477", False),
+        ("about:blank", False),
+        ("", False),
+    ],
+)
+def test_is_loopback(url, expected):
+    assert st._is_loopback(url) is expected
