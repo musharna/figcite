@@ -228,11 +228,10 @@ def test_the_rows_here_are_the_rows_apply_builds(tmp_path):
     `apply`, on a deck with one picture that carries an embedded record and
     one that carries nothing.
 
-    This is also the premise of two mutants listed as equivalent (243, 244:
-    the record filter's `"record"` misspelled). Both let the Record through the
-    filter, and the explicit `"record"` key then overwrites it in place. That
-    leaves the same JSON only because `record` is the last key of every row
-    `apply` builds; if that order changes, this test is what says so.
+    `record` is the last key of every row `apply` builds, which is why the
+    record filter's `"record"` misspelled (mutants 243, 244) once passed as
+    equivalent: the Record got through and was overwritten in place, still
+    last. The test below builds a row in another order and kills both.
     """
     keys = ["slide", "shape", "matched_by", "n", "record"]
     tagged = tmp_path / "tagged.png"
@@ -257,3 +256,30 @@ def test_the_rows_here_are_the_rows_apply_builds(tmp_path):
     ]
     written = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
     assert [list(r) for r in written] == [keys, keys]
+
+
+def test_the_record_follows_the_row_fields_whatever_order_the_row_was_built_in(tmp_path):
+    """The record is filtered out of the row and appended, so it is last in
+    every JSON object, whatever order the row's keys came in. A filter that
+    let it through (mutants 243, 244: `"record"` misspelled) leaves it where
+    the row had it, here first, and the JSON says so. The CSV's columns are
+    fixed by the header, so the order does not reach it."""
+    row = {"record": None, "matched_by": "no match", "n": None, "shape": "Picture 9", "slide": 5}
+
+    written = deck._write_manifest(tmp_path / "order", [row])
+
+    assert written == {"csv": str(tmp_path / "order.csv"), "json": str(tmp_path / "order.json")}
+    assert (tmp_path / "order.json").read_bytes().decode("utf-8") == (
+        "[\n"
+        "  {\n"
+        '    "matched_by": "no match",\n'
+        '    "n": null,\n'
+        '    "shape": "Picture 9",\n'
+        '    "slide": 5,\n'
+        '    "record": null\n'
+        "  }\n"
+        "]"
+    ).replace("\n", os.linesep)
+    assert (tmp_path / "order.csv").read_bytes().decode("utf-8") == (
+        EXPECTED_CSV.split("\r\n")[0] + "\r\n" + ",5,Picture 9,no match,,,,,,,,,,,\r\n"
+    )

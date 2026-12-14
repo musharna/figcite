@@ -260,12 +260,38 @@ def test_credits_pages_take_the_last_pages_size_not_the_first(tmp_path, monkeypa
     ]
 
 
+class _IndexChecked:
+    """A real PyMuPDF document that refuses an index outside its pages.
+
+    PyMuPDF's own `doc[-1]` on a document with no pages does not raise: it
+    adds the page count (0) to the index until it is not negative, which is
+    never. So `if doc.page_count` turned into `or True` (mutant 3) hung the
+    test of an empty document until the harness gave up, and was reported as
+    a timeout rather than a kill. This makes the same read fail at once.
+    """
+
+    def __init__(self, doc):
+        self.doc = doc
+
+    @property
+    def page_count(self):
+        return self.doc.page_count
+
+    def __getitem__(self, i):
+        assert 0 <= i < self.doc.page_count, f"page {i} of a {self.doc.page_count}-page document"
+        return self.doc[i]
+
+    def new_page(self, **kwargs):
+        return self.doc.new_page(**kwargs)
+
+
 def test_a_document_with_no_pages_gets_a_letter_sized_credits_page(tmp_path, monkeypatch):
-    """With no page to copy the size of, the credits page is US Letter."""
+    """With no page to copy the size of, the credits page is US Letter, and
+    no page the document does not have is read (see `_IndexChecked`)."""
     doc = fitz.open()
     fit, _ = _record(monkeypatch)
 
-    assert pdfdeck._credits_pages(doc, ["[1] This work"], NOTE) == 1
+    assert pdfdeck._credits_pages(_IndexChecked(doc), ["[1] This work"], NOTE) == 1
     assert doc.page_count == 1
 
     width, bottom = 612 - 2 * MARGIN, 792 - MARGIN - FOOT
