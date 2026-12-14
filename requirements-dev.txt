@@ -1,0 +1,7 @@
+# Test-only dependencies that are not in uv.lock. CI installs this file after
+# `uv sync` in every job that runs the suite; locally, `uv pip install -r
+# requirements-dev.txt`. Kept out of pyproject so adding it did not rewrite
+# uv.lock.
+#
+# tests/test_property_fuzz.py
+hypothesis==6.173.3

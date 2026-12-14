@@ -596,7 +596,7 @@ fail, and the equivalence-registry tests that re-run the suite fail with them.
 
 ```bash
 uv sync --locked --all-extras               # .venv at the uv.lock versions
-uv pip install pytest
+uv pip install pytest -r requirements-dev.txt   # + hypothesis, not in uv.lock
 source .venv/bin/activate
 python3 -m pytest tests/ -q -m "not live"   # 1570 collected, no network
                                             # (+16 for figcite.mplhook once
