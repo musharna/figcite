@@ -423,3 +423,146 @@ def test_with_no_path_the_live_store_is_read(tmp_path, monkeypatch):
 )
 def test_is_loopback(url, expected):
     assert st._is_loopback(url) is expected
+
+
+# ------------------------------------------------------------ tab_candidates
+
+
+def _tab(url, title):
+    return {"index": 1, "entries": [{"url": url, "title": title}]}
+
+
+def test_each_candidate_is_compared_whole(tmp_path):
+    """The older test read the keys of a candidate and the value of one; every
+    value here is compared. The DOI comes from the URL's text for one tab and
+    from the publisher pattern for the other, both through the real
+    extractors, and the container is the URL's host (lower-cased, no port)."""
+    p = _session_file(
+        tmp_path,
+        {
+            "windows": [
+                {
+                    "tabs": [
+                        _tab(
+                            "https://nph.onlinelibrary.wiley.com/doi/full/10.1111/nph.71477",
+                            "AUXIN RESPONSE FACTORs",
+                        ),
+                        _tab(
+                            "https://www.nature.com/articles/s41598-019-42976-3", "A Nature paper"
+                        ),
+                        _tab("http://Example.ORG:8080/doi/10.5555/abc", ""),
+                    ]
+                }
+            ]
+        },
+    )
+
+    assert st.tab_candidates(p) == [
+        {
+            "source": "open-tab",
+            "score": "",
+            "doi": "10.1111/nph.71477",
+            "title": "AUXIN RESPONSE FACTORs",
+            "container": "nph.onlinelibrary.wiley.com",
+            "year": "",
+            "type": "",
+            "url": "https://nph.onlinelibrary.wiley.com/doi/full/10.1111/nph.71477",
+        },
+        {
+            "source": "open-tab",
+            "score": "",
+            "doi": "10.1038/s41598-019-42976-3",
+            "title": "A Nature paper",
+            "container": "www.nature.com",
+            "year": "",
+            "type": "",
+            "url": "https://www.nature.com/articles/s41598-019-42976-3",
+        },
+        {
+            "source": "open-tab",
+            "score": "",
+            "doi": "10.5555/abc",
+            "title": "",
+            "container": "example.org",
+            "year": "",
+            "type": "",
+            "url": "http://Example.ORG:8080/doi/10.5555/abc",
+        },
+    ]
+
+
+def test_a_doi_open_in_two_tabs_is_offered_once_from_the_first(tmp_path):
+    """`seen` must hold the DOI itself: a set that remembered anything else
+    lets the second tab through."""
+    p = _session_file(
+        tmp_path,
+        {
+            "windows": [
+                {
+                    "tabs": [
+                        _tab(
+                            "https://nph.onlinelibrary.wiley.com/doi/full/10.1111/nph.71477",
+                            "first",
+                        ),
+                        _tab("https://www.nature.com/articles/s41598-019-42976-3", "other"),
+                    ]
+                },
+                {
+                    "tabs": [
+                        _tab(
+                            "https://nph.onlinelibrary.wiley.com/doi/pdf/10.1111/nph.71477", "again"
+                        )
+                    ]
+                },
+            ]
+        },
+    )
+
+    got = st.tab_candidates(p)
+
+    assert [(c["doi"], c["title"], c["url"]) for c in got] == [
+        (
+            "10.1111/nph.71477",
+            "first",
+            "https://nph.onlinelibrary.wiley.com/doi/full/10.1111/nph.71477",
+        ),
+        (
+            "10.1038/s41598-019-42976-3",
+            "other",
+            "https://www.nature.com/articles/s41598-019-42976-3",
+        ),
+    ]
+
+
+def test_a_url_with_no_host_is_offered_with_an_empty_container(tmp_path):
+    """Past the scheme filter, a URL with no host is the one case where
+    `urlsplit(url).hostname` is None, so the container falls back to ""."""
+    p = _session_file(
+        tmp_path, {"windows": [{"tabs": [_tab("https:///doi/10.1111/nph.71477", "t")]}]}
+    )
+
+    assert st.tab_candidates(p) == [
+        {
+            "source": "open-tab",
+            "score": "",
+            "doi": "10.1111/nph.71477",
+            "title": "t",
+            "container": "",
+            "year": "",
+            "type": "",
+            "url": "https:///doi/10.1111/nph.71477",
+        }
+    ]
+
+
+def test_with_no_path_the_live_stores_tabs_are_offered(tmp_path, monkeypatch):
+    p = _session_file(
+        tmp_path,
+        {"windows": [{"tabs": [_tab("https://www.nature.com/articles/s41598-019-42976-3", "N")]}]},
+    )
+    monkeypatch.setattr(st, "session_store_path", lambda: p)
+
+    assert [c["doi"] for c in st.tab_candidates()] == ["10.1038/s41598-019-42976-3"]
+
+    monkeypatch.setattr(st, "session_store_path", lambda: None)
+    assert st.tab_candidates() == []
