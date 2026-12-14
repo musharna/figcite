@@ -19,15 +19,19 @@ prefix.
 
 from __future__ import annotations
 
+import http
+import inspect
 import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+import requests
 from PIL import Image
+from requests.adapters import HTTPAdapter
 
-from figcite import _actions, store
+from figcite import _actions, crossref, store
 from figcite.provenance import Record, read_embedded, sha256_bytes
 
 STAMPS = ("2026-12-09T15:04:05+00:00", "2026-12-09T10:04:05-05:00")
@@ -180,3 +184,198 @@ def test_finalize_writes_to_out_when_given_and_nothing_to_the_library(library, t
     assert rec.sha256 == sha256_bytes(out.read_bytes())
     assert _manifest() == [json.loads(rec.to_json())]
     assert list(library.iterdir()) == []
+
+
+# ---------------------------------------------------------------- record_for
+
+
+@pytest.fixture
+def stamps(monkeypatch):
+    monkeypatch.setattr(_actions, "now_stamps", lambda: STAMPS)
+
+
+LONG = "Harris, C. R. et al. (2020) Array programming with NumPy. Nature."
+
+
+@pytest.mark.parametrize(
+    "cite, url, citation, short, confirmed",
+    [
+        # A citation over 40 characters: the short form is its first 40.
+        (LONG, None, LONG, LONG[:40], True),
+        # A URL alone confirms the record, with no citation at all.
+        (None, "https://example.org/fig", "", "", True),
+        # Neither: an unconfirmed record that says nothing it was not told.
+        (None, None, "", "", False),
+        # Exactly 40 characters stays whole.
+        ("C" * 40, None, "C" * 40, "C" * 40, True),
+    ],
+)
+def test_record_for_without_a_doi_is_exactly_what_it_was_told(
+    stamps, cite, url, citation, short, confirmed
+):
+    """`confirmed` is ignored on this arm: a citation or URL a person typed is
+    the confirmation, and with neither there is nothing to confirm."""
+    detail = {"original_file": "/x/capture.png"}
+
+    got = _actions.record_for(
+        None, cite, url, confirmed=not confirmed, kind="manual", detail=detail
+    )
+
+    assert got == Record(
+        citation=citation,
+        short_cite=short,
+        url=url,
+        source_kind="manual",
+        source_detail={"original_file": "/x/capture.png"},
+        captured_utc=STAMPS[0],
+        captured_local=STAMPS[1],
+        confirmed=confirmed,
+    )
+    assert got.confirmed is confirmed
+    assert got.source_detail is detail
+    # Neither optional field was passed, so neither is set.
+    assert got.adapted_from is None and got.note == ""
+
+
+def test_record_for_with_a_doi_hands_every_argument_to_record_from_doi(monkeypatch):
+    real = inspect.signature(crossref.record_from_doi)
+    calls: list[tuple] = []
+    made: list[Record] = []
+
+    def spy(*args, **kwargs):
+        bound = real.bind(*args, **kwargs)  # TypeError on a call the real one refuses
+        calls.append((bound.args, bound.kwargs))
+        made.append(
+            Record(doi=bound.args[0], citation="from CrossRef", confirmed=bound.kwargs["confirmed"])
+        )
+        return made[-1]
+
+    monkeypatch.setattr(_actions, "record_from_doi", spy)
+    detail = {"pdf": "/x/paper.pdf", "page": 3}
+
+    got = _actions.record_for(
+        "10.5555/Up", "ignored", "ignored", confirmed=False, kind="pdf-crop", detail=detail
+    )
+    got2 = _actions.record_for(
+        "10.5555/Two", None, None, confirmed=True, kind="clipboard", detail={}
+    )
+
+    assert calls == [
+        (("10.5555/Up",), {"confirmed": False, "source_kind": "pdf-crop", "source_detail": detail}),
+        (("10.5555/Two",), {"confirmed": True, "source_kind": "clipboard", "source_detail": {}}),
+    ]
+    assert calls[0][1]["confirmed"] is False and calls[1][1]["confirmed"] is True
+    assert calls[0][1]["source_detail"] is detail
+    # The record returned is CrossRef's, untouched: the typed citation and
+    # URL do not override it.
+    assert got is made[0] and got == Record(doi="10.5555/Up", citation="from CrossRef")
+    assert got2 is made[1]
+
+
+@pytest.mark.parametrize("doi", [None, "10.5555/Up"])
+def test_record_for_sets_adapted_from_and_note_only_when_given(monkeypatch, stamps, doi):
+    monkeypatch.setattr(
+        _actions, "record_from_doi", lambda d, **kw: Record(doi=d, captured_local=STAMPS[1])
+    )
+
+    plain = _actions.record_for(doi, "Cite 2020", None, confirmed=True, kind="manual", detail={})
+    given = _actions.record_for(
+        doi,
+        "Cite 2020",
+        None,
+        confirmed=True,
+        kind="manual",
+        detail={},
+        adapted_from=" https://doi.org/10.5555/Source.Fig. ",
+        note="redrawn, colours changed",
+    )
+
+    assert (plain.adapted_from, plain.note) == (None, "")
+    assert (given.adapted_from, given.note) == ("10.5555/Source.Fig", "redrawn, colours changed")
+
+
+class Wire:
+    """`requests`' transport, answering from a queue and logging each URL."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.replies: list[tuple[int, Any]] = []
+
+    def send(self, request: requests.PreparedRequest, **kwargs: Any) -> requests.Response:
+        self.sent.append(request.url or "")
+        status, work = self.replies.pop(0)
+        response = requests.Response()
+        response.status_code = status
+        response.reason = http.HTTPStatus(status).phrase
+        response.headers["Content-Type"] = "application/json"
+        response._content = json.dumps({"status": "ok", "message": work}).encode("utf-8")
+        response.encoding = "utf-8"
+        response.url = request.url or ""
+        response.request = request
+        return response
+
+
+def test_record_for_with_a_doi_through_the_real_crossref_client(monkeypatch, tmp_path):
+    """The real `record_from_doi` behind `record_for`: a DOI CrossRef does not
+    know is refused with its name, and one it knows is the whole Record."""
+    wire = Wire()
+    monkeypatch.setattr(
+        HTTPAdapter, "send", lambda adapter, request, **kw: wire.send(request, **kw)
+    )
+    monkeypatch.setattr(crossref, "_MIN_INTERVAL", 0.0)
+    monkeypatch.setattr(crossref, "_last_call", 0.0)
+    monkeypatch.setattr(crossref, "CACHE", tmp_path / "crossref")
+    monkeypatch.setattr(crossref, "now_stamps", lambda: STAMPS)
+    wire.replies = [
+        (404, None),
+        (
+            200,
+            {
+                "DOI": "10.5555/badger.2021",
+                "author": [{"family": "Brock", "given": "Meles"}],
+                "issued": {"date-parts": [[2021]]},
+                "title": ["Setts of Europe"],
+                "container-title": ["Mammal Review"],
+                "type": "journal-article",
+            },
+        ),
+    ]
+
+    with pytest.raises(LookupError) as refused:
+        _actions.record_for("10.5555/nobody", None, None, confirmed=True, kind="manual", detail={})
+    got = _actions.record_for(
+        "doi:10.5555/badger.2021",
+        None,
+        None,
+        confirmed=True,
+        kind="pdf-crop",
+        detail={"page": 2},
+        adapted_from="10.5555/Up",
+        note="cropped",
+    )
+
+    assert str(refused.value) == "DOI not found in CrossRef: 10.5555/nobody"
+    assert wire.sent == [
+        "https://api.crossref.org/works/10.5555/nobody",
+        "https://api.crossref.org/works/10.5555/badger.2021",
+    ]
+    assert got == Record(
+        doi="10.5555/badger.2021",
+        url="https://doi.org/10.5555/badger.2021",
+        citation="Brock, Meles (2021). Setts of Europe. Mammal Review.",
+        short_cite="Brock 2021",
+        authors=["Brock, Meles"],
+        year=2021,
+        title="Setts of Europe",
+        container="Mammal Review",
+        license_url=None,
+        reuse="unknown-ask-publisher",
+        retracted=False,
+        adapted_from="10.5555/Up",
+        source_kind="pdf-crop",
+        source_detail={"page": 2},
+        captured_utc=STAMPS[0],
+        captured_local=STAMPS[1],
+        confirmed=True,
+        note="cropped",
+    )
