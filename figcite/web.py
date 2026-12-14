@@ -120,6 +120,15 @@ def _fields(payload: dict, allowed: set) -> dict:
     return dict(payload)
 
 
+def _json_reply(obj, status: int = 200) -> tuple[int, str, bytes]:
+    """`(status, content type, body)` for a JSON answer, built before any write.
+
+    Serialising inside a handler's `try` means an object `json` cannot encode
+    is answered as a 500 rather than failing after the status line is out.
+    """
+    return status, "application/json", json.dumps(obj).encode()
+
+
 def _confirm_payload(res) -> dict:
     """Everything the CLI prints after a confirm, as JSON.
 
@@ -204,54 +213,57 @@ class _Handler(BaseHTTPRequestHandler):
             return True
         return origin in {f"http://{h}" for h in self._own_origins()}
 
-    def _json(self, obj, status=200):
-        body = json.dumps(obj).encode()
+    def _send(self, status: int, content_type: str, body: bytes) -> None:
+        """Write one whole response. The only place a handler writes.
+
+        `end_headers()` puts the status line on the wire before the body is
+        written, so from there on the response is committed: if the body's
+        write fails (the client has gone), there is no second answer to give.
+        That is why every handler below builds its `(status, type, body)`
+        inside its `try` and calls this once, after it. A write that fails
+        here propagates to socketserver, which closes the connection.
+        """
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
+    def _json(self, obj, status=200):
+        self._send(*_json_reply(obj, status))
+
     def do_GET(self):
         if not self._host_ok():
             return self._json({"error": "unrecognized Host"}, 403)
-        # Every failure gets an answer, as in do_POST (round-2 I1). A staged
-        # capture the watcher was killed while writing (a zero-byte or cut-off
-        # PNG, which `list_pending` lists on purpose) made `service.thumbnail`
-        # raise OSError out of Pillow, which nothing here caught, so the
-        # connection closed with no response and the card's image just broke.
+        # Every failure BEFORE the response is written gets an answer, as in
+        # do_POST (round-2 I1). A staged capture the watcher was killed while
+        # writing (a zero-byte or cut-off PNG, which `list_pending` lists on
+        # purpose) made `service.thumbnail` raise OSError out of Pillow, which
+        # nothing here caught, so the connection closed with no response. The
+        # `try` covers building the reply and nothing after: see `_send`.
         try:
             u = urlparse(self.path)
             if u.path == "/":
-                body = PAGE.encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                reply = (200, "text/html; charset=utf-8", PAGE.encode())
             elif u.path == "/api/pending":
-                items = [i.__dict__ for i in service.pending_items()]
-                self._json({"items": items})
+                reply = _json_reply({"items": [i.__dict__ for i in service.pending_items()]})
             elif u.path == "/api/thumb":
                 ref = (parse_qs(u.query).get("ref") or [""])[0]
                 try:
                     blob, mime = service.thumbnail(ref)
+                    reply = (200, mime, blob)
                 except service.LibraryFileMissing:
                     # Ruling 10. The ref is real; its bytes are not. 410 rather than
                     # 404, because "this never existed" and "this existed and its
                     # file is gone" are different problems for whoever is debugging.
-                    return self._json({"error": "image file missing"}, 410)
+                    reply = _json_reply({"error": "image file missing"}, 410)
                 except KeyError:
-                    return self._json({"error": "unknown ref"}, 404)
-                self.send_response(200)
-                self.send_header("Content-Type", mime)
-                self.send_header("Content-Length", str(len(blob)))
-                self.end_headers()
-                self.wfile.write(blob)
+                    reply = _json_reply({"error": "unknown ref"}, 404)
             else:
-                self._json({"error": "not found"}, 404)
+                reply = _json_reply({"error": "not found"}, 404)
         except Exception as e:  # fail loud, with the real reason
-            self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+            reply = _json_reply({"error": f"{type(e).__name__}: {e}"}, 500)
+        self._send(*reply)
 
     def do_POST(self):
         if not self._host_ok():
@@ -293,12 +305,12 @@ class _Handler(BaseHTTPRequestHandler):
                 # and it takes `service._WRITE_LOCK` itself around the part
                 # that actually mutates the library and the manifest.
                 res = service.confirm(ref, **fields)
-                self._json(_confirm_payload(res))
+                reply = _json_reply(_confirm_payload(res))
             elif u.path == "/api/skip":
                 fields = _fields(payload, SKIP_FIELDS)
                 with _LOCK:
                     service.skip(fields["ref"])
-                self._json({"ok": True})
+                reply = _json_reply({"ok": True})
             elif u.path == "/api/whereis":
                 fields = _fields(payload, WHEREIS_FIELDS)
                 # Read-only, like /api/audit: it reads the corpus index and
@@ -307,11 +319,11 @@ class _Handler(BaseHTTPRequestHandler):
                 # (~9s measured at 1,214 figures when dhash declines), which
                 # is exactly the slow-work-under-a-lock shape round-4 I1
                 # removed from the confirm route.
-                self._json(service.whereis(fields["ref"]))
+                reply = _json_reply(service.whereis(fields["ref"]))
             elif u.path == "/api/audit":
                 fields = _fields(payload, AUDIT_FIELDS)
                 report = service.audit(fields["path"])  # read-only; see _LOCK
-                self._json(report)
+                reply = _json_reply(report)
             elif u.path == "/api/apply":
                 fields = _fields(payload, APPLY_FIELDS)
                 # Reads the manifest, writes only the caller's own output
@@ -321,15 +333,19 @@ class _Handler(BaseHTTPRequestHandler):
                     fields.get("out"),
                     force=bool(fields.get("force", False)),
                 )
-                self._json(result)
+                reply = _json_reply(result)
             else:
-                self._json({"error": "not found"}, 404)
+                reply = _json_reply({"error": "not found"}, 404)
         except service.NotGrounded as e:
-            self._json({"error": str(e), "kind": "not-grounded"}, 409)
+            reply = _json_reply({"error": str(e), "kind": "not-grounded"}, 409)
         except (ValueError, KeyError) as e:
-            self._json({"error": str(e)}, 400)
+            reply = _json_reply({"error": str(e)}, 400)
         except Exception as e:  # fail loud, with the real reason
-            self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+            reply = _json_reply({"error": f"{type(e).__name__}: {e}"}, 500)
+        # Outside the `try`: once `_send` has flushed the headers the response
+        # is committed, and a failed write must not be answered with a second
+        # status line on the same connection. See `_send`.
+        self._send(*reply)
 
     def log_message(self, format, *args):  # noqa: A002 - matches base signature
         pass
