@@ -39,11 +39,13 @@ def _written_path(src: Path, dest: Path) -> Path:
     return `dest` whatever was written, so tagging a WebP printed the name
     of a file that does not exist. This repeats embed's own test;
     tests/test_finalize_names_the_file_it_wrote.py drives the real `embed`
-    for each format, so the two cannot drift apart unseen.
+    for each format, so the two cannot drift apart unseen. embed's own
+    `(im.format or "").upper()` and its "JPG" are left out: Pillow names
+    the format of every file it opens, in capitals, and never "JPG".
     """
     with Image.open(src) as im:
-        fmt = (im.format or "").upper()
-    if fmt in ("PNG", "JPEG", "JPG") or str(dest).lower().endswith((".png", ".jpg", ".jpeg")):
+        kept = im.format in ("PNG", "JPEG")
+    if kept or str(dest).lower().endswith((".png", ".jpg", ".jpeg")):
         return dest
     return Path(os.path.splitext(str(dest))[0] + ".png")
 
