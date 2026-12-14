@@ -224,7 +224,6 @@ def test_every_candidate_crossref_rejected_is_listed_in_the_order_tried(steps):
     steps.pii[url] = "10.5555/from.pii"
     steps.ncbi[url] = "10.5555/from.pubmed"
     steps.meta[url] = "10.5555/from.meta"
-    steps.crossref_fails = {"10.5555/in.the.url": RuntimeError("CrossRef request failed")}
 
     assert B.url_to_doi(url) == (
         None,
@@ -266,7 +265,9 @@ def test_a_lookup_that_failed_is_reported_as_failed_not_as_no_doi(steps):
     assert B.url_to_doi(url) == (
         None,
         FAILED + "CrossRef alternative-id lookup failed for S1: 503; "
-        "NCBI esummary failed for PMID 1: 429",
+        "NCBI esummary failed for PMID 1: 429; "
+        "CrossRef verification failed for 10.1093/plphys/kiad510: "
+        "CrossRef request failed for x: reset",
     )
     # A verification that failed on an identifier route is a failure too.
     steps.pii[url] = PUBMED_DOI

@@ -609,10 +609,11 @@ def test_a_zero_width_image_does_not_disable_the_mask_filter(tmp_path):
     The falsifying document needs both halves at once -- a zero-width image
     carrying an SMask, AND that mask promoted to a top-level XObject (the
     Ghostscript shape this whole function exists for). The zero-width image
-    itself then fails extraction and is skipped either way, so the observable
-    difference is the MASK: correct code recognises xref 5 as a mask and
-    yields nothing, while the mutant does not and yields the alpha channel as
-    a figure -- precisely the defect the filter was written to prevent.
+    itself then fails extraction and is yielded as unreadable either way, so
+    the observable difference is the MASK: correct code recognises xref 5 as
+    a mask and yields only the unreadable image, while the mutant does not
+    and yields the alpha channel as a figure too -- precisely the defect the
+    filter was written to prevent.
 
     Written by hand rather than through PyMuPDF's writer, which will not
     produce a zero-width image on request.
@@ -645,11 +646,16 @@ def test_a_zero_width_image_does_not_disable_the_mask_filter(tmp_path):
             f"the fixture no longer carries a zero-width image: {infos}"
         )
 
-        got = [g["xref"] for g in pdfdeck.iter_pdf_images(doc)]
+        yielded = list(pdfdeck.iter_pdf_images(doc))
+        got = [g["xref"] for g in yielded]
 
     assert 5 not in got, (
         f"the promoted soft mask (xref 5) was counted as a figure: {got}. The "
         f"mask filter stopped recognising it because the image carrying it "
         f"has zero width."
     )
-    assert got == [], got
+    assert got == [4], got
+    assert (yielded[0]["blob"], yielded[0]["error"]) == (
+        None,
+        "FzErrorSyntax: code=8: image width is zero (or less)",
+    )

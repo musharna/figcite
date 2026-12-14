@@ -8,6 +8,24 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite audit` and `apply` on a PDF count an image they cannot read.**
+  An image PyMuPDF refused to extract (a colour space it does not know, a
+  zero-width image) was left out entirely: the audit counted one picture
+  fewer than the document shows, and the credits page named only the other
+  pages as holding images with no recorded source, so a page with an
+  uncredited figure read as covered. Such an image is now a row of its own,
+  "unreadable image (...)" with MuPDF's reason, as a .pptx picture already
+  was, and its page is named on the credits page.
+- **A browser snip whose lookup failed says so, instead of naming a miss.**
+  When CrossRef could not be reached while checking a DOI read from the
+  page's address or its citation_doi tag, the pending card said "candidate
+  DOIs found but none resolved in CrossRef", which reads as settled, and
+  invites dismissing the capture as not attributable. It now says LOOKUP
+  FAILED, names the DOI and the error, and asks for a retry, as the PubMed
+  and publisher-ID routes already did. And a copy of Firefox's history that
+  sqlite could not read was reported as "no history entry titled ...
+  (private-browsing windows leave no history)"; it now names the file and
+  sqlite's error.
 - **`figcite ui` can no longer be framed by another website.** The page
   did not tell the browser it may not be embedded, so a site open in the
   same browser could load the UI inside a frame, where its one-click buttons
@@ -30,6 +48,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   off by a crash, a line saved from an editor in a Windows code page) made
   every command that reads the store fail. That line is now skipped like any
   other unreadable line, and every other record is read.
+- **`figcite tag` names the file it actually wrote for a WebP, GIF, TIFF or
+  BMP figure.** Those formats are written as a PNG so they can carry the
+  record, but `tag` reported the name it had asked for, so
+  `tag figure.webp` printed `tagged -> …--<stamp>.webp` (or `-o mine.webp`
+  printed `mine.webp`), a file that does not exist, beside the `.png` it
+  wrote. The file written and its record are unchanged; only the path
+  reported is now the real one. `grab` and `confirm` file PNGs and were
+  not affected.
 - **`figcite apply` on a PDF no longer fails over a citation with line
   breaks in it.** A reference copied out of a PDF's reference list, or
   pasted on Windows, keeps a break at every line, and `--cite` stores it as
