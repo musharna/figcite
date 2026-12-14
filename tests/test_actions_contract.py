@@ -19,13 +19,16 @@ prefix.
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from figcite import _actions, store
-from figcite.provenance import Record
+from figcite.provenance import Record, read_embedded, sha256_bytes
 
 STAMPS = ("2026-12-09T15:04:05+00:00", "2026-12-09T10:04:05-05:00")
 
@@ -131,3 +134,49 @@ def test_library_dest_names_the_file_from_the_record(library, rec, src, want):
     assert got == library / want
     # The folders the file goes into exist once the name is handed out.
     assert library.is_dir() and store.STAGING.is_dir() and store.DATA_DIR.is_dir()
+
+
+# ---------------------------------------------------------------- finalize
+
+
+def _png(path: Path, colour=(200, 30, 30)) -> Path:
+    Image.new("RGB", (24, 16), colour).save(path, "PNG")
+    return path
+
+
+def _manifest() -> list[dict]:
+    return [json.loads(line) for line in store.MANIFEST.read_text(encoding="utf-8").splitlines()]
+
+
+def test_finalize_files_into_the_library_and_records_the_written_bytes(library, tmp_path):
+    src = _png(tmp_path / "capture.png")
+    rec = Record(doi="10.5555/fin", short_cite="Fin 2020", captured_local=STAMPS[1])
+
+    got = _actions.finalize(src, rec, None)
+
+    assert got == library / "10.5555-fin--20261209T100405.png"
+    blob = got.read_bytes()
+    assert rec.sha256 == sha256_bytes(blob)
+    # The chunk is written before the output's own hashes exist, so those
+    # two fields are the only ones that may differ from the record filed.
+    assert replace(read_embedded(blob), sha256="", dhash="") == Record(
+        doi="10.5555/fin", short_cite="Fin 2020", captured_local=STAMPS[1]
+    )
+    assert _manifest() == [json.loads(rec.to_json())]
+    assert Path(str(got) + ".figcite.json").read_text(encoding="utf-8") == rec.to_json()
+    # The source is left as it was.
+    assert src.read_bytes() != blob and Image.open(src).size == (24, 16)
+
+
+def test_finalize_writes_to_out_when_given_and_nothing_to_the_library(library, tmp_path):
+    src = _png(tmp_path / "capture.png")
+    out = tmp_path / "elsewhere" / "mine.png"
+    out.parent.mkdir()
+    rec = Record(short_cite="Out 2021", captured_local=STAMPS[1])
+
+    got = _actions.finalize(src, rec, str(out))
+
+    assert got == out
+    assert rec.sha256 == sha256_bytes(out.read_bytes())
+    assert _manifest() == [json.loads(rec.to_json())]
+    assert list(library.iterdir()) == []
