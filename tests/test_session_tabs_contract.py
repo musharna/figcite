@@ -282,3 +282,115 @@ def test_the_store_is_found_through_the_real_profile_lookup(tmp_path, monkeypatc
     new_store = _store(new, b'{"windows":[{"tabs":[]}]}')
     assert st.session_store_path() == new_store
     assert st.read_mozlz4(st.session_store_path()) == b'{"windows":[{"tabs":[]}]}'
+
+
+# ----------------------------------------------------------------- open_tabs
+
+
+def _session_file(tmp_path, session) -> object:
+    import json
+
+    raw = json.dumps(session).encode()
+    p = tmp_path / "recovery.jsonlz4"
+    p.write_bytes(_mozlz4(_seq(raw), len(raw)))
+    return p
+
+
+def _entries(*names):
+    return [{"url": f"https://example.org/{n}", "title": n.upper()} for n in names]
+
+
+def test_open_tabs_reads_every_window_and_every_tab_whole(tmp_path):
+    p = _session_file(
+        tmp_path,
+        {
+            "windows": [
+                {
+                    "tabs": [
+                        # No `index`: the tab shows its last entry.
+                        {"entries": _entries("a1", "a2", "a3")},
+                        # index 2 of 3: the middle entry.
+                        {"index": 2, "entries": _entries("b1", "b2", "b3")},
+                        # Firefox writes the index as a number; a string of one is read too.
+                        {"index": "1", "entries": _entries("c1", "c2")},
+                        # index past the end (one and two past): no entry is shown.
+                        {"index": 3, "entries": _entries("d1", "d2")},
+                        {"index": 4, "entries": _entries("e1", "e2")},
+                        # index 0: before the first entry.
+                        {"index": 0, "entries": _entries("f1")},
+                    ]
+                },
+                {
+                    "tabs": [
+                        # An entry with no url, and one with an empty url, are not tabs.
+                        {"index": 1, "entries": [{"title": "No URL"}]},
+                        {"index": 1, "entries": [{"url": "", "title": "Empty"}]},
+                        {"index": 1, "entries": [{"url": None, "title": "Null"}]},
+                        # No title, and a null one, read as "".
+                        {"index": 1, "entries": [{"url": "https://example.org/untitled"}]},
+                        {
+                            "index": 1,
+                            "entries": [{"url": "https://example.org/null", "title": None}],
+                        },
+                        # No entries at all, and null entries.
+                        {"entries": []},
+                        {"index": 1, "entries": None},
+                        {"index": 1},
+                        {"index": 1, "entries": _entries("last")},
+                    ]
+                },
+            ]
+        },
+    )
+
+    assert st.open_tabs(p) == [
+        {"url": "https://example.org/a3", "title": "A3"},
+        {"url": "https://example.org/b2", "title": "B2"},
+        {"url": "https://example.org/c1", "title": "C1"},
+        {"url": "https://example.org/untitled", "title": ""},
+        {"url": "https://example.org/null", "title": ""},
+        {"url": "https://example.org/last", "title": "LAST"},
+    ]
+
+
+def test_windows_and_tabs_that_are_missing_or_null_are_empty(tmp_path):
+    for session in ({}, {"windows": None}, {"windows": []}):
+        assert st.open_tabs(_session_file(tmp_path, session)) == [], session
+    for window in ({}, {"tabs": None}, {"tabs": []}):
+        session = {"windows": [window, {"tabs": [{"index": 1, "entries": _entries("x")}]}]}
+        assert st.open_tabs(_session_file(tmp_path, session)) == [
+            {"url": "https://example.org/x", "title": "X"}
+        ], window
+
+
+def test_an_unreadable_store_is_no_tabs_and_a_readable_one_is_read(tmp_path):
+    """A store being rewritten under us is normal: no tabs, not an error."""
+    good = _session_file(tmp_path, {"windows": [{"tabs": [{"entries": _entries("ok")}]}]})
+    # Positive control in the same test.
+    assert st.open_tabs(good) == [{"url": "https://example.org/ok", "title": "OK"}]
+
+    half = tmp_path / "half.jsonlz4"
+    half.write_bytes(_mozlz4(_seq(b'{"windows": [{"ta'), 17))
+    assert st.open_tabs(half) == []
+
+    not_moz = tmp_path / "plain.json"
+    not_moz.write_bytes(b'{"windows": []}')
+    assert st.open_tabs(not_moz) == []
+
+    assert st.open_tabs(tmp_path / "missing.jsonlz4") == []
+
+
+def test_with_no_path_the_live_store_is_read(tmp_path, monkeypatch):
+    p = _session_file(tmp_path, {"windows": [{"tabs": [{"entries": _entries("live")}]}]})
+    monkeypatch.setattr(st, "session_store_path", lambda: p)
+    assert st.open_tabs() == [{"url": "https://example.org/live", "title": "LIVE"}]
+    assert st.open_tabs(None) == [{"url": "https://example.org/live", "title": "LIVE"}]
+
+    # A path given is read instead of the live store.
+    other = tmp_path / "other"
+    other.mkdir()
+    q = _session_file(other, {"windows": [{"tabs": [{"entries": _entries("given")}]}]})
+    assert st.open_tabs(q) == [{"url": "https://example.org/given", "title": "GIVEN"}]
+
+    monkeypatch.setattr(st, "session_store_path", lambda: None)
+    assert st.open_tabs() == []
