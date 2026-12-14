@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite ui` can no longer be framed by another website.** The page
+  did not tell the browser it may not be embedded, so a site open in the
+  same browser could load the UI inside a frame, where its one-click buttons
+  (Confirm, This is mine, Skip, Apply) could be clicked by a user who
+  believed they were clicking the other site. The page now carries
+  `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors
+  'none'`, and opening it directly works as before.
 - **A figure whose title or citation holds a Unicode line separator stays
   filed.** The manifest is one record per line, and figcite read it back by
   splitting at every kind of line break Python knows, including U+2028,
