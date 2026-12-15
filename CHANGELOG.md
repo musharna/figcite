@@ -18,6 +18,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   then raised RegistrationError; and `mplhook.savefig(fig, "out")` wrote
   `out.png` and then failed with FileNotFoundError. Each now files (or, for
   a vector format, passes through) the file matplotlib actually wrote.
+- **`figcite.mplhook.install()` is safe to call from several threads.** Two
+  installs racing could store the patch as "the original" savefig, after
+  which every `fig.savefig` recursed until RecursionError; and a save
+  running while another thread called `uninstall()` raised and wrote
+  nothing. Both now save normally. The `savefig()` helper also closes the
+  figure it hashes instead of leaving the handle open until garbage
+  collection.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
