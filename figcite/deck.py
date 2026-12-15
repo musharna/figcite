@@ -324,6 +324,24 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
     return made
 
 
+def _credit_line(n: int, rec: Record, allow_unconfirmed: bool) -> str:
+    """Credits entry `n`, written from `rec`."""
+    if rec.confirmed or allow_unconfirmed:
+        line = f"[{n}] {rec.display()}"
+        # A license read off an unconfirmed source is unreliable too,
+        # so it only ships alongside a citation we are willing to print.
+        if rec.license_url:
+            line += f"  License: {rec.license_url} ({rec.reuse})"
+        elif rec.reuse and rec.reuse != "unknown":
+            line += f"  Reuse: {rec.reuse}"
+        return line
+    # The candidate name is deliberately withheld from the deck: a
+    # deck gets presented and forwarded, and a labelled guess still
+    # reads as an attribution once it is on a screen. It stays
+    # visible in `figcite pending` and in the manifest.
+    return f"[{n}] SOURCE UNCONFIRMED — resolve with `figcite pending` before this deck leaves your hands"
+
+
 def apply(
     pptx_path: str | Path,
     out_path: str | Path,
@@ -342,6 +360,7 @@ def apply(
     removed = _drop_existing_figcite_shapes(prs)
 
     numbering: dict[str, int] = {}
+    credited: dict[str, Record] = {}  # key -> the record its entry is written from
     entry_counts: dict[int, int] = {}
     entries: list[str] = []
     rows: list[dict] = []
@@ -380,24 +399,13 @@ def apply(
             if key not in numbering:
                 numbering[key] = next_n
                 next_n += 1
-                if rec.confirmed or allow_unconfirmed:
-                    line = f"[{numbering[key]}] {rec.display()}"
-                    # A license read off an unconfirmed source is unreliable too,
-                    # so it only ships alongside a citation we are willing to print.
-                    if rec.license_url:
-                        line += f"  License: {rec.license_url} ({rec.reuse})"
-                    elif rec.reuse and rec.reuse != "unknown":
-                        line += f"  Reuse: {rec.reuse}"
-                else:
-                    # The candidate name is deliberately withheld from the deck: a
-                    # deck gets presented and forwarded, and a labelled guess still
-                    # reads as an attribution once it is on a screen. It stays
-                    # visible in `figcite pending` and in the manifest.
-                    line = (
-                        f"[{numbering[key]}] SOURCE UNCONFIRMED — resolve with "
-                        f"`figcite pending` before this deck leaves your hands"
-                    )
-                entries.append(line)
+                credited[key] = rec
+            elif rec.confirmed and not credited[key].confirmed:
+                # The entry is about the SOURCE. Once any figure of it is
+                # confirmed the citation may be printed, whichever slide that
+                # figure is on: taking the first figure met withheld it when an
+                # unconfirmed (e.g. perceptually matched) copy came first.
+                credited[key] = rec
             n = numbering[key]
             entry_counts[n] = entry_counts.get(n, 0) + 1
 
@@ -426,10 +434,11 @@ def apply(
                 }
             )
 
-    entries = [
-        e + (f"  ({entry_counts.get(i + 1, 1)} figures)" if entry_counts.get(i + 1, 1) > 1 else "")
-        for i, e in enumerate(entries)
-    ]
+    for key, n in numbering.items():
+        line = _credit_line(n, credited[key], allow_unconfirmed)
+        if entry_counts[n] > 1:
+            line += f"  ({entry_counts[n]} figures)"
+        entries.append(line)
     missing_note = ""
     if missing:
         uniq = sorted(set(missing))

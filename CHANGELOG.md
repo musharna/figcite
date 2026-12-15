@@ -23,6 +23,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   slide. A caption grouped with its figure (select both, Ctrl+G) survived,
   and the figure carried two captions, the old one still saying whatever
   the record said last time.
+- **A source you confirmed is credited whichever slide comes first.** When
+  a deck showed two figures from one paper, one confirmed and one matched
+  only perceptually (a recompressed copy is always reported unconfirmed),
+  the credits entry was written from whichever came first. With the
+  unconfirmed one first, the entry read "SOURCE UNCONFIRMED" while the
+  confirmed figure's caption printed the citation under the same number.
+  The entry now prints the citation once any figure of that source is
+  confirmed; each figure's own caption still says what is known of it.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
