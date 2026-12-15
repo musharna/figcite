@@ -19,6 +19,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   recovered citation was the Python literal `b'M\xc3\xbcller 2020'`, and
   that is what the credits listed. It now reads `Müller 2020`. A tag
   holding a number is no longer taken for a citation.
+- **A failed tag no longer empties the file it was writing.** Saving a
+  record beside an image (`<image>.figcite.json`) emptied the old sidecar
+  before the new one was ready, so a record that could not be written left
+  the image with none. Writing the image itself had the same flaw: tagging
+  a transparent figure to a `.jpg` name was refused only after the file at
+  that name, the source itself when `-o` named it, had been emptied. Both
+  are now written to a temporary file and moved into place, so a failure
+  leaves the old file as it was.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

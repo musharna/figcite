@@ -16,6 +16,8 @@ import hashlib
 import io
 import json
 import os
+import secrets
+import stat
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -295,36 +297,43 @@ def _xmp_packet(rec: Record) -> str:
 
 
 def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record:
-    """Write the record into the image file. Returns rec with sha/dhash of the OUTPUT."""
-    im = Image.open(src)
-    fmt = (im.format or "").upper()
+    """Write the record into the image file. Returns rec with sha/dhash of the OUTPUT.
+
+    The image is encoded in memory and then replaces `dst` whole: Pillow
+    opens its output for writing before it encodes, so a save that failed
+    (a mode the format cannot hold) left whatever was at `dst` -- the source
+    itself, when `-o` names it -- as zero bytes.
+    """
     dst = str(dst)
+    out = io.BytesIO()
+    with Image.open(src) as im:
+        fmt = (im.format or "").upper()
+        if fmt == "PNG" or dst.lower().endswith(".png"):
+            meta = PngImagePlugin.PngInfo()
+            meta.add_text(TEXT_KEY, rec.to_json())
+            if rec.doi_url or rec.url:
+                meta.add_text("Source", rec.doi_url or rec.url or "")
+            if rec.citation:
+                meta.add_text("Copyright", rec.citation)
+            if rec.title:
+                meta.add_text("Title", rec.title)
+            meta.add_itxt(XMP_KEY, _xmp_packet(rec))
+            im.save(out, "PNG", pnginfo=meta)
+        elif fmt in ("JPEG", "JPG") or dst.lower().endswith((".jpg", ".jpeg")):
+            exif = im.getexif()
+            # As UTF-8 bytes: Pillow writes a `str` EXIF value as ASCII with
+            # "replace", so `Müller` was stored as `M?ller`. Cut by characters
+            # first, so the cut never splits a character's bytes.
+            exif[EXIF_IMAGE_DESCRIPTION] = (rec.citation or rec.short_cite)[:900].encode("utf-8")
+            exif[EXIF_COPYRIGHT] = (rec.citation or "")[:900].encode("utf-8")
+            im.save(out, "JPEG", exif=exif.tobytes(), quality=95, subsampling=0)
+        else:
+            # Anything else gets converted to PNG so it can carry metadata at all.
+            dst = os.path.splitext(dst)[0] + ".png"
+            return embed_image(im, dst, rec)
 
-    if fmt == "PNG" or dst.lower().endswith(".png"):
-        meta = PngImagePlugin.PngInfo()
-        meta.add_text(TEXT_KEY, rec.to_json())
-        if rec.doi_url or rec.url:
-            meta.add_text("Source", rec.doi_url or rec.url or "")
-        if rec.citation:
-            meta.add_text("Copyright", rec.citation)
-        if rec.title:
-            meta.add_text("Title", rec.title)
-        meta.add_itxt(XMP_KEY, _xmp_packet(rec))
-        im.save(dst, "PNG", pnginfo=meta)
-    elif fmt in ("JPEG", "JPG") or dst.lower().endswith((".jpg", ".jpeg")):
-        exif = im.getexif()
-        # As UTF-8 bytes: Pillow writes a `str` EXIF value as ASCII with
-        # "replace", so `Müller` was stored as `M?ller`. Cut by characters
-        # first, so the cut never splits a character's bytes.
-        exif[EXIF_IMAGE_DESCRIPTION] = (rec.citation or rec.short_cite)[:900].encode("utf-8")
-        exif[EXIF_COPYRIGHT] = (rec.citation or "")[:900].encode("utf-8")
-        im.save(dst, "JPEG", exif=exif.tobytes(), quality=95, subsampling=0)
-    else:
-        # Anything else gets converted to PNG so it can carry metadata at all.
-        dst = os.path.splitext(dst)[0] + ".png"
-        return embed_image(im, dst, rec)
-
-    blob = open(dst, "rb").read()
+    blob = out.getvalue()
+    _replace_with(dst, blob)
     rec.sha256 = sha256_bytes(blob)
     rec.dhash = dhash_bytes(blob)
     write_sidecar(dst, rec)
@@ -435,10 +444,46 @@ def sidecar_path(image_path: str | os.PathLike) -> str:
 
 
 def write_sidecar(image_path: str | os.PathLike, rec: Record) -> str:
+    """Write `rec` beside the image, replacing any sidecar there whole.
+
+    The record is serialised before the file is touched: `source_detail` is
+    free-form, and a value json cannot encode raised AFTER `open(p, "w")` had
+    already truncated the previous sidecar, so the image was left with no
+    record at all.
+    """
     p = sidecar_path(image_path)
-    with open(p, "w", encoding="utf-8") as fh:
-        fh.write(rec.to_json())
+    _replace_with(p, rec.to_json().encode("utf-8"))
     return p
+
+
+def _replace_with(path: str, data: bytes) -> None:
+    """Make the file at `path` hold `data`, or leave it as it was.
+
+    Written to a fresh file in the same directory, then renamed over `path`,
+    which is atomic on one filesystem; a failure at any step removes the
+    temporary file and leaves `path` untouched. A file being replaced keeps
+    its permission bits, as truncating it in place did.
+    """
+    tmp = os.path.join(
+        os.path.dirname(os.path.abspath(path)),
+        f".{os.path.basename(path)}.{secrets.token_hex(6)}.tmp",
+    )
+    try:
+        keep_mode: Optional[int] = stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        keep_mode = None
+    try:
+        with open(tmp, "xb") as fh:
+            fh.write(data)
+        if keep_mode is not None:
+            os.chmod(tmp, keep_mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def read_sidecar(image_path: str | os.PathLike) -> Optional[Record]:
