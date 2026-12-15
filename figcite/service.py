@@ -240,15 +240,19 @@ def dismiss(ref: str, *, reason: str) -> Record:
         # Optional would make the empty reason the path of least resistance,
         # and an unexplained dismissal is indistinguishable from a misfire.
         raise ValueError("a dismissal needs a reason: say why this is not attributable")
-    target = _filed_record(ref)
-    if target.confirmed:
-        raise ValueError(
-            f"{ref} is already confirmed as {target.citation or target.doi!r}; "
-            "dismissing it would discard a citation someone accepted"
-        )
-    rec = Record.from_dict(asdict(target))
-    rec.dismissed = reason.strip()
+    # Read, check and write under one hold of the lock. Checked before it and
+    # written inside it, a confirm another thread landed in between was
+    # overwritten by this stale, unconfirmed copy: the very "citation someone
+    # accepted" the check is there to keep. Nothing here is slow.
     with _WRITE_LOCK:
+        target = _filed_record(ref)
+        if target.confirmed:
+            raise ValueError(
+                f"{ref} is already confirmed as {target.citation or target.doi!r}; "
+                "dismissing it would discard a citation someone accepted"
+            )
+        rec = Record.from_dict(asdict(target))
+        rec.dismissed = reason.strip()
         store.put(rec)
     return rec
 
@@ -281,10 +285,10 @@ def dismissed_items() -> list[PendingItem]:
 
 def undismiss(ref: str) -> Record:
     """Return a dismissed capture to the queue. Dismissal is recoverable."""
-    target = _filed_record(ref)
-    rec = Record.from_dict(asdict(target))
-    rec.dismissed = ""
-    with _WRITE_LOCK:
+    with _WRITE_LOCK:  # one hold for read and write, as in `dismiss`
+        target = _filed_record(ref)
+        rec = Record.from_dict(asdict(target))
+        rec.dismissed = ""
         store.put(rec)
     return rec
 
