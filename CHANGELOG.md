@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite audit` and `apply` on a PDF no longer leave it open when the
+  record store cannot be read.** The PDF was opened before the store was
+  read, outside the step that closes it, so a store read that failed left
+  the document open (on Windows, locked against saving) until figcite
+  exited. The store is now read first.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

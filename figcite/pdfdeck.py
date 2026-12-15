@@ -120,8 +120,11 @@ def match_image(
 
 
 def audit(pdf_path: str | Path, min_inches: float = 1.0) -> dict:
-    doc = fitz.open(str(pdf_path))
+    # The store is read before the PDF is opened: a store that cannot be read
+    # raised between the two, outside the `try` that closes the document, and
+    # left the user's PDF open (on Windows, locked) until the process exited.
     manifest = store.all_records()
+    doc = fitz.open(str(pdf_path))
     rows: list[dict] = []
     try:
         for im in iter_pdf_images(doc):
@@ -166,8 +169,8 @@ def apply(
     min_inches: float = 1.0,
 ) -> dict:
     """Stamp captions + a credits page onto an exported PDF."""
+    manifest = store.all_records()  # before the open; see `audit`
     doc = fitz.open(str(pdf_path))
-    manifest = store.all_records()
     numbering: dict[str, int] = {}
     entry_counts: dict[int, int] = {}
     entries: list[str] = []
