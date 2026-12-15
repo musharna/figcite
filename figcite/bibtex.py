@@ -198,9 +198,9 @@ def records_to_bibtex(records: Iterable[Record], *, include_unconfirmed: bool = 
     # whichever of its figures comes first. Written from the first alone, the
     # RETRACTED note (looked up when that figure was captured) and the
     # UNCONFIRMED label changed with the order of the slides.
-    cited = [r for r in records if r.doi and r.source_kind != "generated"]
-    retracted = {r.doi.lower() for r in cited if r.retracted}
-    confirmed = {r.doi.lower() for r in cited if r.confirmed}
+    cited = [(r.doi.lower(), r) for r in records if r.doi and r.source_kind != "generated"]
+    retracted = {doi for doi, r in cited if r.retracted}
+    confirmed = {doi for doi, r in cited if r.confirmed}
 
     for rec in records:
         if rec.source_kind == "generated":
