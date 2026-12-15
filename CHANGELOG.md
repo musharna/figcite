@@ -29,6 +29,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "Logistical coordination and management", became two authors, and when it
   was the first author ghostcite compared the wrong surname. That word is now
   braced (`{and}`); no other name is changed.
+- **A work several figures came from carries a retraction any of them
+  recorded.** `figcite bib` writes one entry per work, and wrote it from
+  whichever figure came first, so if that figure was captured before
+  CrossRef flagged the work and a later one after, the RETRACTED note was
+  left out, or not, depending on the order of the slides. Likewise, with
+  `--include-unconfirmed`, a work one figure had been confirmed for was
+  labelled "UNCONFIRMED figure-to-DOI link" when an unconfirmed figure of it
+  came first. Both are now decided by all of the work's figures.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

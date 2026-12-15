@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -191,9 +192,17 @@ def records_to_bibtex(records: Iterable[Record], *, include_unconfirmed: bool = 
     unconfirmed = 0
     own_work = 0
 
+    records = [r for r in records if r is not None]
+    # Whether CrossRef flags a work as retracted, and whether a human tied ANY
+    # figure to it, are facts about the work, so its one entry carries them
+    # whichever of its figures comes first. Written from the first alone, the
+    # RETRACTED note (looked up when that figure was captured) and the
+    # UNCONFIRMED label changed with the order of the slides.
+    cited = [r for r in records if r.doi and r.source_kind != "generated"]
+    retracted = {r.doi.lower() for r in cited if r.retracted}
+    confirmed = {r.doi.lower() for r in cited if r.confirmed}
+
     for rec in records:
-        if rec is None:
-            continue
         if rec.source_kind == "generated":
             own_work += 1
             continue
@@ -203,9 +212,11 @@ def records_to_bibtex(records: Iterable[Record], *, include_unconfirmed: bool = 
         if not rec.confirmed and not include_unconfirmed:
             unconfirmed += 1
             continue
-        if rec.doi.lower() in seen_doi:
+        doi = rec.doi.lower()
+        if doi in seen_doi:
             continue  # one entry per work, however many figures came from it
-        seen_doi.add(rec.doi.lower())
+        seen_doi.add(doi)
+        rec = replace(rec, confirmed=doi in confirmed, retracted=doi in retracted)
         entries.append(entry(rec, cite_key(rec, taken)))
 
     header = (

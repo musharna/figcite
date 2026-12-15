@@ -22,6 +22,7 @@ in `test_ghostcite_reads_back_every_entry` when ghostcite is installed.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -302,3 +303,56 @@ def test_ghostcite_reads_back_every_entry():
     assert by_doi["10.1/tm"].claimed_first_author == "management"
     assert by_doi["10.1/last"].claimed_first_author == "Harris"
     assert by_doi["10.1/close-open"].claimed_title.startswith("a \\textbraceright{} b")
+
+
+# ----------------------------------------- one work cited by several figures
+
+
+def test_a_retraction_on_any_figure_of_a_work_reaches_its_entry():
+    """Two figures from one paper, looked up in CrossRef on either side of its
+    retraction: the entry was written from whichever came first, so the
+    RETRACTED note depended on the order of the slides."""
+    before, after = _rec(retracted=False), _rec(retracted=True)
+    for recs in ([before, after], [after, before]):
+        got = read_bib(bibtex.records_to_bibtex(recs)["bibtex"])
+        assert len(got) == 1
+        assert got[0]["note"] == "CrossRef flags this work as RETRACTED"
+    # Positive control: a work no figure flags carries no note.
+    assert "note" not in read_bib(bibtex.records_to_bibtex([before, before])["bibtex"])[0]
+
+
+def test_a_retraction_seen_only_on_an_unconfirmed_figure_still_reaches_the_entry():
+    """Retraction is CrossRef's fact about the DOI; it does not depend on
+    whether a human confirmed which figure came from it."""
+    rep = bibtex.records_to_bibtex([_rec(), _rec(confirmed=False, retracted=True)])
+    assert rep["included"] == 1 and rep["skipped_unconfirmed"] == 1
+    assert read_bib(rep["bibtex"])[0]["note"] == "CrossRef flags this work as RETRACTED"
+
+
+def test_a_work_one_figure_confirmed_is_not_labelled_unconfirmed():
+    """With --include-unconfirmed, a work whose first figure was unconfirmed and
+    whose second was confirmed was labelled "UNCONFIRMED figure-to-DOI link";
+    in the other order it was not."""
+    unconf, conf = _rec(confirmed=False), _rec(confirmed=True)
+    for recs in ([unconf, conf], [conf, unconf]):
+        got = read_bib(bibtex.records_to_bibtex(recs, include_unconfirmed=True)["bibtex"])
+        assert len(got) == 1 and "note" not in got[0], got
+    # Positive control: a work no figure confirmed keeps its label.
+    got = read_bib(bibtex.records_to_bibtex([unconf, unconf], include_unconfirmed=True)["bibtex"])
+    assert got[0]["note"] == "UNCONFIRMED figure-to-DOI link"
+
+
+def test_records_given_as_a_one_shot_iterator_are_all_read():
+    """`records` is any iterable; a generator can be read only once."""
+    recs = [_rec(doi="10.1/a"), _rec(doi="10.1/b", retracted=True), _rec(doi="10.1/a")]
+    rep = bibtex.records_to_bibtex(r for r in recs)
+    got = read_bib(rep["bibtex"])
+    assert [e["doi"] for e in got] == ["10.1/a", "10.1/b"]
+    assert [e.get("note") for e in got] == [None, "CrossRef flags this work as RETRACTED"]
+
+
+def test_the_records_handed_in_are_not_changed():
+    rec = _rec(confirmed=False)
+    twin = replace(rec, confirmed=True, retracted=True)
+    bibtex.records_to_bibtex([rec, twin], include_unconfirmed=True)
+    assert rec.confirmed is False and rec.retracted is False
