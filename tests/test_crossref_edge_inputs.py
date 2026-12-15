@@ -485,3 +485,42 @@ def test_a_public_domain_url_beside_a_licence_does_not_waive_the_licence(restric
 
 def classify(*urls: str) -> str:
     return C.classify_reuse(list(urls))[1]
+
+
+# ------------------------------------------------- paths no other test reached
+
+
+@pytest.mark.parametrize("damage", [b"{not json", b"\xff\xfe\x00", b""])
+def test_a_cache_file_that_cannot_be_read_is_asked_again_and_replaced(wire, damage):
+    """A cache file cut short by a crash, or not UTF-8, is no answer: the
+    DOI is asked for again and the file replaced with the work, which then
+    answers with nothing sent."""
+    doi = "10.5555/badger"
+    cf = C._cache_file(doi)
+    cf.parent.mkdir(parents=True)
+    cf.write_bytes(damage)
+    wire.replies = [(200, envelope(work(doi)), {})]
+
+    assert C.fetch_work(doi) == work(doi)
+    assert json.loads(cf.read_text(encoding="utf-8")) == work(doi)
+    assert C.fetch_work(doi) == work(doi)
+    assert wire.sent == [f"{WORKS}/{doi}"]
+
+
+@pytest.mark.parametrize("given", ["", "   ", None, "doi:", "https://doi.org/", " . "])
+def test_a_doi_that_is_empty_once_normalised_is_no_work_and_nothing_is_asked(wire, given):
+    """Positive control in the same test: a real DOI is asked for."""
+    assert C.fetch_work(given) is None
+    assert wire.sent == []
+    wire.replies = [(200, envelope(work("10.5555/badger")), {})]
+    assert C.fetch_work("doi:10.5555/badger") == work("10.5555/badger")
+    assert wire.sent == [f"{WORKS}/10.5555/badger"]
+
+
+def test_a_retraction_is_found_after_other_updates_and_only_a_retraction_counts():
+    corrected = {"DOI": "10.5555/x", "type": "correction"}
+    retracted = {"DOI": "10.5555/x", "type": "retraction"}
+    assert C.is_retracted({"update-to": [corrected, retracted]}) is True
+    assert C.is_retracted({"update-to": [corrected, corrected]}) is False
+    assert C.is_retracted({"update-to": None, "type": "Retraction"}) is True
+    assert C.is_retracted({"type": "journal-article"}) is False
