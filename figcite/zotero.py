@@ -365,6 +365,40 @@ def fetch_library(progress: bool = False) -> list[dict[str, Any]]:
     return out
 
 
+# A lone surrogate is legal in JSON ("\ud83d") and in a Python str, but UTF-8
+# has no encoding for one; `json.dumps(ensure_ascii=False)` leaves it raw.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _snapshot_text(payload: dict) -> str:
+    """The snapshot as JSON text that UTF-8 can always encode.
+
+    Text is written as it is, not as `\\u` escapes, except a lone surrogate,
+    which is written as its escape and so reads back as the same string. A
+    surrogate can only occur inside a JSON string, where the escape is valid.
+    """
+    text = json.dumps(payload, ensure_ascii=False)
+    return _LONE_SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Replace `path` with `text`, or leave it as it was.
+
+    Written beside it and renamed over it, so neither a reader nor a write
+    that fails partway (a full disk) ever meets a truncated snapshot.
+    """
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
+    try:
+        with open(tmp, "x", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def sync(progress: bool = False) -> dict:
     """Refresh the local snapshot. Returns a summary."""
     _, lib, typ = credentials()
@@ -375,7 +409,7 @@ def sync(progress: bool = False) -> dict:
         "library": f"{typ}s/{lib}",
         "items": items,
     }
-    _cache_file(lib, typ).write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    _write_whole(_cache_file(lib, typ), _snapshot_text(payload))
     return {
         "items": len(items),
         "with_doi": sum(1 for i in items if i["doi"]),
