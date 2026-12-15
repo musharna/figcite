@@ -14,6 +14,7 @@ exists, and here it is the only layer left.
 from __future__ import annotations
 
 import csv
+import functools
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -300,6 +301,7 @@ def _fit_textbox(
     layout.
     """
     text = " ".join(text.split())
+    fontname = _font_for(page, text, fontname)
     fs = fontsize
     while fs >= min_fontsize:
         rc = page.insert_textbox(rect, text, fontsize=fs, fontname=fontname, color=color)
@@ -309,6 +311,37 @@ def _fit_textbox(
     raise ValueError(
         f"text does not fit in {rect.height:.0f}pt even at {min_fontsize}pt: {text[:60]!r}"
     )
+
+
+@functools.lru_cache(maxsize=None)
+def _font(name: str):
+    return fitz.Font(name)
+
+
+def _font_for(page, text: str, fontname: str) -> str:
+    """The font name to draw `text` with on `page`, embedding one if it must.
+
+    A built-in name (`helv`, `hebo`) is written as a simple font in a Latin-1
+    encoding, and `insert_textbox` turns every other character into "?": an
+    en dash in a page range, the Greek in "TGF-β", a curly quote, this
+    module's own em dashes, an author's name in Cyrillic or Chinese. Text
+    within Latin-1 keeps the built-in font, as before. Other text is drawn
+    with the same face embedded whole (Nimbus Sans, which has Greek, Cyrillic
+    and typographic punctuation), or, when that face lacks a character MuPDF's
+    CJK fallback has, with that fallback. An embedded font is added to the
+    document once and shared by every page that uses it; the CJK one is about
+    3.5 MB, paid only by a PDF whose credits need it.
+    """
+    if all(ord(c) <= 0xFF for c in text):
+        return fontname
+    font = _font(fontname)
+    missing = [c for c in text if not font.has_glyph(ord(c))]
+    if missing and any(_font("cjk").has_glyph(ord(c)) for c in missing):
+        name, font = "figcite-cjk", _font("cjk")
+    else:
+        name = f"figcite-{fontname}"
+    page.insert_font(fontname=name, fontbuffer=font.buffer)
+    return name
 
 
 def _caption(page, rect, text: str) -> None:

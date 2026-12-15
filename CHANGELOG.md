@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **Captions and credits on a PDF keep every character of a citation.**
+  They were drawn in a font that carries only Latin-1, and every other
+  character came out as "?": the en dash of a page range ("1?9"), the Greek
+  of "TGF-β", curly quotes, the em dash in figcite's own SOURCE UNCONFIRMED
+  and RETRACTED lines, and whole author names in Cyrillic or Chinese. Such
+  text is now drawn with a font that has the characters, embedded in the
+  output PDF (once, however many pages use it). Text within Latin-1 is
+  drawn exactly as before. A PDF whose credits need Chinese, Japanese or
+  Korean characters grows by about 3.5 MB for the font.
 - **`figcite apply` on a PDF credits a confirmed and an unconfirmed figure
   of one paper apart.** Credits were shared by DOI alone, so whichever
   figure came first wrote the credit for both: a confirmed figure's caption
