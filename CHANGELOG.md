@@ -13,6 +13,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   every lookup behind it fail with "Invalid value NaN (not a number)". It
   is now read as a header that is not a number, and figcite waits the
   usual 2 seconds before asking again.
+- **Lookups made at the same moment are spaced like any others.** Two
+  confirms clicked together in `figcite ui` reached CrossRef in the same
+  instant, past the one-a-second spacing that keeps CrossRef from refusing
+  them; and a lookup that timed out did not count, so the next one went out
+  at once. Every CrossRef request now waits its turn.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -39,16 +40,35 @@ class LookupUnavailable(RuntimeError):
 # list blows straight through it and every 429 would read as "no DOI".
 _MIN_INTERVAL = float(os.environ.get("FIGCITE_CROSSREF_MIN_INTERVAL", "1.05"))
 _last_call = 0.0
+# `figcite ui` runs lookups on a ThreadingHTTPServer's threads, with no lock
+# of its own around them (web.py, round-4 I1). Reading `_last_call`, waiting
+# and sending is a check-then-act on a module global: without this lock two
+# threads both read the old time and send together. Held across the 429
+# back-off too, since nothing else may be sent while CrossRef asks for quiet.
+_throttle_lock = threading.Lock()
+
+
+def _get_recorded(url: str, timeout: Any, **kw):
+    """`requests.get`, with the time it ended recorded as the last call even
+    when it raised: CrossRef may have received a request that timed out."""
+    global _last_call
+    try:
+        return requests.get(url, timeout=timeout, **kw)
+    finally:
+        _last_call = time.monotonic()
 
 
 def throttled_get(url: str, **kw):
-    global _last_call
+    with _throttle_lock:
+        return _throttled_get(url, **kw)
+
+
+def _throttled_get(url: str, **kw):
     timeout = kw.pop("timeout", TIMEOUT)  # a hung CrossRef socket must not hang the watcher
     wait = _MIN_INTERVAL - (time.monotonic() - _last_call)
     if wait > 0:
         time.sleep(wait)
-    r = requests.get(url, timeout=timeout, **kw)
-    _last_call = time.monotonic()
+    r = _get_recorded(url, timeout=timeout, **kw)
     if r.status_code == 429:
         delay = 2.0
         try:
@@ -60,8 +80,7 @@ def throttled_get(url: str, **kw):
         if math.isnan(delay):
             delay = 2.0
         time.sleep(min(max(delay, 1.0), 15.0))
-        r = requests.get(url, timeout=timeout, **kw)
-        _last_call = time.monotonic()
+        r = _get_recorded(url, timeout=timeout, **kw)
     return r
 
 

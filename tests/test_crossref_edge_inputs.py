@@ -149,3 +149,81 @@ def test_a_retry_after_that_is_not_a_number_backs_off_the_default_two_seconds(
     assert C.throttled_get(f"{WORKS}/10.5555/a").status_code == 200
     assert clock.naps == [2.0, 3.0]
     assert wire.sent == [f"{WORKS}/10.5555/a"] * 4
+
+
+def test_two_threads_asking_at_once_are_still_spaced_by_the_minimum_interval(monkeypatch):
+    """`figcite ui` serves on a `ThreadingHTTPServer`, and its confirm route
+    reaches CrossRef with no lock (web.py, round-4 I1), so two lookups can
+    run at once. `throttled_get` read `_last_call`, slept, sent, and only
+    then wrote `_last_call`: a check-then-act on a module global. Both
+    threads read the old value, neither slept, and the two requests left
+    together, the burst the spacing exists to prevent ("every 429 would read
+    as 'no DOI'").
+
+    Real threads, the real clock, and a request that takes 50 ms to answer:
+    the assertion is only a lower bound on the gap between the two sends,
+    which no slow host can break. Positive control in the same test: both
+    requests are sent and both answered.
+    """
+    import threading
+    import time
+
+    interval = 0.3
+    monkeypatch.setattr(C, "_MIN_INTERVAL", interval)
+    monkeypatch.setattr(C, "_last_call", 0.0)
+    sent_at: list[float] = []
+
+    def send(adapter, request, **kwargs):
+        sent_at.append(time.monotonic())
+        time.sleep(0.05)  # the request's own round trip, not a wait for state
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b"{}"
+        response.request = request
+        return response
+
+    monkeypatch.setattr(HTTPAdapter, "send", send)
+    start = threading.Barrier(2)
+    codes: list[int] = []
+
+    def ask() -> None:
+        start.wait()
+        codes.append(C.throttled_get(f"{WORKS}/10.5555/a").status_code)
+
+    threads = [threading.Thread(target=ask) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert codes == [200, 200]
+    assert len(sent_at) == 2
+    assert sent_at[1] - sent_at[0] >= interval, (
+        f"two requests left {sent_at[1] - sent_at[0]:.3f}s apart"
+    )
+
+
+def test_a_request_that_raised_still_counts_toward_the_spacing(wire, clock):
+    """`_last_call` was written only after `requests.get` returned, so a
+    request that timed out (which CrossRef may well have received) left the
+    clock where it was, and the next call went out at once. `url_to_doi`
+    tries its candidates back to back, so a timeout on one sent the next
+    with no spacing at all.
+
+    The stand-in clock does not move during the failed request, so the next
+    call must nap the whole interval. Positive control in the same test: a
+    call made after the interval has passed naps nothing.
+    """
+    wire.replies = [requests.ConnectTimeout("timed out"), (200, b"{}", {}), (200, b"{}", {})]
+
+    with pytest.raises(requests.ConnectTimeout):
+        C.throttled_get(f"{WORKS}/10.5555/a")
+    assert clock.naps == []
+
+    assert C.throttled_get(f"{WORKS}/10.5555/b").status_code == 200
+    assert clock.naps == [1.05]
+
+    clock.now += 5
+    assert C.throttled_get(f"{WORKS}/10.5555/c").status_code == 200
+    assert clock.naps == [1.05]
+    assert wire.sent == [f"{WORKS}/10.5555/{x}" for x in "abc"]
