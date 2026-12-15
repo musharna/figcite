@@ -499,7 +499,12 @@ def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
         "sha256",
         "captured_local",
     ]
-    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
+    # A record's text came from a file figcite may not have written: JSON can
+    # spell a lone surrogate (as `os.fsdecode` makes of a non-UTF-8 name),
+    # which strict UTF-8 refuses, failing the whole `apply` after the deck was
+    # saved. `backslashreplace` writes it as `\udcff`, which in the JSON is
+    # that character's own escape, so the record reads back exactly.
+    with open(csv_path, "w", newline="", encoding="utf-8", errors="backslashreplace") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
         for r in rows:
@@ -523,7 +528,7 @@ def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
                     "captured_local": getattr(rec, "captured_local", "") or "",
                 }
             )
-    with open(json_path, "w", encoding="utf-8") as fh:
+    with open(json_path, "w", encoding="utf-8", errors="backslashreplace") as fh:
         json.dump(
             [
                 {

@@ -45,6 +45,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   and body were written with a negative width or height, which the
   PowerPoint file format does not allow. They are now never smaller than
   zero.
+- **One picture with unwritable text no longer fails `apply`'s manifest.**
+  A record read from a picture's embedded metadata can hold a character
+  UTF-8 cannot encode (a lone surrogate, which is also how Python spells a
+  file name that is not UTF-8). The cited deck was saved, then writing the
+  manifest failed with a UnicodeEncodeError and left the `.json` cut off.
+  Such a character is now written as a `\udcff`-style escape, which the
+  JSON reads back as the same character.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
