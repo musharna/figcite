@@ -89,8 +89,16 @@ def save_credentials(api_key: str, library_id: str, library_type: str = "user") 
         raise ValueError(f"library type must be 'user' or 'group', got {library_type!r}")
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     # Create with the right mode from the outset; writing then chmod-ing leaves
-    # a window where the key is readable.
-    fd = os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # a window where the key is readable. `os.open`'s mode applies only to a
+    # file it creates, so an existing (perhaps loosened) file is tightened
+    # through the descriptor BEFORE it is truncated and written.
+    fd = os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        os.ftruncate(fd, 0)
+    except BaseException:
+        os.close(fd)
+        raise
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(
             {
@@ -117,7 +125,26 @@ def _from_file() -> tuple[Optional[str], Optional[str], Optional[str]]:
         d = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except Exception as e:
         raise NotConfigured(f"could not read {CONFIG_FILE}: {e}") from e
-    return d.get("api_key"), d.get("library_id"), d.get("library_type")
+    # Parsing is not the only way a hand-edited file goes wrong: a list, or a
+    # number where a string belongs, must be "not configured" too, not an
+    # AttributeError out of `configured()` and `resolve()`.
+    if not isinstance(d, dict):
+        raise NotConfigured(
+            f"{CONFIG_FILE} holds a JSON {type(d).__name__} where an object with "
+            "api_key and library_id was expected"
+        )
+    out: list[Optional[str]] = []
+    for field in ("api_key", "library_id", "library_type"):
+        v = d.get(field)
+        # A library ID is a number, and written by hand it is written as one.
+        if field == "library_id" and type(v) is int:
+            v = str(v)
+        if v is not None and not isinstance(v, str):
+            raise NotConfigured(
+                f"{CONFIG_FILE}: {field} must be a string, not a JSON {type(v).__name__}"
+            )
+        out.append(v)
+    return out[0], out[1], out[2]
 
 
 def credentials() -> tuple[str, str, str]:
