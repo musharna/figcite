@@ -288,7 +288,11 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
         slide = prs.slides.add_slide(lay)
         made += 1
         m = Emu(int(0.6 * 914400))
-        title = slide.shapes.add_textbox(m, m, prs.slide_width - 2 * m, Emu(int(0.7 * 914400)))
+        # An extent is ST_PositiveCoordinate (never below 0); on a slide
+        # narrower than the two margins, or shorter than the body's top and
+        # bottom margins, the fixed layout came out negative and invalid.
+        width = Emu(max(0, prs.slide_width - 2 * m))
+        title = slide.shapes.add_textbox(m, m, width, Emu(int(0.7 * 914400)))
         title.name = f"{CREDITS_MARKER}-{ci}"
         tp = title.text_frame.paragraphs[0]
         tr = tp.add_run()
@@ -299,8 +303,8 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
         body = slide.shapes.add_textbox(
             m,
             m + Emu(int(0.9 * 914400)),
-            prs.slide_width - 2 * m,
-            prs.slide_height - m - Emu(int(1.5 * 914400)),
+            width,
+            Emu(max(0, prs.slide_height - m - Emu(int(1.5 * 914400)))),
         )
         body.name = f"{CREDITS_MARKER}-body-{ci}"
         tf = body.text_frame

@@ -40,6 +40,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   cited deck's directory was created if missing, but the manifest's was
   not, so `--manifest build/credits/talk` on a fresh checkout failed with
   "No such file or directory" after the deck had already been written.
+- **The credits slide of a very small deck is a valid file.** On a slide
+  narrower than 1.2 in or shorter than 2.1 in, the credits slide's title
+  and body were written with a negative width or height, which the
+  PowerPoint file format does not allow. They are now never smaller than
+  zero.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
