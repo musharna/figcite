@@ -122,7 +122,11 @@ def crop(
                 raise ValueError(
                     f"image index {image_index} out of range ({len(infos)} images on page {page})"
                 )
-            clip = fitz.Rect(infos[image_index]["bbox"])
+            # `get_image_info` gives the bbox in the page's UNROTATED space;
+            # the clip, like `pg.rect` and --rect, is in the rotated space the
+            # reader sees. Unmapped, a crop on a /Rotate page rendered whatever
+            # lay at the unrotated coordinates. tests/test_pdfgrab_page_geometry.py
+            clip = fitz.Rect(infos[image_index]["bbox"]) * pg.rotation_matrix
         elif rect is not None:
             if frac:
                 pr = pg.rect
