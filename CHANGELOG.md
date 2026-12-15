@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite corpus build` writes only inside its image folder.** The paper
+  id from Europe PMC and the image file name from the article were joined
+  onto the image folder as they came, so one holding `..` or `/` (or, on
+  Windows, `\` or a drive's `:`) wrote the download elsewhere on disk. Such a
+  paper is now reported `failed`, naming the value refused, and the build
+  goes on to the next.
 - **`figcite corpus build` indexes every unlabelled figure of a paper.** A
   figure with no label in the article's XML (a graphical abstract, a figure
   in a box) was stored under the label "", and so was every other one in the

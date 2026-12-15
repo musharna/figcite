@@ -14,7 +14,7 @@ from __future__ import annotations
 import io
 import random
 import sqlite3
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 from PIL import Image, ImageDraw
@@ -225,3 +225,47 @@ def test_a_label_left_free_by_a_figure_with_no_image_is_used_as_it_is(library, w
     monkeypatch.setattr(pmc, "image_urls", lambda pmcid: {"f1.png": library.url(pmcid, "f1.png")})
     corpus.build(["10.1/x"])
     assert _rows(where) == [("PMC1", "Figure 1", "PMC1/f1.png")]
+
+
+# ----------------------------------------------------- paths from the network
+
+
+@pytest.mark.parametrize(
+    ("pmcid", "filename"),
+    [
+        ("../../escaped", "f.png"),  # a pmcid that climbs out of the image folder
+        ("/abs", "f.png"),
+        ("PMC1", ".."),
+        ("PMC1", "..\\..\\escaped.png"),  # Windows reads the backslash as a separator
+        ("PMC1", "C:escaped.png"),  # and this as a drive-relative path
+        ("PMC1", "f.png:stream"),  # and this as an NTFS alternate data stream
+    ],
+)
+def test_a_path_from_europe_pmc_cannot_write_outside_the_image_folder(
+    library, where, pmcid, filename
+):
+    """`pmcid` comes from Europe PMC's JSON and `filename` from the article's
+    XML, and both were joined onto IMAGE_DIR as they came. The paper that
+    carries one is failed with the reason; the paper beside it is indexed."""
+    library.paper("10.1/bad", pmcid, [("Figure 1", filename, A)])
+    library.paper("10.1/good", "PMC9", [("Figure 1", "f1.png", B)])
+    out = corpus.build(["10.1/bad", "10.1/good"])
+    assert [(o.doi, o.status) for o in out] == [("10.1/bad", "failed"), ("10.1/good", "indexed")]
+    assert "not a plain name" in out[0].detail
+    assert _rows(where) == [("PMC9", "Figure 1", "PMC9/f1.png")]
+    assert _files_outside(where["CORPUS_DIR"].parent.parent, where["IMAGE_DIR"]) == []
+    assert sorted(p.name for p in where["IMAGE_DIR"].rglob("*") if p.is_file()) == ["f1.png"]
+
+
+def test_the_windows_names_refused_above_do_escape_on_windows():
+    """Why the backslash and drive cases are refused on every platform: this is
+    where the old join would have written them on Windows."""
+    root = PureWindowsPath("C:/Users/u/figcite/corpus/images")
+    assert (root / "PMC1/..\\..\\escaped.png").parent != root / "PMC1"
+    assert (root / "PMC1/C:escaped.png").drive == "C:"
+
+
+def test_a_bad_pmcid_is_refused_before_anything_is_asked_about_it(library, where):
+    library.paper("10.1/bad", "../x", [("Figure 1", "f.png", A)])
+    corpus.build(["10.1/bad"])
+    assert library.asked == []

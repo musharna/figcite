@@ -102,6 +102,21 @@ def _download(url: str) -> bytes:
     return pmc._get(url, headers={"User-Agent": pmc.USER_AGENT})
 
 
+def _plain_name(name: str, what: str) -> str:
+    """`name`, if it names one entry inside a folder on every platform figcite runs on.
+
+    The pmcid comes from Europe PMC's JSON and the file name from the
+    article's XML, and both are joined onto IMAGE_DIR (and DESCRIPTOR_DIR) to
+    say where a download is written. A "/" or ".." in either climbs out of the
+    folder; on Windows so does a "\\", and a ":" names a drive or an NTFS
+    stream. Raised as ValueError inside `build`'s per-paper boundary, so the
+    paper carrying it is reported failed and the rest of the build goes on.
+    """
+    if name in ("", ".", "..") or any(c in name for c in "/\\:\0"):
+        raise ValueError(f"refusing to store a figure under the {what} {name!r}: not a plain name")
+    return name
+
+
 def _row_label(fig: pmc.FigureRef, taken: dict[str, str]) -> str:
     """The label a figure is stored under, unique within its paper.
 
@@ -169,6 +184,7 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
         if limit is not None and indexed_papers >= limit:
             break
         try:
+            _plain_name(rec.pmcid, "pmcid")
             figures = pmc.figures_of(rec.pmcid)
             urls = pmc.image_urls(rec.pmcid)
             licence = pmc.licence_of(rec.pmcid)
@@ -177,8 +193,8 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
                 url = urls.get(fig.filename)
                 if not url:
                     continue
+                rel = f"{rec.pmcid}/{_plain_name(fig.filename, 'file name')}"
                 blob = _download(url)
-                rel = f"{rec.pmcid}/{fig.filename}"
                 dest = Path(IMAGE_DIR) / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(blob)
