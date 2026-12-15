@@ -132,6 +132,16 @@ def _has_dot_segment(doi: str) -> bool:
     return any(seg in (".", "..") for seg in doi.split("/"))
 
 
+def _is_work_for(cached: Any, doi: str) -> bool:
+    """`cached` is a CrossRef work, and the one for `doi`.
+
+    `_cache_file` names are lossy (every character outside `[a-z0-9._-]`
+    becomes `_`, and the name is cut at 180), so two DOIs can share a file;
+    the work's own `DOI` says which one it holds. DOIs are case-insensitive.
+    """
+    return isinstance(cached, dict) and str(cached.get("DOI", "")).lower() == doi.lower()
+
+
 def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     """The CrossRef work for `doi`, or None when CrossRef has none.
 
@@ -144,9 +154,11 @@ def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     cf = _cache_file(doi)
     if use_cache and cf.exists():
         try:
-            return json.loads(cf.read_text(encoding="utf-8"))
+            cached = json.loads(cf.read_text(encoding="utf-8"))
         except Exception:
-            pass
+            cached = None
+        if _is_work_for(cached, doi):
+            return cached
     try:
         r = throttled_get(
             f"https://api.crossref.org/works/{_doi_in_url(doi)}",

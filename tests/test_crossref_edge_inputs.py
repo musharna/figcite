@@ -313,3 +313,59 @@ def test_a_records_link_is_the_doi_it_names(wire):
     )
     plain = C.record_from_doi("10.5555/Plain", confirmed=True)
     assert (plain.doi, plain.url) == ("10.5555/Plain", "https://doi.org/10.5555/Plain")
+
+
+# ------------------------------------------------ fetch_work: what the cache serves
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("10.5555/a:b", "10.5555/a;b"),
+        ("10.5555/(x)y", "10.5555/<x>y"),
+        ("10.5555/" + "y" * 200 + "1", "10.5555/" + "y" * 200 + "2"),
+    ],
+    ids=["colon-vs-semicolon", "brackets", "same-first-180-characters"],
+)
+def test_a_cached_work_answers_only_for_its_own_doi(wire, first, second):
+    """`_cache_file` makes every character but letters, digits and `._-`
+    an underscore and cuts at 180, so two DOIs can share one file, and
+    `fetch_work` answered the second from the first's: a citation, a byline
+    and a licence verdict for another paper, with nothing sent.
+
+    Positive control in the same test: a DOI looked up again, in another
+    case, is answered from its own cache with nothing sent.
+    """
+    assert C._cache_file(first) == C._cache_file(second)  # the premise
+    wire.replies = [
+        (200, envelope(work(first, "First")), {}),
+        (200, envelope(work(second, "Second")), {}),
+    ]
+
+    assert C.fetch_work(first) == work(first, "First")
+    assert C.fetch_work(first.upper()) == work(first, "First")
+    assert len(wire.sent) == 1, "a warm cache was not used"
+
+    assert C.fetch_work(second) == work(second, "Second")
+    assert len(wire.sent) == 2, "another DOI's cached work was served"
+
+
+@pytest.mark.parametrize("cached", ["null", "[]", '"10.5555/badger"', "{}"])
+def test_a_cache_file_that_holds_no_work_is_asked_again(wire, cached):
+    """A cache file of `null` (what an earlier figcite wrote for a reply
+    whose `message` was null) was read back as None, CrossRef's "no such
+    work", for ever; a list or a string came back as the work itself.
+
+    A cache file that is not this DOI's work is no answer: the DOI is asked
+    for again. Positive control in the same test: the answer is the work,
+    and it is then served from the cache with nothing sent.
+    """
+    doi = "10.5555/badger"
+    cf = C._cache_file(doi)
+    cf.parent.mkdir(parents=True)
+    cf.write_text(cached, encoding="utf-8")
+    wire.replies = [(200, envelope(work(doi)), {})]
+
+    assert C.fetch_work(doi) == work(doi)
+    assert C.fetch_work(doi) == work(doi)
+    assert wire.sent == [f"{WORKS}/{doi}"]

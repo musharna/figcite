@@ -25,6 +25,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   escaped. A DOI with a `.` or `..` path segment, which no URL can ask for
   and none is registered with, is reported as not found instead of being
   looked up as another DOI or another CrossRef page.
+- **The CrossRef cache no longer answers one DOI with another's work.** Its
+  file names keep only letters, digits, `.`, `_` and `-`, and stop at 180
+  characters, so `10.5555/a:b` and `10.5555/a;b` shared a file, and the
+  second was given the first's title, authors and licence with nothing
+  asked. A cached work is now used only for the DOI it names, and a cache
+  file holding no work (an earlier version could write `null`, which then
+  read as "no such DOI" for good) is asked for again.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
