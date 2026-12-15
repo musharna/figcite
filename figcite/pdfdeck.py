@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import functools
 import json
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -316,7 +317,7 @@ def _fit_textbox(
     layout.
     """
     text = " ".join(text.split())
-    fontname = _font_for(page, text, fontname)
+    fontname, text = _font_for(page, text, fontname)
     fs = fontsize
     while fs >= min_fontsize:
         rc = page.insert_textbox(rect, text, fontsize=fs, fontname=fontname, color=color)
@@ -333,8 +334,9 @@ def _font(name: str):
     return fitz.Font(name)
 
 
-def _font_for(page, text: str, fontname: str) -> str:
-    """The font name to draw `text` with on `page`, embedding one if it must.
+def _font_for(page, text: str, fontname: str) -> tuple[str, str]:
+    """The font name to draw `text` with on `page`, embedding one if it must,
+    and the text to draw.
 
     A built-in name (`helv`, `hebo`) is written as a simple font in a Latin-1
     encoding, and `insert_textbox` turns every other character into "?": an
@@ -346,17 +348,30 @@ def _font_for(page, text: str, fontname: str) -> str:
     CJK fallback has, with that fallback. An embedded font is added to the
     document once and shared by every page that uses it; the CJK one is about
     3.5 MB, paid only by a PDF whose credits need it.
+
+    The CJK fallback lacks a few characters the face has (the micro sign,
+    which it drew as a NUL); each is drawn as its compatibility form (NFKC:
+    µ -> μ) when the fallback has that.
     """
     if all(ord(c) <= 0xFF for c in text):
-        return fontname
+        return fontname, text
     font = _font(fontname)
     missing = [c for c in text if not font.has_glyph(ord(c))]
-    if missing and any(_font("cjk").has_glyph(ord(c)) for c in missing):
-        name, font = "figcite-cjk", _font("cjk")
-    else:
+    if not (missing and any(_font("cjk").has_glyph(ord(c)) for c in missing)):
         name = f"figcite-{fontname}"
-    page.insert_font(fontname=name, fontbuffer=font.buffer)
-    return name
+        page.insert_font(fontname=name, fontbuffer=font.buffer)
+        return name, text
+    cjk = _font("cjk")
+    page.insert_font(fontname="figcite-cjk", fontbuffer=cjk.buffer)
+    return "figcite-cjk", "".join(_drawable(c, cjk) for c in text)
+
+
+def _drawable(c: str, font) -> str:
+    """`c`, or its compatibility form when only that is in `font`."""
+    if font.has_glyph(ord(c)):
+        return c
+    k = unicodedata.normalize("NFKC", c)
+    return k if k and all(font.has_glyph(ord(x)) for x in k) else c
 
 
 def _caption(page, rect, text: str) -> None:

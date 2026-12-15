@@ -80,3 +80,13 @@ def test_an_embedded_font_is_added_to_the_document_once():
         ("Nimbus Sans Regular", "figcite-helv"),
     }
     assert len(fonts) == 2, fonts  # one xref each, whatever the page count
+
+
+def test_a_character_the_cjk_fallback_lacks_is_drawn_as_its_compatibility_form():
+    """MuPDF's CJK fallback has no micro sign (U+00B5), so text that needs the
+    fallback drew one as a NUL. It has the Greek mu that NFKC maps it to."""
+    assert _drawn("5 µm 植物") == "5 μm 植物"  # U+03BC: what NFKC makes of U+00B5
+    # Positive controls: without CJK the face has the micro sign itself, and
+    # within Latin-1 nothing is substituted.
+    assert _drawn("5 µm β") == "5 µm β"
+    assert _drawn("5 µm") == "5 µm"
