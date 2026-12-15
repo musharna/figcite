@@ -7,14 +7,17 @@ legitimate path still working beside it.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import shutil
 import time
+from pathlib import Path
 
 import pytest
+from PIL import Image
 
-from figcite import clipboard
+from figcite import clipboard, store
 
 needs_find = pytest.mark.skipif(shutil.which("find") is None, reason="no find binary")
 
@@ -104,3 +107,112 @@ def test_a_long_blank_title_costs_one_pass_not_n_squared(blank):
     # still stripped, with the run.
     assert clipboard.clean_browser_title("Paper" + blank * 20_000 + "- Google Chrome") == "Paper"
     assert clipboard.clean_browser_title("(3) Paper | PubMed - Mozilla Firefox") == "Paper"
+
+
+# ------------------------------------------------- _filed_copy_of
+
+MD5 = "3142010B5699303E1DF75FDF4E27CCCB"
+
+
+def _sidecar(library: Path, name: str, detail) -> Path:
+    library.mkdir(parents=True, exist_ok=True)
+    img = library / name
+    Image.new("RGB", (40, 30), (9, 9, 9)).save(img)
+    (library / f"{name}.figcite.json").write_text(
+        json.dumps({"source_detail": detail}), encoding="utf-8"
+    )
+    return img
+
+
+def _capture(staged_as: str) -> dict:
+    return {"png": rf"C:\Users\Jane\.figcite\staging\{staged_as}", "width": 40, "height": 30}
+
+
+@pytest.mark.parametrize("bad", [None, 1, "clip.png", ["clip.png"]], ids=repr)
+def test_one_sidecar_with_no_capture_object_does_not_hide_the_filed_copy(
+    tmp_path, monkeypatch, bad
+):
+    """A sidecar's `clipboard_capture` was read with `.get` after catching only
+    the errors of a missing key or a non-dict above it, so `null` (what
+    `service.confirm` stores for a pending file with `"capture": null`) or a
+    number raised AttributeError -- out of `_filed_copy_of`, out of the
+    RECOPIED branch of `watch`, which has no handler, and so out of the whole
+    watcher. One odd sidecar in the library stopped every later capture.
+    `provenance` and `service` already read the same field as optional."""
+    library = tmp_path / "library"
+    monkeypatch.setattr(store, "LIBRARY", library)
+    # Sorts first, so the scan reaches it before the good one.
+    _sidecar(library, "a-odd.png", {"clipboard_capture": bad})
+    good = _sidecar(library, "b-good.png", {"clipboard_capture": _capture(f"clip-1-{MD5[:8]}.png")})
+
+    assert clipboard._filed_copy_of(MD5, "40", "30") == good
+    # Positive control: a size that disagrees is still no match.
+    assert clipboard._filed_copy_of(MD5, "41", "30") is None
+
+
+def test_an_image_deleted_while_the_library_is_scanned_is_passed_over(tmp_path, monkeypatch):
+    """The image was checked with `exists()` and only later `stat()`ed for its
+    mtime, so a figure deleted in between (the web UI and the CLI file into the
+    same library as the watcher) raised FileNotFoundError out of the watcher.
+    Modelled by an `exists()` that answers for the moment before the delete."""
+    library = tmp_path / "library"
+    monkeypatch.setattr(store, "LIBRARY", library)
+    gone = _sidecar(library, "a-gone.png", {"clipboard_capture": _capture(f"clip-1-{MD5[:8]}.png")})
+    kept = _sidecar(library, "b-kept.png", {"clipboard_capture": _capture(f"clip-2-{MD5[:8]}.png")})
+    gone.unlink()
+    real_exists = Path.exists
+    monkeypatch.setattr(Path, "exists", lambda p: p == gone or real_exists(p))
+
+    assert clipboard._filed_copy_of(MD5, "40", "30") == kept
+
+
+def test_a_watcher_keeps_running_past_a_recopy_that_meets_an_odd_sidecar(tmp_path, monkeypatch):
+    """The same failure seen where it cost something: the RECOPIED line ended
+    `watch`, so the capture announced after it was never filed."""
+    library = tmp_path / "library"
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    monkeypatch.setattr(store, "LIBRARY", library)
+    _sidecar(library, "a-odd.png", {"clipboard_capture": None})
+    filed = _sidecar(
+        library, "b-good.png", {"clipboard_capture": _capture(f"clip-1-{MD5[:8]}.png")}
+    )
+    png = staging / "clip-2-ABCDEF01.png"
+    Image.new("RGB", (4, 3), (1, 2, 3)).save(png)
+
+    exe = tmp_path / "powershell.exe"
+    exe.write_bytes(b"")
+    written: list[str] = []
+    finalized: list[str] = []
+
+    class _In:
+        def write(self, text):
+            written.append(text)
+
+        def flush(self):
+            pass
+
+        def close(self):
+            pass
+
+    class _Proc:
+        def __init__(self, *args, **kwargs):
+            self.stdin = _In()
+            self.stdout = iter([f"RECOPIED {MD5} 40 30\n", f"CAPTURED W:\\{png.name}\n"])
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(clipboard, "PS_EXE", str(exe))
+    monkeypatch.setattr(clipboard, "staging_dirs", lambda: ("W:", staging))
+    monkeypatch.setattr(clipboard, "win_to_wsl", lambda p: str(staging / p.split("\\")[-1]))
+    monkeypatch.setattr(clipboard, "wsl_to_win", lambda p: f"W:\\{Path(p).name}")
+    monkeypatch.setattr(clipboard.subprocess, "Popen", _Proc)
+    monkeypatch.setattr(clipboard, "enrich", lambda p: {"inference": {}})
+    monkeypatch.setattr(clipboard, "auto_finalize", lambda p, pending: finalized.append(p))
+
+    assert clipboard.watch() == 0
+    # The re-copy was handed back, and the capture after it was still filed.
+    assert [w.split()[0:2] for w in written] == [["HANDBACK", MD5]]
+    assert written[0].rstrip("\n").endswith(f"W:\\{filed.name}")
+    assert finalized == [str(png)]

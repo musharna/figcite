@@ -596,14 +596,24 @@ def _filed_copy_of(md5: str, width: str, height: str) -> Optional[Path]:
             cap = json.loads(side.read_text(encoding="utf-8"))["source_detail"]["clipboard_capture"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
+        # A sidecar is a file in the user's library, and `clipboard_capture`
+        # is optional wherever else it is read (`provenance`, `service`): a
+        # null or a number there is one sidecar that is not a match, not an
+        # AttributeError out of the RECOPIED branch and so out of `watch`.
+        if not isinstance(cap, dict):
+            continue
         if tag not in PureWindowsPath(str(cap.get("png", ""))).name.upper():
             continue
         if (str(cap.get("width")), str(cap.get("height"))) != (width, height):
             continue
         img = side.with_name(side.name[: -len(".figcite.json")])
-        if img.exists():
-            hits.append(img)
-    return max(hits, key=lambda p: p.stat().st_mtime) if hits else None
+        # One stat, not exists() and a later stat(): a figure deleted between
+        # the two raised FileNotFoundError out of the watcher.
+        try:
+            hits.append((img.stat().st_mtime, img))
+        except OSError:
+            continue
+    return max(hits, key=lambda h: h[0])[1] if hits else None
 
 
 def _paste_caption(dest: Path) -> Optional[str]:

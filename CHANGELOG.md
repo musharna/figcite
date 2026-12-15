@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **One odd sidecar in the library no longer stops the clipboard watcher.**
+  Copying an already-filed figure again makes `figcite watch` search the
+  library's sidecars for it. A sidecar whose `clipboard_capture` was null or
+  not an object, or a figure deleted while the search ran, raised out of the
+  watcher and ended it, so nothing copied afterwards was filed. Such a
+  sidecar is now passed over and the search goes on.
 - **A browser tab title with a long run of blanks no longer stalls the
   watcher.** Trimming the browser's name off a tab title took time growing
   with the square of the longest run of spaces in it: about 4 s for 20,000
