@@ -271,9 +271,12 @@ def title_variants(title: str) -> list[str]:
 def resolve_page_title(title: str, max_age_hours: Optional[float] = None) -> dict:
     """resolve() over the candidate forms of a browser tab title.
 
-    Stops at the first candidate that grounds. If none ground, the result of the
-    most literal candidate is returned, so the evidence describes what was
-    actually asked rather than some trimmed variant of it.
+    Stops at the first candidate that grounds, and at the first that finds the
+    library unreachable. If none ground, the result of the most literal
+    candidate is returned, so the evidence describes what was actually asked
+    rather than some trimmed variant of it -- unless that result has no
+    candidates and a later variant's does, when the FIRST such later result is
+    returned instead (`tests/test_citation_formatting.py` pins both halves).
     """
     first: Optional[dict] = None
     for cand in title_variants(title):
