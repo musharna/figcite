@@ -244,7 +244,11 @@ def sha256_file(path: str | os.PathLike) -> str:
 def dhash_bytes(b: bytes, size: int = 8) -> str:
     """Difference hash: survives re-encoding and mild rescaling.
 
-    Pure-PIL so there is no imagehash dependency. Returns hex.
+    Pure-PIL so there is no imagehash dependency. Returns hex, always
+    ceil(size * size / 4) digits: the width was `size * size // 4`, which
+    rounds down, so at an odd size a hash whose top bit was set came out one
+    digit longer than one whose was not, and `hamming` calls hashes of
+    different lengths incomparable. At the default size 8 nothing changes.
     """
     im = Image.open(io.BytesIO(b)).convert("L").resize((size + 1, size), Image.Resampling.LANCZOS)
     px = im.tobytes()  # mode "L" => one byte per pixel, row-major
@@ -254,7 +258,7 @@ def dhash_bytes(b: bytes, size: int = 8) -> str:
             left = px[row * (size + 1) + col]
             right = px[row * (size + 1) + col + 1]
             bits.append("1" if left > right else "0")
-    return f"{int(''.join(bits), 2):0{size * size // 4}x}"
+    return f"{int(''.join(bits), 2):0{(size * size + 3) // 4}x}"
 
 
 _HEX = frozenset("0123456789abcdefABCDEF")
