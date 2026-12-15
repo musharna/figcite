@@ -8,6 +8,19 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite autostart install` writes a launcher that starts the watcher,
+  or says why it cannot.** With FIGCITE_HOME or HOME holding a space (a
+  data dir under `/mnt/c/Users/Jane Doe`, say), the launcher sent the log
+  to the wrong file and handed the watcher an argument it refuses, so it
+  exited at once and was restarted, once a minute, without ever watching;
+  such paths are now quoted. A path with a double quote or a line break,
+  and an `--hours` of zero or less (or `nan`, `inf`), are refused before anything
+  is written, since the launcher could never watch with them. When
+  `wslpath` could not translate the Startup folder, the launcher was
+  written into the current directory and the install reported success; it
+  is now an error. An install whose log folder cannot be made no longer
+  leaves a launcher behind, and `uninstall` still stops the watcher when
+  the launcher was already gone.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
