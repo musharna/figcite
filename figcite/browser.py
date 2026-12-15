@@ -15,6 +15,7 @@ resolved that way stays unconfirmed.
 
 from __future__ import annotations
 
+import html
 import os
 import re
 from urllib.parse import unquote
@@ -46,9 +47,16 @@ BROWSER_SUFFIX = re.compile(
 HISTORY_BACKENDS = {"firefox"}
 BROWSERS_WITHOUT_HISTORY_BACKEND = {"msedge", "chrome", "brave", "opera", "vivaldi"}
 
-DOI_IN_URL = re.compile(r"10\.\d{4,9}/[^\s?&#]+")
+# The DOI's slash may be percent-encoded: Springer writes its article links
+# "10.1007%2Fs...", and a DOI passed as a query value is encoded the same way.
+# `_clean_doi_from_url` decodes it.
+DOI_IN_URL = re.compile(r"10\.\d{4,9}(?:/|%2F)[^\s?&#]+", re.I)
+# One tag, never more: the classes stop at `<` as well as `>`. With `[^>]` a
+# page of `<meta` openings and no `>` was scanned from every opening to the
+# end, quadratic in the 400,000 characters read (minutes, with the capture
+# waiting on it). Stopping at the next `<` keeps each attempt inside its tag.
 CITATION_DOI_META = re.compile(
-    r"""<meta[^>]+(?:name|property)\s*=\s*["'](?:citation_doi|DC\.Identifier|dc\.identifier)["'][^>]*>""",
+    r"""<meta[^<>]+(?:name|property)\s*=\s*["'](?:citation_doi|DC\.Identifier|dc\.identifier)["'][^<>]*>""",
     re.I,
 )
 CONTENT_ATTR = re.compile(r"""content\s*=\s*["']([^"']+)["']""", re.I)
@@ -112,8 +120,19 @@ def firefox_profiles() -> list[Path]:
     root = Path(win_to_wsl(up)) / "AppData" / "Roaming" / "Mozilla" / "Firefox" / "Profiles"
     if not root.exists():
         return []
-    profs = [p for p in root.iterdir() if (p / "places.sqlite").exists()]
-    return sorted(profs, key=lambda p: (p / "places.sqlite").stat().st_mtime, reverse=True)
+    # One look at each history, not a check and then a second stat to sort:
+    # a profile removed between the two (Firefox's Refresh, about:profiles)
+    # raised FileNotFoundError out of the whole listing.
+    dated: list[tuple[float, Path]] = []
+    for p in root.iterdir():
+        try:
+            dated.append(((p / "places.sqlite").stat().st_mtime, p))
+        except OSError:
+            continue  # no history here, as `exists()` answered before
+    return [p for _, p in sorted(dated, key=lambda mp: mp[0], reverse=True)]
+
+
+SNAPSHOT_PREFIX = "figcite-hist-"
 
 
 def snapshot_history(profile: Path) -> Optional[Path]:
@@ -121,11 +140,15 @@ def snapshot_history(profile: Path) -> Optional[Path]:
 
     Firefox holds the DB open; without the -wal the newest visits -- exactly the
     ones a just-taken snip needs -- are missing.
+
+    The copy is the user's whole browsing history, in a folder of its own
+    named `figcite-hist-...`; `_discard_snapshot` removes it once it is read.
+    A copy that fails part way is removed here, before None is answered.
     """
     src = profile / "places.sqlite"
     if not src.exists():
         return None
-    tmp = Path(tempfile.mkdtemp(prefix="figcite-hist-"))
+    tmp = Path(tempfile.mkdtemp(prefix=SNAPSHOT_PREFIX))
     dst = tmp / "places.sqlite"
     try:
         shutil.copy2(src, dst)
@@ -134,8 +157,20 @@ def snapshot_history(profile: Path) -> Optional[Path]:
             if s.exists():
                 shutil.copy2(s, tmp / f"places.sqlite{ext}")
     except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
         return None
     return dst
+
+
+def _discard_snapshot(db: Path) -> None:
+    """Remove the folder `snapshot_history` made for `db`, and nothing else.
+
+    Only a folder named as `snapshot_history` names its folders is removed:
+    a history path from anywhere else is not this module's to delete.
+    """
+    folder = db.parent
+    if db.name == "places.sqlite" and folder.name.startswith(SNAPSHOT_PREFIX):
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def strip_browser_suffix(title: str) -> str:
@@ -143,7 +178,14 @@ def strip_browser_suffix(title: str) -> str:
     return BROWSER_SUFFIX.sub("", t).strip()
 
 
-def _visit_dt(us: int) -> str:
+def _visit_dt(us: Optional[int]) -> str:
+    """A visit time in Firefox's microseconds as local ISO time; "" for none.
+
+    moz_places.last_visit_date is NULL for a place with no visit on record
+    (a bookmark, an expired visit): that is no time, not the Unix epoch.
+    """
+    if us is None:
+        return ""
     try:
         return datetime.fromtimestamp(us / 1e6).isoformat(timespec="seconds")
     except Exception:
@@ -167,7 +209,7 @@ def lookup_by_title(db: Path, page_title: str) -> Optional[dict[str, Any]]:
     return {
         "url": url,
         "title": title,
-        "visited": _visit_dt(ts or 0),
+        "visited": _visit_dt(ts),
         "match": "exact-title",
         "ambiguous": len(rows) > 1,
     }
@@ -191,7 +233,7 @@ def lookup_by_time(db: Path, when_epoch: float, window_s: int = 180) -> Optional
     return {
         "url": url,
         "title": title,
-        "visited": _visit_dt(ts or 0),
+        "visited": _visit_dt(ts),
         "match": "nearest-visit",
         "ambiguous": True,
     }
@@ -245,6 +287,31 @@ def _normalize_pii(raw: str) -> str:
     return re.sub(r"[^0-9A-Za-z]", "", raw).upper()
 
 
+def _list_of_objects(value: Any) -> list[dict]:
+    """`value`, which a reply promised is a list of JSON objects.
+
+    Raises TypeError when it is not, inside the caller's `try`, so a reply of
+    the wrong shape is reported as a lookup that did not answer.
+    """
+    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
+        raise TypeError(f"expected a list of objects, got {type(value).__name__}: {value!r:.80}")
+    return value
+
+
+def _doi_text(value: Any) -> Optional[str]:
+    """A DOI field of a reply: its text, or None when it holds nothing.
+
+    A field that holds something other than text (a number, a list) did not
+    answer with a DOI; TypeError, inside the caller's `try`, says so, where
+    `normalize_doi` would raise AttributeError past `url_to_doi`.
+    """
+    if not value:
+        return None
+    if not isinstance(value, str):
+        raise TypeError(f"the DOI field holds a {type(value).__name__}, not text: {value!r:.80}")
+    return value
+
+
 def doi_from_ncbi_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
     """PubMed/PMC pages carry a PMID or PMCID; NCBI maps those to a DOI."""
     pmc = NCBI_PMC.search(url or "")
@@ -270,12 +337,15 @@ def doi_from_ncbi_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
             # ["result"][pmid] is below: a reply without `records` did not
             # answer, which is not the same as "no DOI". Each record's fields
             # are read with .get, so a record without a DOI is still None.
-            recs = r.json()["records"]
+            # The records are read inside the `try` too: `records` that is not
+            # a list of objects did not answer either, and read outside it
+            # raised TypeError past `url_to_doi`, ending every later route.
+            dois = [_doi_text(rec.get("doi")) for rec in _list_of_objects(r.json()["records"])]
         except Exception as e:
             raise LookupUnavailable(f"NCBI id converter failed for {ident}: {e}") from e
-        for rec in recs:
-            if rec.get("doi"):
-                return normalize_doi(rec["doi"])
+        for d in dois:
+            if d:
+                return normalize_doi(d)
         return None
 
     # A PMID need not be in PMC at all, so idconv is the wrong endpoint for it;
@@ -297,12 +367,19 @@ def doi_from_ncbi_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
         )
         r.raise_for_status()
         rec = r.json()["result"][ident]
+        if not isinstance(rec, dict):
+            raise TypeError(f"the record is a {type(rec).__name__}, not an object")
+        found = next(
+            (
+                _doi_text(a["value"])
+                for a in _list_of_objects(rec.get("articleids", []))
+                if a.get("idtype") == "doi" and a.get("value")
+            ),
+            None,
+        )
     except Exception as e:
         raise LookupUnavailable(f"NCBI esummary failed for PMID {ident}: {e}") from e
-    for a in rec.get("articleids", []):
-        if a.get("idtype") == "doi" and a.get("value"):
-            return normalize_doi(a["value"])
-    return None
+    return normalize_doi(found) if found else None
 
 
 def doi_from_alternative_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
@@ -335,12 +412,13 @@ def doi_from_alternative_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[
                 timeout=timeout,
             )
             r.raise_for_status()
-            items = r.json()["message"]["items"]
+            items = _list_of_objects(r.json()["message"]["items"])
+            found = _doi_text(items[0].get("DOI")) if len(items) == 1 else None
         except Exception as e:
             # A throttled or failed lookup is NOT the same as "this URL has no DOI".
             raise LookupUnavailable(f"CrossRef alternative-id lookup failed for {pii}: {e}") from e
         if len(items) == 1:
-            return normalize_doi(items[0].get("DOI", ""))
+            return normalize_doi(found or "")
     return None
 
 
@@ -355,7 +433,9 @@ def doi_from_page_meta(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
     for tag in CITATION_DOI_META.findall(head):
         cm = CONTENT_ATTR.search(tag)
         if cm:
-            d = normalize_doi(cm.group(1))
+            # An attribute value is entity-encoded: a DOI holding `<`, `>` or
+            # `&` (Wiley's SICI DOIs) is declared as `&lt;`, `&gt;`, `&amp;`.
+            d = normalize_doi(html.unescape(cm.group(1)))
             if d.startswith("10."):
                 return d
     return None
@@ -489,7 +569,26 @@ def resolve_from_capture(capture: dict, *, allow_fetch: bool = True) -> dict[str
     if db is None:
         out["evidence"] = foreign + f"could not snapshot history from {profiles[0].name}"
         return out
+    # The copy is the user's browsing history: it lives as long as this
+    # lookup, whichever way the lookup ends.
+    try:
+        return _resolve_from_snapshot(
+            out, db, profiles[0], page_title, foreign, capture, allow_fetch
+        )
+    finally:
+        _discard_snapshot(db)
 
+
+def _resolve_from_snapshot(
+    out: dict[str, Any],
+    db: Path,
+    profile: Path,
+    page_title: str,
+    foreign: str,
+    capture: dict,
+    allow_fetch: bool,
+) -> dict[str, Any]:
+    """The rest of `resolve_from_capture`, over a snapshot of `profile`."""
     # A history that cannot be read is said to be unreadable, like one that
     # cannot be copied above; it is not "no entry", and not private browsing.
     try:
@@ -499,7 +598,7 @@ def resolve_from_capture(capture: dict, *, allow_fetch: bool = True) -> dict[str
             if ts is not None:
                 hit = lookup_by_time(db, ts)
     except HistoryUnreadable as e:
-        out["evidence"] = foreign + f"{e} (from profile {profiles[0].name})"
+        out["evidence"] = foreign + f"{e} (from profile {profile.name})"
         return out
     if hit is None:
         # The commonest shape of this failure: a Firefox profile exists, so the

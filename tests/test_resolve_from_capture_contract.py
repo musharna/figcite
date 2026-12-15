@@ -280,8 +280,8 @@ def firefox(tmp_path, monkeypatch, utc):
 
     monkeypatch.setattr(B, "_win_userprofile", lambda: WINDOWS_HOME)
     monkeypatch.setattr(clipboard, "win_to_wsl", win_to_wsl)
-    # snapshot_history copies into a fresh `tempfile.mkdtemp`, and never
-    # removes the copy; keep the copies with the test.
+    # snapshot_history copies into a fresh `tempfile.mkdtemp`, which
+    # resolve_from_capture removes once read; make them inside the test.
     snapshots = tmp_path / "snapshots"
     snapshots.mkdir()
     monkeypatch.setattr("tempfile.tempdir", str(snapshots))
