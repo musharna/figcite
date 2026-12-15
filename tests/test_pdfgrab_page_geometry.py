@@ -1,5 +1,5 @@
 """`pdfgrab.crop(image_index=...)` on pages whose geometry is not the plain
-upright MediaBox: a rotated page and a CropBox.
+upright MediaBox: a rotated page, a CropBox, and an image drawn off the page.
 
 `get_image_info` reports an image's bbox in the page's UNROTATED space, while
 `get_pixmap(clip=...)`, `page.rect`, `--rect` and `--frac` all work in the
@@ -18,7 +18,7 @@ import pymupdf
 import pytest
 from PIL import Image
 
-from figcite.pdfgrab import crop
+from figcite.pdfgrab import crop, list_images
 
 RED = (255, 0, 0)
 
@@ -90,3 +90,35 @@ def test_an_image_crop_on_a_rotated_cropped_page_is_the_image(tmp_path, rotation
 
     size = (40, 20) if rotation in (0, 180) else (20, 40)
     assert _colours(out) == (size, {RED}), f"rotation {rotation}: crop is not the image"
+
+
+def test_an_image_wholly_off_the_page_is_refused_by_name(tmp_path):
+    # Producers do leave images outside the visible page. MuPDF raised a raw
+    # FzErrorArgument ("Invalid bandwriter header dimensions/setup") for one,
+    # the failure issue #11 removed for an off-page --rect.
+    pdf = _pdf(
+        tmp_path / "p.pdf",
+        extra_images=[(400, 300, 440, 320), (280, 180, 320, 220)],
+    )
+    assert [im["bbox"] for im in list_images(pdf, 1)] == [
+        list(UPRIGHT),
+        [400.0, 300.0, 440.0, 320.0],
+        [280.0, 180.0, 320.0, 220.0],
+    ]
+    out = tmp_path / "off.png"
+
+    with pytest.raises(ValueError) as e:
+        crop(pdf, 1, out, image_index=1, dpi=72)
+    assert str(e.value) == (
+        "image 1 at [400.0, 300.0, 440.0, 320.0] lies outside page 1 ((0.0, 0.0, 300.0, 200.0))"
+    )
+    assert not out.exists(), "a refused crop still wrote an image"
+
+    # Positive controls: the image on the page, and the one overhanging its
+    # corner, still crop (the overhang to the part that is on the page).
+    on = crop(pdf, 1, tmp_path / "on.png", image_index=0, dpi=72)
+    assert _colours(tmp_path / "on.png") == ((40, 20), {RED})
+    assert on["rect_points"] == list(UPRIGHT)
+    edge = crop(pdf, 1, tmp_path / "edge.png", image_index=2, dpi=72)
+    assert _colours(tmp_path / "edge.png") == ((20, 20), {RED})
+    assert edge["rect_points"] == [280.0, 180.0, 320.0, 220.0]

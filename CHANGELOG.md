@@ -15,6 +15,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   paper's DOI as the figure. The image's position is now turned with the
   page, and the `rect_points` recorded with the crop are the ones `--rect`
   would need to reproduce it.
+- **`figcite grab --image-index` names an image that lies off the page.**
+  Cropping an image drawn wholly outside the visible page (some producers
+  leave them there, and `figcite images` lists them) failed with MuPDF's
+  "Invalid bandwriter header dimensions/setup". It now says "image N at
+  [...] lies outside page P", as an off-page `--rect` already did. An image
+  that only overhangs the page still crops to the part on it.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

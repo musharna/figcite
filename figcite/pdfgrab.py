@@ -139,8 +139,16 @@ def crop(
                 )
             else:
                 clip = fitz.Rect(*rect)
-            if (clip & pg.rect).is_empty:
-                raise ValueError(f"rect {rect} lies outside page {page} ({tuple(pg.rect)})")
+        # An image's bbox can lie off the page as well as a --rect can (some
+        # producers leave images outside the visible page): MuPDF answers an
+        # empty clip with a raw FzErrorArgument, so both sources are checked.
+        if clip is not None and (clip & pg.rect).is_empty:
+            what = (
+                f"rect {rect}"
+                if image_index is None
+                else f"image {image_index} at {[round(v, 1) for v in clip]}"
+            )
+            raise ValueError(f"{what} lies outside page {page} ({tuple(pg.rect)})")
         pix = pg.get_pixmap(matrix=fitz.Matrix(dpi / 72, dpi / 72), clip=clip, alpha=False)
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         pix.save(str(out_path))
