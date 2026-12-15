@@ -106,8 +106,8 @@ def pending_items() -> list[PendingItem]:
         if rec.confirmed or rec.dismissed or rec.source_kind != "clipboard":
             continue
         detail = rec.source_detail or {}
-        cap = detail.get("clipboard_capture") or {}
-        evidence = detail.get("doi_evidence", "") or ""
+        cap = _obj(detail.get("clipboard_capture"))
+        evidence = _text(detail.get("doi_evidence"))
         # An auto-filed capture stores the same sentence in both `note` and
         # `doi_evidence`, so surfacing the evidence made the card print its own
         # failure reason twice, verbatim, one line apart. Nothing asserted on
@@ -125,10 +125,10 @@ def pending_items() -> list[PendingItem]:
                 # evidence string is the user's only account of why nothing
                 # resolved -- an inference improvement upstream is inert until
                 # these are read back.
-                width=cap.get("width"),
-                height=cap.get("height"),
+                width=_int(cap.get("width")),
+                height=_int(cap.get("height")),
                 doi_evidence=evidence,
-                candidates=list(detail.get("candidates") or []),
+                candidates=_candidates(detail.get("candidates")),
                 # `doi` and `grounded` are deliberately NOT read back. A filed
                 # record is in this list precisely because no human accepted
                 # it, so a stored grounded=True must not be able to become an
@@ -140,20 +140,21 @@ def pending_items() -> list[PendingItem]:
 
     for it in clipboard.list_pending():
         png = Path(it["png"])
-        cap = it.get("capture", {}) or {}
-        inf = it.get("inference", {}) or {}
+        cap = _obj(it.get("capture"))
+        inf = _obj(it.get("inference"))
+        error = inf.get("error")
         out.append(
             PendingItem(
                 ref=f"staged:{png.name}",
                 kind="staged",
                 context=_context_of(cap),
-                width=cap.get("width"),
-                height=cap.get("height"),
-                doi=inf.get("doi"),
-                doi_evidence=inf.get("doi_evidence", "") or "",
-                grounded=bool(inf.get("grounded")),
-                candidates=list(inf.get("candidates") or []),
-                error=inf.get("error"),
+                width=_int(cap.get("width")),
+                height=_int(cap.get("height")),
+                doi=_text(inf.get("doi")) or None,
+                doi_evidence=_text(inf.get("doi_evidence")),
+                grounded=_grounded(inf),
+                candidates=_candidates(inf.get("candidates")),
+                error=error if isinstance(error, str) else None,
             )
         )
     out.sort(key=lambda i: i.ref in _skipped)
@@ -168,6 +169,34 @@ def pending_items() -> list[PendingItem]:
             it.cli_ref = str(staged_n)
             staged_n += 1
     return out
+
+
+# A record's `source_detail` is free-form and a pending.json is JSON, so the
+# values `pending_items` and `confirm` read can be of any type. A value of the
+# wrong type reads as absent -- the rule `Record.context_line` follows -- so one
+# malformed capture costs only itself, not the whole queue (and with it every
+# confirm, which finds its ref through that queue).
+def _obj(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _int(value) -> Optional[int]:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _candidates(value) -> list[dict]:
+    """The candidates an item shows, and so the list `pick` counts in."""
+    return [c for c in value if isinstance(c, dict)] if isinstance(value, list) else []
+
+
+def _grounded(inf: dict) -> bool:
+    """Only a JSON true makes a DOI evidence: it licenses a confirm of a DOI
+    nobody typed, and `bool("false")` is True."""
+    return inf.get("grounded") is True
 
 
 def _context_of(cap: dict[str, Any]) -> str:
@@ -293,18 +322,20 @@ def confirm(
         )
 
     raw = _raw_staged(ref)
-    inf = raw.get("inference", {}) or {}
+    inf = _obj(raw.get("inference"))
 
     if pick is not None:
         try:
-            doi = inf["candidates"][pick]["doi"]
+            # The list the item shows (`pending_items` reads it the same way),
+            # so a pick counts in the numbering the user was shown.
+            doi = _candidates(inf.get("candidates"))[pick]["doi"]
         except (KeyError, IndexError, TypeError):
             raise KeyError(f"no candidate {pick} on {ref}")
     elif own_work:
         cite = "This work"
     elif doi is None and cite is None:
-        doi = inf.get("doi")
-        if doi and not inf.get("grounded"):
+        doi = _text(inf.get("doi")) or None
+        if doi and not _grounded(inf):
             raise NotGrounded("that DOI was only guessed; name it explicitly to accept it")
 
     # Controller Ruling 4. cmd_confirm has TWO guards; Ruling 1 removed only the
@@ -320,9 +351,9 @@ def confirm(
         raise ValueError("nothing to confirm with: pass doi=, pick=, cite=, or own_work=True")
 
     detail = {
-        "clipboard_capture": raw.get("capture", {}),
-        "inference_kind": inf.get("kind", ""),
-        "doi_evidence": inf.get("doi_evidence", ""),
+        "clipboard_capture": _obj(raw.get("capture")),
+        "inference_kind": _text(inf.get("kind")),
+        "doi_evidence": _text(inf.get("doi_evidence")),
     }
     # I1: this is the slow part -- `record_for` reaches CrossRef for anything
     # with a DOI. It reads no shared state and writes none, so it runs before

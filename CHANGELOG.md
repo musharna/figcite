@@ -16,6 +16,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   past that check: the capture was filed with no citation and its
   candidates were lost. These are now refused with the same message, and
   a citation of only spaces no longer marks a filed capture as confirmed.
+- **One malformed capture no longer empties the pending queue.** A filed
+  record or staged capture holding a value of the wrong type where figcite
+  expected a capture size, a list of candidate DOIs or an evidence string
+  made `figcite pending`, `figcite confirm` and the web UI's queue fail for
+  every capture. Such a value now reads as missing for that capture alone.
+  A staged capture whose `grounded` flag is anything but JSON `true` (the
+  string `"false"`, say) is treated as a guess, as it should be, instead of
+  as evidence that `figcite confirm N` would accept without a DOI.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
