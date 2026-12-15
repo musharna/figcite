@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import sqlite3
 import string
+from contextlib import closing
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -148,7 +149,14 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
     One article's failure never stops the rest -- a build that aborts on the
     first bad article is not resumable in any useful sense.
     """
-    conn = connect()
+    # Closed on every way out. Left to the garbage collector, each call held
+    # the index open (a ResourceWarning on Python 3.13, and on Windows a file
+    # that cannot be moved or deleted while the process lives).
+    with closing(connect()) as conn:
+        return _build_into(conn, dois, limit)
+
+
+def _build_into(conn: sqlite3.Connection, dois: list[str], limit: int | None) -> list[BuildOutcome]:
     try:
         result = pmc.lookup_dois(dois)
     except Exception as e:
@@ -233,8 +241,8 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
 
 
 def status() -> dict:
-    conn = connect()
-    rows = all_rows(conn)
+    with closing(connect()) as conn:
+        rows = all_rows(conn)
     return {
         "figures": len(rows),
         "papers": len({r.pmcid for r in rows}),
@@ -328,9 +336,10 @@ def duplicates_of_dhash(dh: str, credited_doi: str = "") -> list[FigureRow]:
     if not can_compare_dhash(dh):
         return []
     credited = (credited_doi or "").strip().lower()
-    conn = connect()
+    with closing(connect()) as conn:
+        rows = all_rows(conn)
     out = []
-    for row in all_rows(conn):
+    for row in rows:
         if credited and row.doi.strip().lower() == credited:
             continue
         if can_compare_dhash(row.dhash) and hamming(dh, row.dhash) <= DHASH_THRESHOLD:

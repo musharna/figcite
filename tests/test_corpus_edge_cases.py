@@ -301,3 +301,71 @@ def test_bytes_that_are_not_an_image_never_replace_the_one_on_disk(
     assert stored.read_bytes() == A
     assert not (where["IMAGE_DIR"] / "PMC1" / "f2.png").exists()
     assert _rows(where) == [("PMC1", "Figure 1", "PMC1/f1.png")]
+
+
+# --------------------------------------------------------- sqlite connections
+
+
+class Counted:
+    """A real connection that counts `close()`. sqlite3.Connection's own
+    attributes are read-only, so it is wrapped rather than patched."""
+
+    opened: list[Counted] = []
+
+    def __init__(self, real: sqlite3.Connection):
+        self._real = real
+        self.closed = 0
+        Counted.opened.append(self)
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def close(self):
+        self.closed += 1
+        self._real.close()
+
+
+@pytest.fixture()
+def counted(monkeypatch):
+    Counted.opened = []
+    real_connect = corpus.connect
+    monkeypatch.setattr(corpus, "connect", lambda: Counted(real_connect()))
+    return Counted.opened
+
+
+def _all_closed(opened) -> bool:
+    return bool(opened) and all(c.closed == 1 for c in opened)
+
+
+def test_build_closes_its_connection(library, where, counted):
+    """Each call opened the index and left it to the garbage collector: a
+    ResourceWarning on Python 3.13, and on Windows a database file held open
+    for as long as the process runs."""
+    library.paper("10.1/x", "PMC1", [("Figure 1", "f1.png", A)])
+    assert corpus.build(["10.1/x"])[0].status == "indexed"
+    assert _all_closed(counted)
+
+
+def test_build_closes_its_connection_when_the_lookup_fails(where, counted, monkeypatch):
+    def down(dois, batch=8):
+        raise pmc.DnsUnreachable("no DNS")
+
+    monkeypatch.setattr(pmc, "lookup_dois", down)
+    assert corpus.build(["10.1/x"])[0].status == "failed"
+    assert _all_closed(counted)
+
+
+def test_status_closes_its_connection(library, where, counted):
+    library.paper("10.1/x", "PMC1", [("Figure 1", "f1.png", A)])
+    corpus.build(["10.1/x"])
+    counted.clear()
+    assert corpus.status() == {"figures": 1, "papers": 1}
+    assert _all_closed(counted)
+
+
+def test_duplicates_of_dhash_closes_its_connection(library, where, counted):
+    library.paper("10.1/x", "PMC1", [("Figure 1", "f1.png", A)])
+    corpus.build(["10.1/x"])
+    counted.clear()
+    assert [r.doi for r in corpus.duplicates_of(A, "10.1/mine")] == ["10.1/x"]
+    assert _all_closed(counted)

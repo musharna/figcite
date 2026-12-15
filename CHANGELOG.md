@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **The figure index is closed after each use.** `figcite corpus build`,
+  `corpus status` and the duplicate check run by `audit` and `duplicates`
+  opened the index and never closed it, which on Windows holds the file open
+  for as long as the process runs (so it cannot be moved or deleted), and on
+  Python 3.13 prints a `ResourceWarning`.
 - **A rebuild served something that is not an image keeps the figure it
   had.** `figcite corpus build` wrote each download to disk before reading
   it, so an error page served in place of an image, or a download cut short,
