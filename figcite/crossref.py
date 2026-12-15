@@ -59,29 +59,25 @@ def _get_recorded(url: str, timeout: Any, **kw):
 
 
 def throttled_get(url: str, **kw):
-    with _throttle_lock:
-        return _throttled_get(url, **kw)
-
-
-def _throttled_get(url: str, **kw):
     timeout = kw.pop("timeout", TIMEOUT)  # a hung CrossRef socket must not hang the watcher
-    wait = _MIN_INTERVAL - (time.monotonic() - _last_call)
-    if wait > 0:
-        time.sleep(wait)
-    r = _get_recorded(url, timeout=timeout, **kw)
-    if r.status_code == 429:
-        delay = 2.0
-        try:
-            delay = float(r.headers.get("retry-after", 2))
-        except ValueError:
-            pass
-        # `float` parses "nan" too, and no clamp below can bound a NaN:
-        # `time.sleep(nan)` raises. It is a header that is not a number.
-        if math.isnan(delay):
-            delay = 2.0
-        time.sleep(min(max(delay, 1.0), 15.0))
+    with _throttle_lock:
+        wait = _MIN_INTERVAL - (time.monotonic() - _last_call)
+        if wait > 0:
+            time.sleep(wait)
         r = _get_recorded(url, timeout=timeout, **kw)
-    return r
+        if r.status_code == 429:
+            delay = 2.0
+            try:
+                delay = float(r.headers.get("retry-after", 2))
+            except ValueError:
+                pass
+            # `float` parses "nan" too, and no clamp below can bound a NaN:
+            # `time.sleep(nan)` raises. It is a header that is not a number.
+            if math.isnan(delay):
+                delay = 2.0
+            time.sleep(min(max(delay, 1.0), 15.0))
+            r = _get_recorded(url, timeout=timeout, **kw)
+        return r
 
 
 # `[0-9]`, not `\d`: in a `str` pattern `\d` is every Unicode decimal digit,
