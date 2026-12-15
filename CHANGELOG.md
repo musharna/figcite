@@ -24,6 +24,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   A staged capture whose `grounded` flag is anything but JSON `true` (the
   string `"false"`, say) is treated as a guess, as it should be, instead of
   as evidence that `figcite confirm N` would accept without a DOI.
+- **A stray file in the library no longer breaks figure previews.** A
+  `.figcite.json` file in the library that held a JSON list, number or
+  `null` made the web UI's preview, `figcite whereis` and `figcite
+  duplicates` fail for every filed figure whose file name sorts after it.
+  And a `.figcite.json` left behind after its image was deleted was taken
+  as the figure's file: its preview failed with a server error instead of
+  "this figure's file is gone", and another copy of the same figure in the
+  library, or a registered figure's original file, was never found.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
