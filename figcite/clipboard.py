@@ -171,6 +171,9 @@ def clean_browser_title(title: str) -> str:
     return t.strip()
 
 
+_GLOB_SPECIAL = re.compile(r"[\\*?\[\]]")
+
+
 def find_pdf_on_disk(
     name: str,
     roots: Optional[Iterable[Path]] = None,
@@ -188,17 +191,23 @@ def find_pdf_on_disk(
         ]
     roots += list(extra or [])
     target = name.lower()
+    # `-iname` takes a glob, so a name's own "[", "]", "*", "?" and "\" are
+    # escaped to stand for themselves: "Smith [2019].pdf" unescaped matched
+    # "Smith 2.pdf" and never itself.
+    pattern = _GLOB_SPECIAL.sub(r"\\\g<0>", name)
     for root in roots:
         if not root.exists():
             continue
         try:
             r = subprocess.run(
-                ["find", str(root), "-maxdepth", "4", "-type", "f", "-iname", name],
+                ["find", str(root), "-maxdepth", "4", "-type", "f", "-iname", pattern],
                 capture_output=True,
                 text=True,
                 timeout=45,
             )
-            for line in r.stdout.splitlines():
+            # `find` ends each path with "\n" alone. `splitlines()` also broke
+            # at U+2028, U+0085 and the like, which a file name can hold.
+            for line in r.stdout.split("\n"):
                 if line.strip() and Path(line).name.lower() == target:
                     return line.strip()
         except Exception:

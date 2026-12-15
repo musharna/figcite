@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A PDF whose file name holds square brackets is found on disk.** When a
+  snip's window title named a PDF such as "Smith [2019] review.pdf", the
+  search for that file read the brackets as a pattern, so the file was never
+  found, its DOI was never read, and the capture was filed as "no such file
+  was found on disk". A name holding a Unicode line or paragraph separator
+  was missed the same way. Both are now found.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
