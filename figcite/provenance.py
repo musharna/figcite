@@ -21,13 +21,32 @@ import stat
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from typing import Any, Optional
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PIL import Image, PngImagePlugin
 
 TEXT_KEY = "figcite"
 XMP_KEY = "XML:com.adobe.xmp"
-LOCAL_TZ = ZoneInfo("America/New_York")
+
+
+def _capture_zone() -> Optional[ZoneInfo]:
+    """The zone `captured_local` is written in; None means this machine's own.
+
+    `ZoneInfo(...)` ran at import, and Windows Python ships no time zone
+    database -- zoneinfo finds one only through the `tzdata` package, which
+    figcite does not depend on -- so `import figcite` raised
+    ZoneInfoNotFoundError there, though the README says everything but the
+    clipboard watcher runs anywhere. Without the database the stamp is in
+    the machine's zone, which `astimezone(None)` gives with no database at
+    all; the stamp carries its UTC offset either way.
+    """
+    try:
+        return ZoneInfo("America/New_York")
+    except ZoneInfoNotFoundError:
+        return None
+
+
+LOCAL_TZ = _capture_zone()
 
 # EXIF tags used for JPEG (JPEG cannot hold the full record; it gets the
 # human-readable cite only, and the full record lives in the sidecar/manifest).

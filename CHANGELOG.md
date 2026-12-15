@@ -35,6 +35,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   bits to 16-bit PNG. Two conversions are refused with the reason instead,
   because they change the figure: dropping transparency into a JPEG, and
   clipping a 16-bit or floating-point image to 8 bits.
+- **figcite imports on a Python with no time zone database.** Every
+  command failed at startup with `ZoneInfoNotFoundError` on Windows Python,
+  which has no time zone data unless the `tzdata` package is installed.
+  Without that data, capture times are now written in the machine's own
+  time zone, with its UTC offset.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
