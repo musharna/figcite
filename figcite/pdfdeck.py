@@ -88,6 +88,26 @@ def iter_pdf_images(doc) -> Iterator[dict[str, Any]]:
             yield item
 
 
+def _placement(rects: list, min_inches: float) -> tuple[Optional[Any], float, float, bool]:
+    """(rect, width in, height in, decorative) for an image's placements on a page.
+
+    A PDF stores an image once and may draw it several times on a page (a
+    figure and its thumbnail share one object). Reading only the first
+    placement called a full-size figure decorative whenever its thumbnail
+    was drawn first, so it dropped out of the unsourced count, and its
+    caption went under the thumbnail. The largest placement (by area) is the
+    figure: it gives the size and takes the caption. An image is decorative
+    only if every placement is small; a long thin placement can be the
+    smaller by area and still not be small, so each one is checked. An image
+    placed nowhere has no size and is not decorative.
+    """
+    if not rects:
+        return None, 0.0, 0.0, False
+    r = max(rects, key=lambda x: x.width * x.height)
+    decorative = all(x.width / 72 < min_inches and x.height / 72 < min_inches for x in rects)
+    return r, r.width / 72, r.height / 72, decorative
+
+
 def _match_item(im: dict[str, Any], manifest: dict[str, Record]) -> tuple[Optional[Record], str]:
     """`match_image` for one item `iter_pdf_images` yielded, readable or not."""
     if im["blob"] is None:
@@ -129,16 +149,14 @@ def audit(pdf_path: str | Path, min_inches: float = 1.0) -> dict:
     rows: list[dict] = []
     try:
         for im in iter_pdf_images(doc):
-            r = im["rects"][0] if im["rects"] else None
-            w_in = (r.width / 72) if r else 0.0
-            h_in = (r.height / 72) if r else 0.0
+            r, w_in, h_in, decorative = _placement(im["rects"], min_inches)
             rec, how = _match_item(im, manifest)
             rows.append(
                 {
                     "page": im["page"],
                     "xref": im["xref"],
                     "size_in": [round(w_in, 2), round(h_in, 2)],
-                    "decorative": bool(r) and w_in < min_inches and h_in < min_inches,
+                    "decorative": decorative,
                     "matched_by": how,
                     "record": rec,
                 }
@@ -182,10 +200,7 @@ def apply(
     try:
         for im in iter_pdf_images(doc):
             page = doc[im["page"] - 1]
-            r = im["rects"][0] if im["rects"] else None
-            w_in = (r.width / 72) if r else 0.0
-            h_in = (r.height / 72) if r else 0.0
-            decorative = bool(r) and w_in < min_inches and h_in < min_inches
+            r, _, _, decorative = _placement(im["rects"], min_inches)
             rec, how = _match_item(im, manifest)
 
             if rec is None:

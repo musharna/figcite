@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A PDF figure also shown as a thumbnail on its page is no longer called
+  decorative.** A PDF draws one stored image wherever a page places it, and
+  figcite sized each image by its first placement only. A full-size figure
+  whose thumbnail was drawn first counted as decorative, so `figcite audit`
+  reported it as neither sourced nor "substantive but unsourced", `apply`
+  left its page out of the no-source note, and a matched figure's caption
+  went under the thumbnail. The largest placement now gives the size and
+  takes the caption, and an image is decorative only if every placement of
+  it is small.
 - **A credit too long for one credits page continues on the next.** A
   credit taller than a whole page's room (a long author list typed in by
   hand, or an ordinary credit on a small page) was drawn from under the
