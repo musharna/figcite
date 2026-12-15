@@ -530,8 +530,10 @@ def _replace_with(path: str, data: bytes) -> None:
     Written to a fresh file in the same directory, then renamed over `path`,
     which is atomic on one filesystem; a failure at any step removes the
     temporary file and leaves `path` untouched. A file being replaced keeps
-    its permission bits, as truncating it in place did.
+    its permission bits, and a symlink keeps being a symlink with its target
+    rewritten, as truncating the file in place did.
     """
+    path = os.path.realpath(path)
     tmp = os.path.join(
         os.path.dirname(os.path.abspath(path)),
         f".{os.path.basename(path)}.{secrets.token_hex(6)}.tmp",
