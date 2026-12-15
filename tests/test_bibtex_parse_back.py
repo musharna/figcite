@@ -356,3 +356,181 @@ def test_the_records_handed_in_are_not_changed():
     twin = replace(rec, confirmed=True, retracted=True)
     bibtex.records_to_bibtex([rec, twin], include_unconfirmed=True)
     assert rec.confirmed is False and rec.retracted is False
+
+
+# ------------------------------------------------------------- properties
+#
+# The cases above are the ones a review thought of. These run the same reader
+# over generated records: text built from BibTeX's specials, lone and paired
+# braces, the word `and` in its cases, non-ASCII and line breaks, DOIs that
+# collide by case, and every inclusion flag. Deterministic, as in
+# tests/test_property_fuzz.py: the same examples every run, no database.
+
+from hypothesis import given, settings  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+
+_PROPS = settings(max_examples=300, derandomize=True, database=None, deadline=None)
+
+_TOKENS = [
+    *"ab Z,.\\&%$#_~^{}",
+    "and",
+    " and ",
+    " AND ",
+    "Anand",
+    "é",
+    "李",
+    "\n",
+    "\t",
+    "textbackslash",
+]
+_text = st.lists(st.sampled_from(_TOKENS), max_size=12).map("".join)
+_DOIS = ["10.1/a", "10.1/A", "10.2/b{", "10.3/c}d{e}", "", None]
+
+
+def _reuse_of(doi):
+    # Held fixed per work: which of two figures' differing reuse verdicts an
+    # entry should carry is listed for the owner, not decided here.
+    return "unknown" if not doi else f"reuse-{len(doi)}"
+
+
+_records = st.lists(
+    st.one_of(
+        st.none(),
+        st.builds(
+            lambda doi, **kw: Record(doi=doi, reuse=_reuse_of(doi), **kw),
+            doi=st.sampled_from(_DOIS),
+            # A blank name makes an empty slot in BibTeX's name list. CrossRef
+            # never gives one and figcite never writes one; what a hand-edited
+            # record's blank name should become is listed for the owner.
+            authors=st.lists(_text.filter(str.strip), max_size=4),
+            year=st.none() | st.integers(-50, 3000),
+            title=_text,
+            container=_text,
+            url=st.none() | _text,
+            confirmed=st.booleans(),
+            retracted=st.booleans(),
+            source_kind=st.sampled_from(["pdf-crop", "browser", "generated"]),
+        ),
+    ),
+    max_size=40,
+)
+
+_ESCAPES = sorted(
+    {*bibtex._TEX_ESCAPES.values(), *bibtex._LONE_BRACE.values()}, key=len, reverse=True
+)
+
+
+def _depths_ok(s: str) -> bool:
+    depth = 0
+    for ch in s:
+        depth += (ch == "{") - (ch == "}")
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+@_PROPS
+@given(_text)
+def test_escape_is_balanced_and_leaves_no_bare_special(raw):
+    out = bibtex.escape(raw)
+    assert _depths_ok(out)
+    rest = out
+    for esc in _ESCAPES:
+        rest = rest.replace(esc, "")
+    assert not set(rest) & set("\\&%$#_~^{}"), (raw, out, rest)
+    # Positive control: text with no special in it comes through as it is.
+    plain = "".join(ch for ch in raw if ch not in "\\&%$#_~^{}")
+    assert bibtex.escape(plain) == plain
+
+
+@_PROPS
+@given(_text)
+def test_a_link_is_balanced_and_unchanged_when_its_braces_pair(raw):
+    out = bibtex._link(raw)
+    assert _depths_ok(out)
+    assert out.replace("%7B", "{").replace("%7D", "}") == raw.replace("%7B", "{").replace(
+        "%7D", "}"
+    )
+    if _depths_ok(raw):
+        assert out == raw
+
+
+@_PROPS
+@given(
+    st.lists(
+        st.tuples(st.lists(_text, max_size=2), st.none() | st.integers(-50, 3000)), max_size=4
+    ),
+    # Each work repeated up to 80 times: past the 26th, where `z` ran into `{`.
+    st.integers(1, 80),
+)
+def test_cite_keys_sharing_a_taken_set_are_distinct_bibtex_keys(pairs, times):
+    taken: set[str] = set()
+    keys = [bibtex.cite_key(Record(authors=a, year=y), taken) for a, y in pairs * times]
+    assert len(set(keys)) == len(keys)
+    assert all(re.fullmatch(r"[a-z]+(-?[0-9]+|nd)[a-z]*", k) for k in keys), keys
+    assert taken == set(keys)
+
+
+def _model(recs, include_unconfirmed):
+    """What records_to_bibtex must report, worked out independently."""
+    first, counts, dups = {}, dict(unconfirmed=0, no_doi=0, own_work=0), 0
+    for r in recs:
+        if r is None:
+            continue
+        if r.source_kind == "generated":
+            counts["own_work"] += 1
+        elif not r.doi:
+            counts["no_doi"] += 1
+        elif not r.confirmed and not include_unconfirmed:
+            counts["unconfirmed"] += 1
+        elif r.doi.lower() in first:
+            dups += 1
+        else:
+            first[r.doi.lower()] = r
+    return first, counts, dups
+
+
+def _notes(recs, include_unconfirmed):
+    got = read_bib(
+        bibtex.records_to_bibtex(recs, include_unconfirmed=include_unconfirmed)["bibtex"]
+    )
+    return {e["doi"].lower(): e.get("note") for e in got}
+
+
+@_PROPS
+@given(_records, st.booleans())
+def test_every_bibliography_reads_back_whole_and_accounts_for_every_record(recs, inc):
+    rep = bibtex.records_to_bibtex(recs, include_unconfirmed=inc)
+    got = read_bib(rep["bibtex"])
+    first, counts, dups = _model(recs, inc)
+
+    assert rep["included"] == len(got) == len(first)
+    assert rep["skipped_unconfirmed"] == counts["unconfirmed"]
+    assert rep["skipped_no_doi"] == counts["no_doi"]
+    assert rep["skipped_own_work"] == counts["own_work"]
+    assert rep["included"] + sum(counts.values()) + dups == sum(r is not None for r in recs)
+    assert len({e["key"] for e in got}) == len(got)
+
+    for e, (doi, rec) in zip(got, first.items()):
+        assert e["doi"] == bibtex._link(rec.doi) and e["doi"].lower() == bibtex._link(doi).lower()
+        if rec.authors:
+            assert len(split_authors(e["author"])) == len(rec.authors), (rec.authors, e)
+        assert e.get("title") == (bibtex.escape(rec.title) if rec.title else None)
+        assert e.get("journal") == (bibtex.escape(rec.container) if rec.container else None)
+        assert e.get("url") == (bibtex._link(rec.url) if rec.url else None)
+
+
+@_PROPS
+@given(_records, st.booleans())
+def test_a_works_notes_do_not_depend_on_the_order_of_its_figures(recs, inc):
+    assert _notes(recs, inc) == _notes(list(reversed(recs)), inc)
+
+
+def test_an_entry_has_exactly_the_fields_its_record_has():
+    """`entry` is public and is called without `records_to_bibtex`'s DOI
+    filter: a field the record lacks is left out, not written empty."""
+    full = _rec(url="https://x.org/a", year=2020)
+    [with_doi] = read_bib(bibtex.entry(full, "k"))
+    [without] = read_bib(bibtex.entry(replace(full, doi=None, url=None), "k"))
+    assert with_doi["doi"] == "10.1/a" and with_doi["url"] == "https://x.org/a"
+    assert without == {k: v for k, v in with_doi.items() if k not in ("doi", "url")}
