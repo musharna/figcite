@@ -8,6 +8,17 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **Filing a figure never replaces one already in the library.** A library
+  file is named by DOI or citation and the capture time to the second, so
+  two figures from one paper filed within the same second (a `figcite tag`
+  loop, two quick Confirms in `figcite ui`), or an hour apart across a
+  daylight-saving fall-back, got the same name, and the second was written
+  over the first while the manifest kept both records. A name already taken
+  now gets `-2`, `-3`, ... before the extension; a lone filing keeps the name
+  it always had. And a `tag`, `grab` or `confirm` that failed after writing
+  the image (the manifest could not be written) no longer leaves that image
+  and its sidecar in the library with no record behind them. `-o` still
+  writes exactly where it is told.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
