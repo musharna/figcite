@@ -372,10 +372,10 @@ def read_embedded(blob: bytes) -> Optional[Record]:
         exif = im.getexif()
     except Exception:
         exif = {}
-    desc = exif.get(EXIF_IMAGE_DESCRIPTION) if exif else None
+    desc = _exif_text(exif.get(EXIF_IMAGE_DESCRIPTION)) if exif else ""
     if desc:
         r = Record(
-            citation=_exif_text(desc),
+            citation=desc,
             confirmed=False,
             note="recovered from JPEG EXIF; full record not embeddable in JPEG",
         )
@@ -410,8 +410,20 @@ def _exif_text(v: Any) -> str:
     UTF-8, as most programs that write EXIF do; bytes that are not valid
     UTF-8 were written in some 8-bit code page and keep Pillow's latin-1
     reading.
+
+    Software that writes the tag as BYTE or UNDEFINED rather than ASCII gets
+    it back from Pillow as `bytes`, and `str()` of those made the citation
+    the Python literal "b'M\\xc3\\xbcller'". They are the stored bytes
+    themselves, so they take the same reading, less the NUL terminator an
+    ASCII value would have had stripped. Any other value (a number written
+    as SHORT) is not text, and is no citation: "".
     """
-    s = str(v)
+    if isinstance(v, bytes):
+        s = v.decode("latin-1").rstrip("\x00")
+    elif isinstance(v, str):
+        s = v
+    else:
+        return ""
     try:
         return s.encode("latin-1").decode("utf-8")
     except UnicodeError:
