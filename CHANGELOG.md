@@ -8,6 +8,18 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **One odd tab in Firefox's session store no longer hides every open tab.**
+  The open-tab reader trusted the shape of each window, tab and entry, so a
+  single tab that was not an object, had an `index` that was not a number,
+  or held a `url` that was not text (or one Python's URL parser refuses,
+  such as an unbalanced `[` in the host) made the whole read fail: "Where
+  is" showed no open tabs at all, and a snip taken with a screenshot tool
+  reported the session store as unreadable. That tab is now skipped and the
+  rest are offered. A paper open in two tabs whose addresses spell its DOI
+  in different case is offered once, as one paper. And a session store cut
+  off inside its header or a compressed sequence is refused with a
+  ValueError naming where it ends, as every other corrupt store already
+  was, instead of a raw IndexError or struct.error.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
