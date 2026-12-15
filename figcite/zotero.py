@@ -192,7 +192,11 @@ def normalize_title(s: str) -> str:
 # A colon is deliberately NOT a separator here: journal titles use ":" for
 # subtitles far more often than browsers use it for site names, so splitting on
 # it would trim real title text. Browsers use the pipe and dash family.
-_TAB_TAIL = re.compile(r"^(?P<head>.+?)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})$")
+# The head is GREEDY so the cut is at the LAST separator: a title may hold a
+# spaced dash itself ("Deep learning – a primer - Nature Methods"), and a lazy
+# head cut at the first one, dropping the subtitle with the site name and
+# offering "Deep learning" -- a different paper's exact title.
+_TAB_TAIL = re.compile(r"^(?P<head>.+)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})$")
 # Long enough for the real journal names -- "Proceedings of the National Academy
 # of Sciences" is seven words, and a five-word cap silently dropped it. The
 # exact-and-unique requirement is what keeps the bar high, not this number: a
