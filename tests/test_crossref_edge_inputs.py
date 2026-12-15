@@ -412,3 +412,37 @@ def test_a_200_that_holds_no_work_is_a_failed_lookup_and_is_not_cached(wire, bod
     assert C.fetch_work(doi) == work(doi)
     assert json.loads(C._cache_file(doi).read_text(encoding="utf-8")) == work(doi)
     assert wire.sent == [f"{WORKS}/{doi}"] * 2
+
+
+# ------------------------------------------------- _authors / format_citation
+
+
+def test_an_author_recorded_with_only_a_given_name_is_still_credited():
+    """CrossRef holds some authors with a `given` name and no `family` (a
+    mononym, or a name the publisher deposited whole in the one field).
+    `_authors` read `family`, then `name`, and dropped such an author
+    without a word: three authors were cited as "A & C", two people credited
+    with a third person's paper, and a paper by that author alone was
+    credited to its publisher.
+
+    Positive control in the same test: family-only, family-and-given and
+    name-only authors read as before.
+    """
+    trio = {
+        "author": [
+            {"family": "Brock", "given": "Meles"},
+            {"given": "Plato"},
+            {"family": "Taxus"},
+            {"name": "The Sett Consortium"},
+        ],
+        "issued": {"date-parts": [[2021]]},
+        "publisher": "Badger Press",
+    }
+    assert C._authors(trio) == ["Brock, Meles", "Plato", "Taxus", "The Sett Consortium"]
+    assert C.format_citation(trio) == ("Brock, Meles et al. (2021).", "Brock et al. 2021")
+
+    pair = dict(trio, author=[{"family": "Brock", "given": "Meles"}, {"given": "Plato"}])
+    assert C.format_citation(pair) == ("Brock, Meles & Plato (2021).", "Brock & Plato 2021")
+
+    alone = dict(trio, author=[{"given": "Plato"}])
+    assert C.format_citation(alone) == ("Plato (2021).", "Plato 2021")

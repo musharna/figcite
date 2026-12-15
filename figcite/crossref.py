@@ -243,6 +243,10 @@ def _authors(msg: dict) -> list[str]:
             out.append(fam)
         elif a.get("name"):
             out.append(a["name"])
+        elif giv:
+            # A mononym, or a whole name deposited in the one field. Dropped,
+            # three authors cited as two, or a sole author as the publisher.
+            out.append(giv)
     return out
 
 

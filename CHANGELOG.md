@@ -45,6 +45,9 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   front of the paper's real one. A `10.` followed by Arabic-Indic or
   full-width digits was taken for a DOI the same way. Neither is read as a
   DOI now.
+- **An author CrossRef lists by a single given name is credited.** Such an
+  author was left out of the citation, so a three-author paper was cited as
+  "A & C", and a paper by that author alone was credited to its publisher.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
