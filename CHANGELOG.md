@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite apply` on a PDF credits a confirmed and an unconfirmed figure
+  of one paper apart.** Credits were shared by DOI alone, so whichever
+  figure came first wrote the credit for both: a confirmed figure's caption
+  could cite the paper while its credit read SOURCE UNCONFIRMED, or a
+  machine's unconfirmed guess was counted into a confirmed credit's
+  "(2 figures)". They now get a credit each, so every caption agrees with
+  the credit it points to.
 - **`figcite audit` and `apply` on a PDF no longer leave it open when the
   record store cannot be read.** The PDF was opened before the store was
   read, outside the step that closes it, so a store read that failed left

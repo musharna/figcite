@@ -171,7 +171,7 @@ def apply(
     """Stamp captions + a credits page onto an exported PDF."""
     manifest = store.all_records()  # before the open; see `audit`
     doc = fitz.open(str(pdf_path))
-    numbering: dict[str, int] = {}
+    numbering: dict[tuple[bool, str], int] = {}
     entry_counts: dict[int, int] = {}
     entries: list[str] = []
     rows: list[dict] = []
@@ -195,7 +195,12 @@ def apply(
 
             # Dedupe by what the credit will SAY. Keying on the per-image hash
             # gave a real deck 15 separate entries all reading "This work".
-            key = rec.doi or rec.citation or rec.short_cite or rec.sha256
+            # Whether the record is confirmed is part of what it says (withheld,
+            # or marked [UNCONFIRMED]): left out, the first figure of a DOI
+            # wrote the credit for every figure of it, so a confirmed caption
+            # pointed at a SOURCE UNCONFIRMED line, or a machine's guess was
+            # counted into a confirmed credit.
+            key = (rec.confirmed, rec.doi or rec.citation or rec.short_cite or rec.sha256)
             if key not in numbering:
                 numbering[key] = next_n
                 next_n += 1
