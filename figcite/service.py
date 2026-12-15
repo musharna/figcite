@@ -313,7 +313,10 @@ def confirm(
     # grounded) and falls through to record_for(None, None, None) -- filing an
     # uncited record while _clear_staged deletes the pending.json holding the
     # candidates, the inference kind, and the error field. Irreversible.
-    if doi is None and cite is None:
+    # Tested for TEXT, not for None: an empty or blank string (`--doi ""`, a
+    # picked candidate whose DOI is "", an inference that wrote "") is no more
+    # a citation than None is, and `is None` let every one of them through.
+    if not _said(doi) and not _said(cite):
         raise ValueError("nothing to confirm with: pass doi=, pick=, cite=, or own_work=True")
 
     detail = {
@@ -347,6 +350,11 @@ def confirm(
         dest = finalize(png, rec, out)
         _clear_staged(png, dest)
     return ConfirmResult(record=rec, path=dest)
+
+
+def _said(value) -> bool:
+    """True when a selector carries text: None, "" and blanks do not."""
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _item_for(ref: str):
@@ -393,7 +401,7 @@ def _confirm_filed(item, *, doi, pick=None, cite=None, own_work=False, adapted_f
             raise KeyError(f"no candidate {pick} on {item.ref}")
     elif own_work:
         cite = "This work"
-    if not doi and not cite:
+    if not _said(doi) and not _said(cite):
         raise ValueError("a filed capture needs doi=, pick=, cite=, or own_work=True")
     target = store.get(item.ref.split(":", 1)[1])
     if target is None:

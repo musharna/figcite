@@ -8,6 +8,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **An empty DOI or citation no longer files a capture uncited.**
+  `figcite confirm` (and the web UI's Confirm) refuses a capture it has
+  nothing to cite with, because filing it deletes the capture's list of
+  candidate DOIs. An empty or blank `--doi ""` or `--cite ""`, a picked
+  candidate whose DOI was empty, or an inferred DOI recorded as empty got
+  past that check: the capture was filed with no citation and its
+  candidates were lost. These are now refused with the same message, and
+  a citation of only spaces no longer marks a filed capture as confirmed.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
