@@ -8,6 +8,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite corpus build` indexes every unlabelled figure of a paper.** A
+  figure with no label in the article's XML (a graphical abstract, a figure
+  in a box) was stored under the label "", and so was every other one in the
+  same paper, so only the last of them stayed in the index; two figures that
+  shared a label lost one the same way. Such a figure is now stored under its
+  image's file name, and the second of two sharing a label as
+  "Figure 2 (file name)". An index built before this keeps one row labelled
+  "" per such paper beside the new rows until it is rebuilt from empty.
 - **A perceptual hash that is not hex no longer counts as comparable.** The
   guard that keeps featureless images out of `whereis`, `duplicates` and the
   manifest's perceptual fallback read a hash with Python's `int(x, 16)`, so a

@@ -178,3 +178,50 @@ def test_a_garbage_corpus_hash_is_not_a_candidate_for_a_duplicate(where):
         conn.close()
     assert corpus.can_compare_dhash(bad.dhash) is False
     assert corpus.duplicates_of_dhash(real, "10.1/mine") == [good]
+
+
+# --------------------------------------------- figures without a unique label
+
+
+def test_every_unlabelled_figure_of_a_paper_is_indexed(library, where):
+    """`figures_of` gives "" for a <fig> with no <label> (a graphical abstract,
+    a figure in a box), and the row key is (pmcid, label): every unlabelled
+    figure of a paper wrote the same row, and only the last one survived."""
+    library.paper(
+        "10.1/x",
+        "PMC1",
+        [("", "ga.png", A), ("", "box1.png", B), ("Figure 1", "f1.png", C)],
+    )
+    assert corpus.build(["10.1/x"]) == [corpus.BuildOutcome("10.1/x", "PMC1", "indexed")]
+    assert _rows(where) == [
+        ("PMC1", "Figure 1", "PMC1/f1.png"),  # a labelled figure keeps its label
+        ("PMC1", "box1.png", "PMC1/box1.png"),
+        ("PMC1", "ga.png", "PMC1/ga.png"),
+    ]
+    # Still a natural key: a re-run overwrites, it does not add a row.
+    corpus.build(["10.1/x"])
+    assert len(_rows(where)) == 3
+
+
+def test_two_figures_sharing_a_label_are_both_indexed(library, where):
+    """Two <fig>s labelled alike (a figure split across pages) are two images;
+    the same image referenced twice is one."""
+    library.paper(
+        "10.1/x",
+        "PMC1",
+        [("Figure 2", "f2a.png", A), ("Figure 2", "f2b.png", B), ("Figure 2", "f2a.png", A)],
+    )
+    corpus.build(["10.1/x"])
+    assert _rows(where) == [
+        ("PMC1", "Figure 2", "PMC1/f2a.png"),
+        ("PMC1", "Figure 2 (f2b.png)", "PMC1/f2b.png"),
+    ]
+
+
+def test_a_label_left_free_by_a_figure_with_no_image_is_used_as_it_is(library, where, monkeypatch):
+    """Only an INDEXED figure takes its label: when the first "Figure 1" has
+    no image in the bucket, the second one is stored as plain "Figure 1"."""
+    library.paper("10.1/x", "PMC1", [("Figure 1", "gone.png", A), ("Figure 1", "f1.png", B)])
+    monkeypatch.setattr(pmc, "image_urls", lambda pmcid: {"f1.png": library.url(pmcid, "f1.png")})
+    corpus.build(["10.1/x"])
+    assert _rows(where) == [("PMC1", "Figure 1", "PMC1/f1.png")]

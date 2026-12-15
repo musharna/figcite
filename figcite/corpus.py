@@ -102,6 +102,27 @@ def _download(url: str) -> bytes:
     return pmc._get(url, headers={"User-Agent": pmc.USER_AGENT})
 
 
+def _row_label(fig: pmc.FigureRef, taken: dict[str, str]) -> str:
+    """The label a figure is stored under, unique within its paper.
+
+    The row key is (pmcid, label), but a label is not unique: `figures_of`
+    gives "" for every <fig> without a <label> (a graphical abstract, a figure
+    in a box), and two <fig>s can share one. Stored as given, each wrote the
+    same row and only the last image of them was indexed. The image's file name
+    is unique within a paper and the same on every run, so it names an
+    unlabelled figure and tells apart two that share a label, and a re-run
+    still overwrites rather than duplicates. The same image referenced twice is
+    one figure and keeps one row.
+
+    `taken` maps each label already stored for this paper to its file name.
+    """
+    label = fig.label or fig.filename
+    while taken.get(label, fig.filename) != fig.filename:
+        label = f"{label} ({fig.filename})"
+    taken[label] = fig.filename
+    return label
+
+
 def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
     """Index the open-access subset of `dois`.
 
@@ -151,6 +172,7 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
             figures = pmc.figures_of(rec.pmcid)
             urls = pmc.image_urls(rec.pmcid)
             licence = pmc.licence_of(rec.pmcid)
+            taken: dict[str, str] = {}
             for fig in figures:
                 url = urls.get(fig.filename)
                 if not url:
@@ -169,7 +191,7 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
                     FigureRow(
                         pmcid=rec.pmcid,
                         doi=rec.doi,
-                        label=fig.label,
+                        label=_row_label(fig, taken),
                         caption=fig.caption,
                         licence=licence,
                         source_url=url,
