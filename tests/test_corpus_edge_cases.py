@@ -269,3 +269,35 @@ def test_a_bad_pmcid_is_refused_before_anything_is_asked_about_it(library, where
     library.paper("10.1/bad", "../x", [("Figure 1", "f.png", A)])
     corpus.build(["10.1/bad"])
     assert library.asked == []
+
+
+# ------------------------------------------------- bytes that are not an image
+
+
+@pytest.mark.parametrize(
+    "served",
+    [
+        b"<html><body>503 Slow Down</body></html>",  # an error page served as 200
+        A[: len(A) // 2],  # a download cut short: the header reads, the pixels do not
+    ],
+)
+def test_bytes_that_are_not_an_image_never_replace_the_one_on_disk(
+    library, where, monkeypatch, served
+):
+    """The image was written to disk BEFORE it was decoded, so a re-run that
+    was served something else overwrote a good, indexed figure with it (and
+    left the file behind for a new one), while its row still described the
+    old image."""
+    library.paper("10.1/x", "PMC1", [("Figure 1", "f1.png", A)])
+    assert corpus.build(["10.1/x"])[0].status == "indexed"  # positive control
+    stored = where["IMAGE_DIR"] / "PMC1" / "f1.png"
+    assert stored.read_bytes() == A
+
+    library.figures["PMC1"].append(pmc.FigureRef("Figure 2", "f2.png", "c"))
+    library.blobs[library.url("PMC1", "f1.png")] = served
+    library.blobs[library.url("PMC1", "f2.png")] = served
+    out = corpus.build(["10.1/x"])
+    assert out[0].status == "failed"
+    assert stored.read_bytes() == A
+    assert not (where["IMAGE_DIR"] / "PMC1" / "f2.png").exists()
+    assert _rows(where) == [("PMC1", "Figure 1", "PMC1/f1.png")]

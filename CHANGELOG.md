@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A rebuild served something that is not an image keeps the figure it
+  had.** `figcite corpus build` wrote each download to disk before reading
+  it, so an error page served in place of an image, or a download cut short,
+  replaced a figure already indexed (whose row still described the old
+  image, so `whereis` searched a file it could not read) and was left on
+  disk for a new one. The bytes are now decoded first; the paper is reported
+  `failed` as before, and nothing of the bad download is written.
 - **`figcite corpus build` writes only inside its image folder.** The paper
   id from Europe PMC and the image file name from the article were joined
   onto the image folder as they came, so one holding `..` or `/` (or, on

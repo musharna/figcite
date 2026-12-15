@@ -195,13 +195,20 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
                     continue
                 rel = f"{rec.pmcid}/{_plain_name(fig.filename, 'file name')}"
                 blob = _download(url)
+                # Decoded and hashed BEFORE anything is written. Written first,
+                # bytes that are not an image (an error page served as 200, a
+                # download cut short) replaced a good figure already on disk,
+                # under a row that still described the old one, and were left
+                # behind for a new one. `dhash_bytes` reads every pixel, so it
+                # refuses a truncated image whose header alone would open.
+                img = Image.open(io.BytesIO(blob))
+                dh = dhash_bytes(blob)
                 dest = Path(IMAGE_DIR) / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(blob)
                 # Compute once here rather than on every query: a query would
                 # otherwise re-decode the whole corpus.
                 write_descriptors(rel, blob)
-                img = Image.open(io.BytesIO(blob))
                 upsert(
                     conn,
                     FigureRow(
@@ -211,7 +218,7 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
                         caption=fig.caption,
                         licence=licence,
                         source_url=url,
-                        dhash=dhash_bytes(blob),
+                        dhash=dh,
                         width=img.width,
                         height=img.height,
                         image_path=rel,
