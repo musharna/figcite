@@ -25,11 +25,13 @@ tests are what pin the stand-in's belief.
 
 from __future__ import annotations
 
+import gc
 import io
 import json
 import os
 import sys
 import types
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -222,6 +224,20 @@ def test_helper_with_format_and_no_suffix_reads_the_name_verbatim(mpl, manifest)
     assert sorted(os.listdir(".")) == ["raw", "raw.figcite.json"]
     assert rec.sha256 == _sha("raw")
     assert mpl.calls[0][1] == "png", "format= is still handed to matplotlib"
+
+
+def test_helper_closes_the_file_it_hashes(mpl, manifest):
+    """`open(path, "rb").read()` left the handle to the garbage collector:
+    a ResourceWarning on every helper call, and on a platform that locks open
+    files, a figure the caller cannot move or delete until collection."""
+    fig = mpl.Figure()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        rec = mplhook.savefig(fig, "closed.png")
+        gc.collect()
+    leaked = [str(w.message) for w in caught if issubclass(w.category, ResourceWarning)]
+    assert leaked == []
+    assert rec.sha256 == _sha("closed.png"), "and the bytes hashed are the bytes written"
 
 
 # ------------------------------------------------------------------ real matplotlib

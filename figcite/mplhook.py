@@ -83,7 +83,8 @@ def savefig(
     written = _written_target(fig, path, savefig_kw.get("format"))
     if written is not None:
         path = written[0]
-    blob = open(path, "rb").read()
+    with open(path, "rb") as fh:
+        blob = fh.read()
     rec = Record(
         sha256=sha256_bytes(blob),
         dhash=dhash_bytes(blob),
