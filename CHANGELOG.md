@@ -31,6 +31,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   confirmed figure's caption printed the citation under the same number.
   The entry now prints the citation once any figure of that source is
   confirmed; each figure's own caption still says what is known of it.
+- **One DOI spelled in two letter cases is one credits entry.** DOIs are
+  case-insensitive, and CrossRef returns some in upper case while a DOI
+  typed into `figcite tag --doi` is often lower case, so two figures of one
+  paper got two numbered entries on the credits slide. `figcite bib`
+  already treated them as one work; `apply` now does too.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

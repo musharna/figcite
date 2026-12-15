@@ -134,3 +134,37 @@ def test_allow_unconfirmed_still_prefers_the_confirmed_figure_s_record(tmp_path,
     report = deck.apply(src, tmp_path / f"m-{order}.out.pptx", allow_unconfirmed=True)
 
     assert report["entries"] == ["[1] Cite 10.1/m  (2 figures)"]
+
+
+def test_one_doi_in_two_letter_cases_is_one_entry(tmp_path):
+    """A DOI is case-insensitive (DOI Handbook 2.4); `figcite bib` already dedupes so.
+
+    CrossRef returns some DOIs in upper case (`10.1016/S0092-...`) and a DOI
+    typed into `figcite tag --doi` is often lower case, so two figures of
+    one paper reached the credits slide as two numbered entries.
+    """
+    a = _tagged(tmp_path, 11, "10.1016/S0092-8674(00)81683-9", confirmed=True)
+    b = _tagged(tmp_path, 12, "10.1016/s0092-8674(00)81683-9", confirmed=True)
+    src = _deck(tmp_path, [a, b], "case.pptx")
+    out = tmp_path / "case.out.pptx"
+
+    report = deck.apply(src, out)
+
+    assert report["entries"] == ["[1] Cite 10.1016/S0092-8674(00)81683-9  (2 figures)"]
+    assert [r["n"] for r in report["rows"]] == [1, 1]
+    # Each caption keeps the DOI as its own record spells it.
+    assert _captions(out) == [
+        "[1] S11 · doi:10.1016/S0092-8674(00)81683-9",
+        "[1] S12 · doi:10.1016/s0092-8674(00)81683-9",
+    ]
+
+
+def test_two_different_dois_are_still_two_entries(tmp_path):
+    """Positive control: case-folding merges only what differs in case."""
+    a = _tagged(tmp_path, 13, "10.1/aa", confirmed=True)
+    b = _tagged(tmp_path, 14, "10.1/ab", confirmed=True)
+    src = _deck(tmp_path, [a, b], "two.pptx")
+
+    report = deck.apply(src, tmp_path / "two.out.pptx")
+
+    assert report["entries"] == ["[1] Cite 10.1/aa", "[2] Cite 10.1/ab"]

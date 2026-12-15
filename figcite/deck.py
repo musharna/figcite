@@ -395,7 +395,9 @@ def apply(
 
             # Dedupe by what the credit will SAY. Keying on the per-image hash
             # gave a real deck 15 separate entries all reading "This work".
-            key = rec.doi or rec.citation or rec.short_cite or rec.sha256
+            # A DOI is case-insensitive, and CrossRef and a hand-typed `--doi`
+            # spell the same one differently.
+            key = (rec.doi or "").lower() or rec.citation or rec.short_cite or rec.sha256
             if key not in numbering:
                 numbering[key] = next_n
                 next_n += 1
