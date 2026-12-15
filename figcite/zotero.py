@@ -205,10 +205,17 @@ def normalize_title(s: str) -> str:
     Unicode-normalized because a title copied out of a PDF carries typographic
     dashes and ligatures that a title from the API does not; comparing those raw
     makes an exact match look like a miss.
+
+    Case is FOLDED, not lowered: "ß".lower() is "ß" but "SS".lower() is "ss",
+    so a title printed in capitals never matched. The fold is Unicode's
+    compatibility caseless match (D146), NFKD(casefold(NFKD(casefold(NFD(s))))),
+    plus the dotless i, whose capital is "I": a fold that is right for Turkish
+    is wrong for English, and a key may be blind to the dot where a fold may not.
     """
-    s = unicodedata.normalize("NFKD", s or "")
+    nf = unicodedata.normalize
+    s = nf("NFKD", nf("NFKD", nf("NFD", s or "").casefold()).casefold())
     s = "".join(c for c in s if not unicodedata.combining(c))
-    s = s.lower().replace("–", "-").replace("—", "-").replace("’", "'")
+    s = s.replace("ı", "i").replace("–", "-").replace("—", "-").replace("’", "'")
     s = _PUNCT.sub(" ", s)
     return _WS.sub(" ", s).strip()
 
