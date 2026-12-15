@@ -469,10 +469,12 @@ def thumbnail(ref: str, max_px: int = 480) -> tuple[bytes, str]:
     backing it is gone from the library.
     """
     src = _resolve_ref_to_path(ref)
-    im = Image.open(src)
-    im.thumbnail((max_px, max_px))
-    buf = io.BytesIO()
-    im.convert("RGB").save(buf, format="PNG")
+    # Closed on the way out: Pillow keeps a multi-frame file (an animated
+    # GIF, a TIFF stack) open after loading, once per preview request.
+    with Image.open(src) as im:
+        im.thumbnail((max_px, max_px))
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, format="PNG")
     return buf.getvalue(), "image/png"
 
 
@@ -749,8 +751,16 @@ def whereis(ref_or_path) -> dict:
         path = _resolve_ref_to_path(str(ref_or_path))
     blob = path.read_bytes()
 
+    # Closed as soon as the rows are read: this runs once per lookup in the
+    # web server's process, and a dropped connection stayed open until the
+    # collector found it. (`is not None`: several web UI tests stand the
+    # index in with `connect=lambda: None` and an `all_rows` that ignores it.)
     conn = corpus.connect()
-    rows = corpus.all_rows(conn)
+    try:
+        rows = corpus.all_rows(conn)
+    finally:
+        if conn is not None:
+            conn.close()
 
     verdict = match.by_dhash(blob, rows)
     # With nothing indexed there is no second opinion to seek, and running ORB

@@ -32,6 +32,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   as the figure's file: its preview failed with a server error instead of
   "this figure's file is gone", and another copy of the same figure in the
   library, or a registered figure's original file, was never found.
+- **`figcite ui` no longer holds files open after answering.** Each preview
+  of an animated GIF or multi-page TIFF left that file open, and each
+  "Where is this from?" lookup left the corpus index open, until Python's
+  garbage collector happened to close them. Both are now closed when the
+  request is answered.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
