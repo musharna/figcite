@@ -142,7 +142,7 @@ async function loadPending() {
     if (!r.ok) throw new Error(await errMsg(r));
     const { items } = await r.json();
     el.innerHTML = (items && items.length)
-      ? items.map(card).join("")
+      ? items.map(cardOrFailure).join("")
       : "<p>nothing pending. Run <code>figcite watch</code>, then snip something.</p>";
   } catch (e) {
     // Rule 2's failure mode again, one level up: a broken loader must not
@@ -223,6 +223,27 @@ function card(item) {
         <button class="skip-btn" type="button">Skip</button>
       </p>
     </div></form>`;
+}
+
+// One item card() cannot render -- a null among its candidates, say, which
+// pending_items passes through from a capture's .pending.json like any list
+// -- used to throw out of loadPending()'s map, and its catch replaced EVERY
+// card with "COULD NOT LOAD PENDING ITEMS": one bad capture hid all the good
+// ones and the buttons that confirm them. The failure now costs that item's
+// card alone, which says what went wrong, under the name `figcite pending`
+// prints for it, and keeps the item's ref so Skip can move it out of the way.
+function cardOrFailure(item) {
+  try {
+    return card(item);
+  } catch (e) {
+    const it = item || {};
+    const skip = it.ref
+      ? `<p><button class="skip-btn" type="button">Skip</button></p>`
+      : "";
+    return `<div class="card" data-ref="${esc(it.ref)}"><div class="info">
+      <p class="fail">COULD NOT SHOW ITEM ${esc(it.cli_ref || it.ref || "")}: ${
+        esc(e.message || String(e))}</p>${skip}</div></div>`;
+  }
 }
 
 function updateConfirm(cardEl) {

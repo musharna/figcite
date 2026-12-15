@@ -29,6 +29,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 - **A CrossRef candidate scored 0 shows its score in `figcite ui`.** The
   pending card left the score blank for a candidate CrossRef scored 0 (or
   sent no score for), where `figcite pending` prints `0.0`; it now shows 0.
+- **One damaged capture no longer empties the pending list in `figcite ui`.**
+  A capture whose saved inference the page could not draw (a `null` among
+  its candidates) replaced every card with "COULD NOT LOAD PENDING ITEMS",
+  hiding the captures that were fine. That capture now gets a card of its
+  own saying it could not be shown, with its number and the reason and a
+  Skip button, and the rest of the list is drawn as usual.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
