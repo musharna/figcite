@@ -38,11 +38,16 @@ from typing import Any, Optional
 import requests
 
 from .crossref import CACHE as _CROSSREF_CACHE
-from .crossref import DOI_RE, LookupUnavailable, normalize_doi
+from .crossref import DOI_RE, LookupUnavailable, find_dois, normalize_doi
 
 # doi.org links in the URL field are the dominant DOI carrier in a
 # webpage-heavy library; see _doi_of().
 DOI_URL_RE = re.compile(r"(?:dx\.)?doi\.org/(" + DOI_RE.pattern.lstrip(r"\b") + ")", re.I)
+# A field that already IS one DOI: "10.<registrant>/<suffix>", no whitespace.
+# Wider than DOI_RE on purpose -- any registrant, sub-prefixes ("10.1000.10/")
+# and any suffix character ("#", "+") -- so a real DOI is kept whole rather
+# than cut; only text that is not DOI-shaped at all is looked inside.
+_ONE_DOI = re.compile(r"10\.\d+(?:\.\d+)*/\S+")
 
 API = "https://api.zotero.org"
 API_VERSION = "3"
@@ -328,8 +333,17 @@ def _doi_of(d: dict) -> tuple[str, str]:
     DOI field, so a clipped paper landing page keeps its DOI only in the URL.
     Reading the DOI field alone would have discarded most of the coverage that
     exists. (`extra` was checked too and holds none: 0 of 400 sampled.)
+
+    The DOI field is free text, so it is not taken on trust: a field that is
+    not itself one DOI ("n/a", "doi.org/10...", "DOI 10...") yields the one DOI
+    inside it, or nothing -- never itself, which an exact title match would
+    then ground on.
     """
-    doi = normalize_doi(d.get("DOI") or "")
+    field = d.get("DOI") or ""
+    doi = normalize_doi(field)
+    if doi and not _ONE_DOI.fullmatch(doi):
+        found = find_dois(field)
+        doi = found[0] if len(found) == 1 else ""
     if doi:
         return doi, "doi-field"
     url = d.get("url") or ""
