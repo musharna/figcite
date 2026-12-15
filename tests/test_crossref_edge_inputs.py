@@ -227,3 +227,89 @@ def test_a_request_that_raised_still_counts_toward_the_spacing(wire, clock):
     assert C.throttled_get(f"{WORKS}/10.5555/c").status_code == 200
     assert clock.naps == [1.05]
     assert wire.sent == [f"{WORKS}/10.5555/{x}" for x in "abc"]
+
+
+# ---------------------------------------------- fetch_work: the URL it builds
+
+# A SICI DOI as Wiley registers them, ending in its check character. `#` is
+# one of the characters a SICI check character can be.
+SICI = "10.1002/(SICI)1097-0177(200005)218:1<235::AID-DVDY21>3.0.CO;2-#"
+SICI_SENT = f"{WORKS}/10.1002/(SICI)1097-0177(200005)218:1%3C235::AID-DVDY21%3E3.0.CO;2-%23"
+
+
+@pytest.mark.parametrize(
+    "doi,sent",
+    [
+        (SICI, SICI_SENT),
+        ("10.5555/what?", f"{WORKS}/10.5555/what%3F"),
+        ("10.5555/what?x=1", f"{WORKS}/10.5555/what%3Fx=1"),
+        ("10.5555/50%25off", f"{WORKS}/10.5555/50%2525off"),
+        ("10.5555/a%2Fb", f"{WORKS}/10.5555/a%252Fb"),
+    ],
+    ids=["hash", "question-mark", "question-mark-and-equals", "percent-escape", "encoded-slash"],
+)
+def test_a_doi_is_asked_for_whole_whatever_it_holds(wire, doi, sent):
+    """The DOI went into the URL as it was: a `#` began a fragment that
+    `requests` never sends, a `?` began a query string, and a `%` began an
+    escape the server decodes, so CrossRef was asked for a different DOI:
+    the SICI DOI above as `...;2-`. The answer (a work, a 404) was then
+    filed under the DOI that was given.
+
+    Positive control in the same test: a plain DOI, and the SICI DOI's
+    `<`, `>`, `(`, `;` and `:`, are sent as before.
+    """
+    wire.replies = [(200, envelope(work(doi)), {}), (200, envelope(work("10.5555/plain")), {})]
+
+    assert C.fetch_work(doi) == work(doi)
+    assert C.fetch_work("10.5555/Plain") == work("10.5555/plain")
+    assert wire.sent == [sent, f"{WORKS}/10.5555/Plain"]
+
+
+@pytest.mark.parametrize(
+    "doi",
+    ["10.5555/../10.1038/other", "10.5555/./x", "10.5555/x/../y", "10.5555/x/../../../members/1"],
+)
+def test_a_doi_with_a_dot_segment_is_not_looked_up_as_another_address(wire, doi):
+    """`requests` removes `.` and `..` path segments before it sends, so
+    `10.5555/../10.1038/other` fetched the work 10.1038/other, and figcite
+    filed it under the DOI it was given, as grounded as a DOI read from the
+    PDF itself. A DOI is text from a PDF or a web page's `citation_doi` tag;
+    with enough `..` it reached any CrossRef route, and its reply was cached
+    as a work.
+
+    No DOI has a path segment that is only dots, and no URL can ask CrossRef
+    for one: there is no such work to find, so the answer is None, with
+    nothing sent. Positive control in the same test: dots inside a segment
+    (`..x`, `a.b`) are asked for as they are.
+    """
+    wire.replies = [
+        (200, envelope(work("10.5555/..x")), {}),
+        (200, envelope(work("10.5555/a.b")), {}),
+    ]
+
+    assert C.fetch_work(doi) is None
+    assert wire.sent == []
+    with pytest.raises(LookupError):
+        C.record_from_doi(doi, confirmed=True)
+    assert wire.sent == []
+
+    assert C.fetch_work("10.5555/..x") == work("10.5555/..x")
+    assert C.fetch_work("10.5555/a.b") == work("10.5555/a.b")
+    assert wire.sent == [f"{WORKS}/10.5555/..x", f"{WORKS}/10.5555/a.b"]
+
+
+def test_a_records_link_is_the_doi_it_names(wire):
+    """`record_from_doi` built `https://doi.org/{doi}` the same way, so the
+    link on a slide for the SICI DOI above opened `...;2-`, another DOI or
+    none. Positive control in the same test: a plain DOI's link is
+    unchanged, and the record's `doi` field is the DOI as given.
+    """
+    wire.replies = [(200, envelope(work(SICI)), {}), (200, envelope(work("10.5555/plain")), {})]
+
+    sici = C.record_from_doi(SICI, confirmed=True)
+    assert sici.doi == SICI
+    assert sici.url == (
+        "https://doi.org/10.1002/(SICI)1097-0177(200005)218:1<235::AID-DVDY21>3.0.CO;2-%23"
+    )
+    plain = C.record_from_doi("10.5555/Plain", confirmed=True)
+    assert (plain.doi, plain.url) == ("10.5555/Plain", "https://doi.org/10.5555/Plain")

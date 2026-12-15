@@ -18,6 +18,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   instant, past the one-a-second spacing that keeps CrossRef from refusing
   them; and a lookup that timed out did not count, so the next one went out
   at once. Every CrossRef request now waits its turn.
+- **A DOI holding `#`, `?` or `%` is looked up, and linked, as itself.**
+  Such a DOI (Wiley's older SICI DOIs can end in `#`) went into the CrossRef
+  address as it was, so CrossRef was asked for a shorter, different DOI, and
+  the record's doi.org link opened that one too. These characters are now
+  escaped. A DOI with a `.` or `..` path segment, which no URL can ask for
+  and none is registered with, is reported as not found instead of being
+  looked up as another DOI or another CrossRef page.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

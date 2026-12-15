@@ -112,9 +112,34 @@ def _cache_file(doi: str) -> Path:
     return CACHE / f"{safe}.json"
 
 
+# A DOI may hold any printable character, and three of them would change
+# what a URL asks for if written into it as they are: `#` begins a fragment
+# (never sent), `?` a query string, `%` an escape the server decodes. The rest
+# `requests` already escapes where a URL path cannot hold them.
+_URL_ESCAPES = {"%": "%25", "#": "%23", "?": "%3F"}
+
+
+def _doi_in_url(doi: str) -> str:
+    """The DOI as it goes after `https://doi.org/` or CrossRef's `/works/`,
+    asking for that DOI and no other."""
+    return "".join(_URL_ESCAPES.get(ch, ch) for ch in doi)
+
+
+def _has_dot_segment(doi: str) -> bool:
+    """A `.` or `..` between slashes: `requests` resolves it before sending,
+    so the URL would name another address (`10.1/../10.2/x` is `10.2/x`).
+    No URL can ask CrossRef for such a DOI, and none is registered."""
+    return any(seg in (".", "..") for seg in doi.split("/"))
+
+
 def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
+    """The CrossRef work for `doi`, or None when CrossRef has none.
+
+    Raises when the lookup could not be made or answered (see
+    `LookupUnavailable`'s docstring for why the two must not collapse).
+    """
     doi = normalize_doi(doi)
-    if not doi:
+    if not doi or _has_dot_segment(doi):
         return None
     cf = _cache_file(doi)
     if use_cache and cf.exists():
@@ -124,7 +149,7 @@ def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
             pass
     try:
         r = throttled_get(
-            f"https://api.crossref.org/works/{doi}",
+            f"https://api.crossref.org/works/{_doi_in_url(doi)}",
             headers={"User-Agent": UA},
             timeout=TIMEOUT,
         )
@@ -329,7 +354,7 @@ def record_from_doi(
     u, loc = now_stamps()
     return Record(
         doi=doi,
-        url=f"https://doi.org/{doi}",
+        url=f"https://doi.org/{_doi_in_url(doi)}",
         citation=full,
         short_cite=short,
         authors=_authors(msg),
