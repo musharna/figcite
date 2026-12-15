@@ -151,23 +151,31 @@ def pdf_name_from_title(title: str) -> Optional[str]:
     return None
 
 
+# Each strip pattern opens with `(?<!\s)`: a match may start only where a run
+# of blanks starts. Without it, a run of blanks with no suffix after it was
+# re-scanned from every offset inside it -- O(n^2), ~4 s for 20,000 no-break
+# spaces, the cost issue #11 removed from `pdf_name_from_title`. The answer is
+# unchanged: a match starting inside a run also matches from the run's start,
+# which is further left, so it was never the match `re.sub` took.
+_BROWSER_TAIL = re.compile(
+    r"(?<!\s)\s+[-—|]\s+(Google Chrome|Microsoft\s*Edge|Mozilla Firefox|Brave|Opera|Vivaldi)\s*$",
+    re.I,
+)
+_MORE_PAGES_TAIL = re.compile(r"(?<!\s)\s+and \d+ more pages?.*$", re.I)
+_UNREAD_COUNT = re.compile(r"^\(\d+\)\s*")
+_SITE_TAIL = re.compile(
+    r"(?<!\s)\s*[-—|]\s*(ScienceDirect|PubMed|Nature|bioRxiv|PMC|Wiley Online Library|SpringerLink)\s*$",
+    re.I,
+)
+
+
 def clean_browser_title(title: str) -> str:
     """Strip the browser chrome off a tab title so it can be searched."""
     t = title or ""
-    t = re.sub(
-        r"\s+[-—|]\s+(Google Chrome|Microsoft\s*Edge|Mozilla Firefox|Brave|Opera|Vivaldi)\s*$",
-        "",
-        t,
-        flags=re.I,
-    )
-    t = re.sub(r"\s+and \d+ more pages?.*$", "", t, flags=re.I)
-    t = re.sub(r"^\(\d+\)\s*", "", t)  # unread-count prefix
-    t = re.sub(
-        r"\s*[-—|]\s*(ScienceDirect|PubMed|Nature|bioRxiv|PMC|Wiley Online Library|SpringerLink)\s*$",
-        "",
-        t,
-        flags=re.I,
-    )
+    t = _BROWSER_TAIL.sub("", t)
+    t = _MORE_PAGES_TAIL.sub("", t)
+    t = _UNREAD_COUNT.sub("", t)
+    t = _SITE_TAIL.sub("", t)
     return t.strip()
 
 

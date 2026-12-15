@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A browser tab title with a long run of blanks no longer stalls the
+  watcher.** Trimming the browser's name off a tab title took time growing
+  with the square of the longest run of spaces in it: about 4 s for 20,000
+  no-break spaces, on every snip taken from that tab. It is now linear and
+  gives the same result.
 - **A PDF whose file name holds square brackets is found on disk.** When a
   snip's window title named a PDF such as "Smith [2019] review.pdf", the
   search for that file read the brackets as a pattern, so the file was never
