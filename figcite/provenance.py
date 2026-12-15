@@ -559,7 +559,11 @@ def read_sidecar(image_path: str | os.PathLike) -> Optional[Record]:
     if not os.path.exists(p):
         return None
     try:
-        with open(p, encoding="utf-8") as fh:
+        # "utf-8-sig" also reads a file that opens with a byte order mark,
+        # as Windows PowerShell 5 and older Notepad save UTF-8. json rejects
+        # the mark ("Unexpected UTF-8 BOM"), and that read as no sidecar:
+        # a hand-corrected record silently stopped existing.
+        with open(p, encoding="utf-8-sig") as fh:
             return Record.from_dict(json.load(fh))
     except Exception:
         return None

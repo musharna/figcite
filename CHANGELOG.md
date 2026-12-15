@@ -40,6 +40,10 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   which has no time zone data unless the `tzdata` package is installed.
   Without that data, capture times are now written in the machine's own
   time zone, with its UTC offset.
+- **A sidecar saved by a Windows editor is read.** A `.figcite.json`
+  edited in older Notepad, or written with PowerShell 5's `-Encoding UTF8`,
+  begins with a byte order mark, and figcite treated it as having no record.
+  It is now read like any other.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
