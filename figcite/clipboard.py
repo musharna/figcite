@@ -688,6 +688,16 @@ def enrich(png: str | os.PathLike) -> dict:
     return pending
 
 
+def _is_pending_record(doc) -> bool:
+    """The shape `enrich` writes and every consumer reads: a str `png`, and a
+    `capture` and `inference` that are objects, or null (read as empty)."""
+    return (
+        isinstance(doc, dict)
+        and isinstance(doc.get("png"), str)
+        and all(isinstance(doc.get(k), (dict, type(None))) for k in ("capture", "inference"))
+    )
+
+
 def list_pending() -> list[dict]:
     _, wsl_dir = staging_dirs()
     if not wsl_dir.exists():
@@ -695,9 +705,16 @@ def list_pending() -> list[dict]:
     out = []
     for p in sorted(wsl_dir.glob("*.pending.json")):
         try:
-            out.append(json.loads(p.read_text(encoding="utf-8")))
+            doc = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             continue
+        # JSON that is not a pending record is as unreadable as JSON that is
+        # not JSON. Kept, a list or a record without its `png` raised out of
+        # this loop -- or out of every consumer's -- and took every other
+        # capture's listing with it. Its capture, if staged, is listed below
+        # as unenriched, like any capture without a readable pending file.
+        if _is_pending_record(doc):
+            out.append(doc)
     # Captures the watcher saw but never enriched (e.g. watcher died mid-run).
     known = {Path(d["png"]).name for d in out}
     for p in sorted(wsl_dir.glob("clip-*.png")):

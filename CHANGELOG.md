@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **One malformed pending file no longer breaks `figcite pending` and the
+  UI.** A staged `.pending.json` holding valid JSON of the wrong shape (a
+  list, `null`, a record without its `png`) made `figcite pending` and every
+  card in `figcite ui` fail, for every capture. It is now read as the
+  unreadable file it is, and its capture is listed as unenriched beside the
+  others.
 - **One odd sidecar in the library no longer stops the clipboard watcher.**
   Copying an already-filed figure again makes `figcite watch` search the
   library's sidecars for it. A sidecar whose `clipboard_capture` was null or

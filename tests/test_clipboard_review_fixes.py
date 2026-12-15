@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from figcite import clipboard, store
+from figcite import clipboard, service, store
 
 needs_find = pytest.mark.skipif(shutil.which("find") is None, reason="no find binary")
 
@@ -216,3 +216,76 @@ def test_a_watcher_keeps_running_past_a_recopy_that_meets_an_odd_sidecar(tmp_pat
     assert [w.split()[0:2] for w in written] == [["HANDBACK", MD5]]
     assert written[0].rstrip("\n").endswith(f"W:\\{filed.name}")
     assert finalized == [str(png)]
+
+
+# ------------------------------------------------- list_pending
+
+
+@pytest.fixture
+def staging(tmp_path, monkeypatch):
+    folder = tmp_path / "staging"
+    folder.mkdir()
+    monkeypatch.setattr(clipboard, "staging_dirs", lambda: (r"C:\s", folder))
+    return folder
+
+
+def _good_pending(folder: Path, base: str) -> dict:
+    doc = {
+        "png": str(folder / f"{base}.png"),
+        "capture": {"process": "firefox", "title": "A conserved ARF-DNA interface"},
+        "inference": {"kind": "clipboard-from-web", "doi": None},
+    }
+    (folder / f"{base}.png").write_bytes(b"\x89PNG stand-in")
+    (folder / f"{base}.pending.json").write_text(json.dumps(doc), encoding="utf-8")
+    return doc
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [
+        [],
+        None,
+        "clip-1-odd.png",
+        {},
+        {"png": None},
+        {"png": 7},
+        {"png": "{staging}/clip-1-odd.png", "inference": "clipboard-from-web"},
+        {"png": "{staging}/clip-1-odd.png", "capture": ["firefox"]},
+    ],
+    ids=repr,
+)
+def test_one_pending_file_that_is_not_a_record_does_not_break_the_listing(staging, doc):
+    """A pending file was skipped only when it was not JSON. JSON of another
+    shape -- a list, `null`, a record without its `png` -- raised KeyError or
+    TypeError out of `list_pending`, so `figcite pending` and every card in
+    `figcite ui` failed for every capture, not the one. It is now read as the
+    unreadable file it is, and its capture, if staged, is listed as
+    unenriched beside the rest."""
+    doc = json.loads(json.dumps(doc).replace("{staging}", str(staging)))
+    (staging / "clip-1-odd.png").write_bytes(b"\x89PNG stand-in")
+    (staging / "clip-1-odd.pending.json").write_text(json.dumps(doc), encoding="utf-8")
+    good = _good_pending(staging, "clip-2-good")
+
+    assert clipboard.list_pending() == [
+        good,
+        {
+            "png": str(staging / "clip-1-odd.png"),
+            "capture": {},
+            "inference": {"kind": "unenriched"},
+        },
+    ]
+    # The aggregate the CLI and the web UI render from lists both captures.
+    refs = sorted(i.ref for i in service.pending_items() if i.kind == "staged")
+    assert refs == ["staged:clip-1-odd.png", "staged:clip-2-good.png"]
+
+
+def test_a_pending_record_with_null_capture_and_inference_is_kept(staging):
+    """Positive control for the shape check: `service` reads `capture` and
+    `inference` as optional (`or {}`), so a record holding `null` for them is
+    still a record, and is listed as written."""
+    doc = {"png": str(staging / "clip-1-a.png"), "capture": None, "inference": None}
+    (staging / "clip-1-a.png").write_bytes(b"\x89PNG stand-in")
+    (staging / "clip-1-a.pending.json").write_text(json.dumps(doc), encoding="utf-8")
+    good = _good_pending(staging, "clip-2-b")
+
+    assert clipboard.list_pending() == [doc, good]
