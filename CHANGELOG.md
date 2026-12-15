@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite ui --port 80` serves its own page.** A browser leaves the
+  default port out of the address it sends, and figcite took a request for
+  `127.0.0.1` with no port for a forged one: the page and every button
+  answered 403 "unrecognized Host". On port 80 the name without a port is
+  now accepted, from the browser's address bar and from the page's own
+  requests; on every other port it is refused as before.
 - **`figcite ui` checks the type of every field a request sends.** A flag
   sent as text was read by whether it was empty: `"force": "false"` to the
   apply route overwrote an existing output file, and `"own_work": "false"`

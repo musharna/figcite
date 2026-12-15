@@ -242,11 +242,19 @@ class _Handler(BaseHTTPRequestHandler):
         actually type) got 403 on every mutating request. `localhost` and
         `127.0.0.1` are the only two names this server is ever legitimately
         reached under -- both accepted, nothing else.
+
+        On port 80 each name is also accepted bare. A browser drops the
+        scheme's default port from both `Host` (RFC 9110 7.2) and `Origin`
+        (RFC 6454 6.2), so `figcite ui --port 80` refused its own page as a
+        forged Host. On any other port a bare name means port 80, which is
+        some other server, and stays refused.
         """
         srv = self.server
         assert isinstance(srv, ThreadingHTTPServer)  # only ever mounted on one; narrows the type
         port = srv.server_port
-        return {f"127.0.0.1:{port}", f"localhost:{port}"}
+        names = {"127.0.0.1", "localhost"}
+        own = {f"{name}:{port}" for name in names}
+        return own | names if port == 80 else own
 
     def _host_ok(self) -> bool:
         """Round-2 finding I4: reject a forged `Host`.
