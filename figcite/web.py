@@ -368,7 +368,13 @@ class _Handler(BaseHTTPRequestHandler):
             if n < 0 or n > MAX_BODY:
                 raise ValueError(f"invalid Content-Length: {n}")
             raw = self.rfile.read(n) if n else b"{}"
-            payload = json.loads(raw or b"{}")
+            try:
+                payload = json.loads(raw or b"{}")
+            except RecursionError:
+                # The parser's one failure that is not a ValueError: nesting
+                # past the interpreter's limit, which a body far inside
+                # MAX_BODY reaches. Malformed input, so a 400 like the rest.
+                raise ValueError("request body is nested too deeply to parse") from None
             if not isinstance(payload, dict):
                 # Round-2 finding M3: a JSON body that parses but isn't
                 # an object (e.g. `[1, 2]`) used to reach `payload.items()`
