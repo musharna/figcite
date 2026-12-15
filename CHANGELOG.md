@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A CrossRef reply asking figcite to wait "nan" seconds no longer fails
+  the lookup.** A `Retry-After: nan` header on a rate-limited reply made
+  every lookup behind it fail with "Invalid value NaN (not a number)". It
+  is now read as a header that is not a number, and figcite waits the
+  usual 2 seconds before asking again.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

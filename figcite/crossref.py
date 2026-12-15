@@ -10,6 +10,7 @@ querying CrossRef for the exact title "Array programming with NumPy" returns a
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -54,6 +55,10 @@ def throttled_get(url: str, **kw):
             delay = float(r.headers.get("retry-after", 2))
         except ValueError:
             pass
+        # `float` parses "nan" too, and no clamp below can bound a NaN:
+        # `time.sleep(nan)` raises. It is a header that is not a number.
+        if math.isnan(delay):
+            delay = 2.0
         time.sleep(min(max(delay, 1.0), 15.0))
         r = requests.get(url, timeout=timeout, **kw)
         _last_call = time.monotonic()
