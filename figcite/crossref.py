@@ -84,7 +84,9 @@ def _throttled_get(url: str, **kw):
     return r
 
 
-DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Za-z0-9<>\[\]]+", re.I)
+# `[0-9]`, not `\d`: in a `str` pattern `\d` is every Unicode decimal digit,
+# and a registrant code is ASCII digits only.
+DOI_RE = re.compile(r"\b10\.[0-9]{4,9}/[-._;()/:A-Za-z0-9<>\[\]]+", re.I)
 
 
 def normalize_doi(s: str) -> str:
@@ -101,6 +103,10 @@ def find_dois(text: str) -> list[str]:
         # A trailing ')' is far more often prose punctuation than part of the DOI.
         while d and d[-1] in ".,;:":
             d = d[:-1]
+        # The punctuation trimmed above can be the whole suffix: "10.1234/."
+        # is a prefix and a full stop, not the DOI `10.1234/`.
+        if not d.partition("/")[2]:
+            continue
         if d.lower() not in seen:
             seen.add(d.lower())
             out.append(d)

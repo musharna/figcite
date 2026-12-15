@@ -105,3 +105,39 @@ def test_the_cache_file_is_the_lower_cased_doi_made_safe_and_cut_at_180_characte
     assert C._cache_file(long) == tmp_path / f"{name}.json"
     # Exactly 180 is not cut.
     assert C._cache_file(long[:180]) == tmp_path / f"{name}.json"
+
+
+# ------------------------------------------- strings that are not DOIs (review)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the prefix 10.1234/. and then 10.5555/real.",
+        "an empty one (10.1234/) before 10.5555/real",
+        "and 10.1234/:, before 10.5555/real",
+    ],
+    ids=["full-stop", "bracket", "colon-comma"],
+)
+def test_a_prefix_whose_suffix_is_all_punctuation_is_not_a_doi(text):
+    """The pattern needs one suffix character, and the punctuation trimmed
+    after the match can be all of it, so "10.1234/." came back as the DOI
+    `10.1234/`, with no suffix. `pdfgrab.discover_doi` takes the first DOI a
+    page holds, so that string, which names no work, stood in front of the
+    paper's real DOI further down the page.
+
+    Positive control in the same test: the real DOI after it is found.
+    """
+    assert C.find_dois(text) == ["10.5555/real"]
+
+
+@pytest.mark.parametrize("digits", ["١٢٣٤", "１２３４", "१२३४"])
+def test_a_registrant_code_in_digits_other_than_ascii_is_not_a_doi(digits):
+    """`\\d` in a `str` pattern matches every Unicode decimal digit, so
+    Arabic-Indic, full-width or Devanagari digits after `10.` made a DOI
+    that no registry issues (registrant codes are ASCII digits), and it was
+    listed ahead of the real one.
+
+    Positive control in the same test: the ASCII DOI after it is found.
+    """
+    assert C.find_dois(f"10.{digits}/abc then 10.5555/real") == ["10.5555/real"]

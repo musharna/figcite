@@ -39,6 +39,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   the DOI does not exist, and remembered that way. Each now says "CrossRef's
   reply for <DOI> is not a work" with the reason, and nothing is cached, so
   trying again asks again.
+- **A DOI prefix followed by punctuation is no longer read out of a PDF as
+  its DOI.** Text such as "10.1234/." gave the DOI `10.1234/`, which names
+  no paper, and since `figcite` takes the first DOI a PDF holds, it stood in
+  front of the paper's real one. A `10.` followed by Arabic-Indic or
+  full-width digits was taken for a DOI the same way. Neither is read as a
+  DOI now.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
