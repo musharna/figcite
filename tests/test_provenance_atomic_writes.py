@@ -151,12 +151,17 @@ def test_embed_closes_every_file_it_opens(tmp_path):
     handle blocks deleting or replacing the file."""
     src = tmp_path / "a.webp"
     _figure().save(src)
+    gc.collect()  # what earlier tests left unclosed is theirs, not embed's
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         for name in ("o.png", "o.jpg", "o.webp"):
             embed(src, tmp_path / name, Record(citation="x"))
         gc.collect()
-    leaks = [str(w.message) for w in caught if issubclass(w.category, ResourceWarning)]
+    leaks = [
+        str(w.message)
+        for w in caught
+        if issubclass(w.category, ResourceWarning) and str(tmp_path) in str(w.message)
+    ]
     assert leaks == []
     assert read_embedded((tmp_path / "o.png").read_bytes()).citation == "x"
     assert read_embedded((tmp_path / "o.jpg").read_bytes()).citation == "x"
