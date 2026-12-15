@@ -297,14 +297,11 @@ _BROADENINGS: tuple[tuple[str, str, str, str], ...] = (
         "so the argument is never None, and float() on a str or int raises "
         "only ValueError.",
     ),
-    (
-        "corpus.py",
-        "can_compare_dhash",
-        "ValueError",
-        "`if not dh: return False` precedes the try, so int(None, 16) is "
-        "unreachable and int(str, 16) raises only ValueError. The guard above "
-        "the try is what makes this a code-path argument rather than a guess.",
-    ),
+    # NOT here any more: `corpus.can_compare_dhash`'s `ValueError -> Exception`.
+    # The handler is gone, not killed: the function now refuses a non-hex hash
+    # by character set before `int(dh, 16)` runs, because `int()` succeeding
+    # also passed "-1", "0x1" and " 0...1" (tests/test_corpus_edge_cases.py),
+    # so there is no `except` left to broaden.
     (
         "service.py",
         "_library_path_for",

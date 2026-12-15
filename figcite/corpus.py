@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import sqlite3
+import string
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -25,6 +26,8 @@ CORPUS_DIR = store.DATA_DIR / "corpus"
 DB_PATH = CORPUS_DIR / "figures.sqlite"
 IMAGE_DIR = CORPUS_DIR / "images"
 DESCRIPTOR_DIR = CORPUS_DIR / "descriptors"
+
+_HEX = frozenset(string.hexdigits)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS figures (
@@ -244,14 +247,17 @@ def can_compare_dhash(dh: str) -> bool:
     predicate lives on the HASH rather than the bytes because that is what it
     was always really about, and because callers holding a stored hash (an
     audit row) must be able to apply the guard without re-reading the image.
+
+    Hex by character set, not by `int()` succeeding: `int(x, 16)` also reads
+    a sign, "0x", "_", surrounding whitespace and non-ASCII digits, none of
+    which `dhash_bytes` writes (`provenance.hamming` applies the same test).
+    And "all ones" means all ones FOR THIS WIDTH: a fixed 64 called a 256-bit
+    hash (`dhash_bytes(size=16)`) featureless once 64 of its bits were set.
     """
-    if not dh:
+    if not dh or not _HEX.issuperset(dh):
         return False
-    try:
-        bits = bin(int(dh, 16)).count("1")
-    except ValueError:
-        return False
-    return 0 < bits < 64
+    bits = bin(int(dh, 16)).count("1")
+    return 0 < bits < 4 * len(dh)
 
 
 def can_compare(image_bytes: bytes) -> bool:

@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A perceptual hash that is not hex no longer counts as comparable.** The
+  guard that keeps featureless images out of `whereis`, `duplicates` and the
+  manifest's perceptual fallback read a hash with Python's `int(x, 16)`, so a
+  hand-edited `dhash` such as `-1`, `0x1` or one with a stray space passed it;
+  it now accepts hex digits only, and judges "all bits set" by the hash's own
+  width rather than a fixed 64 bits.
+
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
