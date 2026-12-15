@@ -449,8 +449,11 @@ def _write_whole(path: Path, text: str) -> None:
     that fails partway (a full disk) ever meets a truncated snapshot.
     """
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
+    # Created OUTSIDE the try: if the exclusive create fails, the name belongs
+    # to someone else, and the cleanup below must not delete it.
+    fh = open(tmp, "x", encoding="utf-8")
     try:
-        with open(tmp, "x", encoding="utf-8") as fh:
+        with fh:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
