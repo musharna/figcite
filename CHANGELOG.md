@@ -41,6 +41,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   UI's previews dropped transparency and kept the colour underneath, which
   is usually black, so a black plot saved with a transparent background
   (matplotlib's `transparent=True`) showed as a solid black square.
+- **Dismissed captures are listed oldest first.** `figcite pending` listed
+  captures dismissed as not attributable (`d0`, `d1`, ...) in an order set
+  by their content hash, so the one just dismissed could be anywhere in the
+  list. They are now in capture order, newest last, as documented. The
+  `dN` numbers of existing dismissals change once; run `figcite pending`
+  before `figcite dismiss --undo dN`.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

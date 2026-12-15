@@ -260,18 +260,22 @@ def dismissed_items() -> list[PendingItem]:
     than no reason. `pending` reports the count and these are addressable as
     `d0, d1, ...` for `--undo`.
     """
-    out = [
+    # By capture time, the ref breaking a tie: `--undo dN` numbers into this
+    # list, and sorting by the ref alone (a sha256) put captures in no order
+    # a person could predict.
+    recs = sorted(
+        (r for r in store.all_records().values() if r.dismissed and not r.confirmed),
+        key=lambda r: (r.captured_utc or "", r.sha256),
+    )
+    return [
         PendingItem(
             ref=f"filed:{rec.sha256}",
             kind="dismissed",
             context=rec.context_line(),
             note=rec.dismissed,
         )
-        for rec in store.all_records().values()
-        if rec.dismissed and not rec.confirmed
+        for rec in recs
     ]
-    out.sort(key=lambda i: i.ref)
-    return out
 
 
 def undismiss(ref: str) -> Record:
