@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite bib` keeps every entry when 27 or more works share a cite
+  key.** Keys are first author plus year, with a, b, c ... added to tell
+  works apart, and the 27th suffix after `z` was `{`. BibTeX counts that
+  brace, so the entry ran on into the next one and the file lost an entry
+  while looking whole. It bit most often on works CrossRef lists with no
+  author and no year (all `anonnd`). Suffixes now go on `aa`, `ab`, ...; the
+  first 26 are unchanged.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

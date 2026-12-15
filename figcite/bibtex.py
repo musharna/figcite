@@ -70,10 +70,26 @@ def cite_key(rec: Record, taken: Optional[set[str]] = None) -> str:
         return base
     key, n = base, 0
     while key in taken:
-        key = f"{base}{chr(ord('a') + n)}"
+        key = f"{base}{_suffix(n)}"
         n += 1
     taken.add(key)
     return key
+
+
+def _suffix(n: int) -> str:
+    """The n-th disambiguating suffix: a..z, then aa, ab, .. az, ba, ..
+
+    Letters only, the way spreadsheet columns count. `chr(ord('a') + n)` ran
+    past `z` into `{`, a brace BibTeX counts, so a 27th work by one author in
+    one year (or a 27th with no author and no year, all `anonnd`) wrote a key
+    that ended its entry on the next one.
+    """
+    out = ""
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(ord("a") + r) + out
+    return out
 
 
 def _authors_field(rec: Record) -> str:
