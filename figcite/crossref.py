@@ -89,10 +89,26 @@ def _throttled_get(url: str, **kw):
 DOI_RE = re.compile(r"\b10\.[0-9]{4,9}/[-._;()/:A-Za-z0-9<>\[\]]+", re.I)
 
 
+# A DOI as journals print it and readers copy it: behind a run of labels and
+# resolver links ("DOI: https://doi.org/10...", Springer's "DOI https://...").
+# `doi(?=\s)` leaves its whitespace to the next `\s*`, so no two quantifiers
+# can split one run of spaces between them.
+_DOI_PREFIXES = re.compile(
+    r"^(?:\s*(?:doi\s*:|doi(?=\s)|https?://(?:dx\.|www\.)?doi\.org/))+", re.I
+)
+_PROSE_AFTER = frozenset(".,;)]}>")
+
+
 def normalize_doi(s: str) -> str:
-    s = (s or "").strip()
-    s = re.sub(r"^\s*(doi:\s*|https?://(dx\.)?doi\.org/)", "", s, flags=re.I)
-    return s.rstrip(" .,;)]}>").strip()
+    """The bare DOI in `s`: every leading label and doi.org link removed,
+    and the prose punctuation and whitespace after it. Idempotent."""
+    s = _DOI_PREFIXES.sub("", (s or "").strip())
+    # Not `rstrip(" .,;)]}>")`: that knows only the ASCII space, so a
+    # no-break space between two full stops left one on the DOI.
+    end = len(s)
+    while end and (s[end - 1].isspace() or s[end - 1] in _PROSE_AFTER):
+        end -= 1
+    return s[:end].strip()
 
 
 def find_dois(text: str) -> list[str]:

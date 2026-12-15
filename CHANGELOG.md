@@ -54,6 +54,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   licences the verdict of the strictest. It is now labelled by the
   strictest (here "restricted-no-derivatives"). A paper whose only licence
   is CC0, or CC0 beside a publisher's own terms, is public domain as before.
+- **A DOI pasted the way journals print it is understood.** "DOI:
+  https://doi.org/10...." (or Springer's "DOI https://doi.org/...") lost its
+  label but kept its link, so `figcite tag --doi` asked CrossRef for the
+  link, and reported that the DOI does not exist. Every leading label and
+  doi.org link (including `www.doi.org`) is now removed, as are full stops
+  and brackets after the DOI however they are spaced.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
