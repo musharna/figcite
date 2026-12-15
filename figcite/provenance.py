@@ -318,7 +318,7 @@ def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record
             if rec.title:
                 meta.add_text("Title", rec.title)
             meta.add_itxt(XMP_KEY, _xmp_packet(rec))
-            im.save(out, "PNG", pnginfo=meta)
+            _storable(im, "PNG").save(out, "PNG", pnginfo=meta)
         elif fmt in ("JPEG", "JPG") or dst.lower().endswith((".jpg", ".jpeg")):
             exif = im.getexif()
             # As UTF-8 bytes: Pillow writes a `str` EXIF value as ASCII with
@@ -326,7 +326,7 @@ def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record
             # first, so the cut never splits a character's bytes.
             exif[EXIF_IMAGE_DESCRIPTION] = (rec.citation or rec.short_cite)[:900].encode("utf-8")
             exif[EXIF_COPYRIGHT] = (rec.citation or "")[:900].encode("utf-8")
-            im.save(out, "JPEG", exif=exif.tobytes(), quality=95, subsampling=0)
+            _storable(im, "JPEG").save(out, "JPEG", exif=exif.tobytes(), quality=95, subsampling=0)
         else:
             # Anything else gets converted to PNG so it can carry metadata at all.
             dst = os.path.splitext(dst)[0] + ".png"
@@ -340,13 +340,57 @@ def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record
     return rec
 
 
+# The modes Pillow's writer for each format stores as they are: its
+# PngImagePlugin._OUTMODES and JpegImagePlugin.RAWMODE, less the bit-packed
+# raw modes no opened image has. tests/test_provenance_target_modes.py saves
+# each one through Pillow, so a Pillow that drops one fails there.
+_WRITES = {
+    "PNG": frozenset({"1", "L", "LA", "I;16", "I;16B", "P", "RGB", "RGBA"}),
+    "JPEG": frozenset({"1", "L", "RGB", "RGBX", "CMYK", "YCbCr"}),
+}
+
+
+def _has_alpha(im: Image.Image) -> bool:
+    # A palette image's transparent index ("transparency") is alpha too.
+    return any(b in ("A", "a") for b in im.getbands()) or "transparency" in im.info
+
+
+def _storable(im: Image.Image, fmt: str) -> Image.Image:
+    """`im` in a mode the `fmt` writer stores, converted only without loss of what it shows.
+
+    `embed` saved the source's mode unchanged, so `figcite tag fig.gif -o
+    out.jpg` (palette into JPEG) or a print figure's CMYK JPEG bound for a
+    .png name crashed in Pillow with "cannot write mode P as JPEG". Two
+    conversions would change what the figure shows, and are refused with
+    the reason instead: dropping alpha into JPEG (which is what turned
+    transparent figures black in `embed_image`), and squeezing more than 8
+    bits a channel into 8, which Pillow does by clipping -- a 16-bit
+    micrograph reads as a white square.
+    """
+    if im.mode in _WRITES[fmt]:
+        return im
+    alpha = _has_alpha(im)
+    if fmt == "JPEG" and alpha:
+        raise OSError(
+            f"cannot store a {im.mode} image with transparency as JPEG, which has no "
+            "alpha channel: give the output a .png name"
+        )
+    if im.mode.startswith(("I", "F")):
+        lo, hi = im.getextrema()
+        if fmt == "PNG" and im.mode == "I" and 0 <= lo and hi <= 0xFFFF:
+            return im.convert("I;16")
+        raise OSError(
+            f"cannot store a {im.mode} image as {fmt} without clipping its values "
+            "to 8 bits: convert it to an 8-bit (or, for PNG, 16-bit) image first"
+        )
+    return im.convert("RGBA" if alpha else "RGB")
+
+
 def embed_image(im: Image.Image, dst: str, rec: Record) -> Record:
     tmp = dst + ".tmp.png"
     # PNG holds alpha, so keep it: converting a transparent WebP or TIFF to
-    # RGB turned its background opaque black. A palette image's transparent
-    # index ("transparency") is kept as alpha too.
-    alpha = any(b in ("A", "a") for b in im.getbands()) or "transparency" in im.info
-    im.convert("RGBA" if alpha else "RGB").save(tmp, "PNG")
+    # RGB turned its background opaque black.
+    im.convert("RGBA" if _has_alpha(im) else "RGB").save(tmp, "PNG")
     try:
         return embed(tmp, dst, rec)
     finally:

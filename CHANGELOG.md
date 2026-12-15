@@ -27,6 +27,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   that name, the source itself when `-o` named it, had been emptied. Both
   are now written to a temporary file and moved into place, so a failure
   leaves the old file as it was.
+- **Tagging to a `.png` or `.jpg` name converts what that format needs.**
+  `figcite tag fig.gif -o fig.jpg`, or a CMYK JPEG (common for print
+  figures) tagged to a `.png` name, crashed with "cannot write mode P as
+  JPEG". The image is now converted when the conversion keeps what it
+  shows: palette to RGB, CMYK to RGB, 32-bit integer values that fit in 16
+  bits to 16-bit PNG. Two conversions are refused with the reason instead,
+  because they change the figure: dropping transparency into a JPEG, and
+  clipping a 16-bit or floating-point image to 8 bits.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
