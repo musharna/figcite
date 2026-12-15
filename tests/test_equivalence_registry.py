@@ -197,7 +197,9 @@ CLAIMS: tuple[Claim, ...] = (
                 "default is unreachable for every index enumerate() yields."
             ),
         )
-        for mod in ("deck.py", "pdfdeck.py")
+        # deck.py no longer has this expression: its entries are built after
+        # the walk from `entry_counts[n]`, with no default to mutate.
+        for mod in ("pdfdeck.py",)
         for i in (0, 1)
     ],
     # --- the two-value `kind` domain, from the reduced-ROR tier ------------
