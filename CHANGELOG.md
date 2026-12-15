@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **One damaged JPEG no longer ends a deck or PDF audit.** A JPEG whose
+  header carries an EXIF citation but whose image data is cut short read
+  its citation, then crashed computing the picture's hash, and the crash
+  ended `figcite audit` and `apply` for every picture. The damaged picture
+  now gets the "no match (image could not be hashed)" row that the others
+  already get, and the pictures around it are still matched.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

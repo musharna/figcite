@@ -366,9 +366,7 @@ def read_embedded(blob: bytes) -> Optional[Record]:
             # bytes existed, so the embedded copy cannot carry its own hashes.
             # The reader has the bytes, so the record it returns names them --
             # exactly as the JPEG branch below already does.
-            r.sha256 = sha256_bytes(blob)
-            r.dhash = dhash_bytes(blob)
-            return r
+            return _identified(r, blob)
     # JPEG fallback: only the human-readable cite is recoverable from EXIF.
     try:
         exif = im.getexif()
@@ -381,10 +379,27 @@ def read_embedded(blob: bytes) -> Optional[Record]:
             confirmed=False,
             note="recovered from JPEG EXIF; full record not embeddable in JPEG",
         )
-        r.sha256 = sha256_bytes(blob)
-        r.dhash = dhash_bytes(blob)
-        return r
+        return _identified(r, blob)
     return None
+
+
+def _identified(r: Record, blob: bytes) -> Optional[Record]:
+    """`r` named by the hashes of the bytes it was read from; None if they do not decode.
+
+    A JPEG's EXIF sits in its header, so it reads back from a file whose
+    scan data is cut short -- and `dhash_bytes`, which decodes the pixels,
+    then raised OSError out of a function whose callers (`deck.match_picture`,
+    `pdfdeck.match_image`) were promised a Record or None, ending a whole
+    audit over one damaged picture. A PNG's text is read by decoding the file
+    (see above), so that branch never got this far. Both now give the same
+    answer: bytes that do not decode hold no record we can stand on.
+    """
+    try:
+        r.dhash = dhash_bytes(blob)
+    except Exception:
+        return None
+    r.sha256 = sha256_bytes(blob)
+    return r
 
 
 def _exif_text(v: Any) -> str:
