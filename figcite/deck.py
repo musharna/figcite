@@ -228,11 +228,21 @@ def _blank_layout(prs):
 def _drop_existing_figcite_shapes(prs) -> int:
     """Make apply() idempotent: strip captions/credits from a previous run."""
     n = 0
-    for slide in prs.slides:
-        for sh in list(slide.shapes):
-            if (sh.name or "").startswith(CAPTION_PREFIX):
+
+    def drop_captions(shapes) -> int:
+        # Into groups too: the first thing done with a figure and its caption
+        # is Ctrl+G, and a grouped caption left behind stacks a second copy.
+        dropped = 0
+        for sh in list(shapes):
+            if _tag(sh) == "grpSp":
+                dropped += drop_captions(sh.shapes)
+            elif (sh.name or "").startswith(CAPTION_PREFIX):
                 sh._element.getparent().remove(sh._element)
-                n += 1
+                dropped += 1
+        return dropped
+
+    for slide in prs.slides:
+        n += drop_captions(slide.shapes)
     # remove old credits slides
     id_list = prs.slides._sldIdLst
     for sld_id in list(id_list):

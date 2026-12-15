@@ -17,6 +17,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   so a figure shrunk below `--min-inches` inside a group was still counted
   as substantive (and a figure enlarged past it, as decorative). Both now
   use the position and size the figure is shown at.
+- **Re-running `apply` replaces a caption you grouped with its figure.**
+  `apply` removes the captions an earlier run wrote, so a re-run does not
+  stack a second copy, but it looked for them only at the top of each
+  slide. A caption grouped with its figure (select both, Ctrl+G) survived,
+  and the figure carried two captions, the old one still saying whatever
+  the record said last time.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
