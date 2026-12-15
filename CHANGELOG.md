@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A figure filed after an unfinished manifest line is no longer lost.**
+  The manifest holds one record per line. When its last line had no
+  newline (a write cut short by a crash, a full disk or a killed process,
+  or a hand edit saved by an editor that drops the final newline), the next
+  figure filed was written onto the end of that line, where neither could
+  be read back: the figure was reported filed and then never found by
+  `figcite audit`, `apply` or the UI, and the record before it went with
+  it. figcite now ends such a line before it adds the next record, so at
+  most the unfinished half of a record is lost.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
