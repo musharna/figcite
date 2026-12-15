@@ -21,6 +21,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "Invalid bandwriter header dimensions/setup". It now says "image N at
   [...] lies outside page P", as an off-page `--rect` already did. An image
   that only overhangs the page still crops to the part on it.
+- **A DOI in a PDF's `/doi` Info entry is found.** `figcite grab` and a
+  snip from a PDF reader looked for a `doi` metadata field first, but
+  PyMuPDF shows only the standard Info fields, so a `/doi` entry (Elsevier
+  writes one) was never read: such a paper's DOI came from the XMP packet or
+  page text, or, when the first page cites another paper's DOI, was that
+  paper's. It is now read, and reported as found in "pdf metadata field
+  'doi'".
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

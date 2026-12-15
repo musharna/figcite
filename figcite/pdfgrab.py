@@ -26,11 +26,29 @@ except ImportError:  # PyMuPDF older than 1.24, which pyproject still allows
 from .crossref import find_dois
 
 
+def _info_string(doc, key: str) -> str:
+    """A string entry of a PDF's Info dictionary, or "" when it has none.
+
+    `doc.metadata` shows only the standard Info keys; a publisher's own entry
+    (Elsevier writes `/doi`) is read from the dictionary itself.
+    """
+    if not doc.is_pdf:
+        return ""
+    kind, ref = doc.xref_get_key(-1, "Info")
+    if kind != "xref":
+        return ""
+    kind, value = doc.xref_get_key(int(ref.split()[0]), key)
+    return value if kind == "string" else ""
+
+
 def discover_doi(pdf: str | os.PathLike, scan_pages: int = 2) -> tuple[Optional[str], str]:
     """(doi, where it was found). Returns (None, reason) when nothing is found."""
     doc = fitz.open(str(pdf))
     try:
-        meta = doc.metadata or {}
+        meta = dict(doc.metadata or {})
+        # PyMuPDF's metadata never has a "doi" key, so without this the first
+        # key below matched nothing in any real PDF. tests/test_pdfgrab_info_doi.py
+        meta["doi"] = meta.get("doi") or _info_string(doc, "doi")
         for k in ("doi", "subject", "keywords", "title", "producer"):
             v = meta.get(k) or ""
             hits = find_dois(v)
