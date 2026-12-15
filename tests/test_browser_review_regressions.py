@@ -532,3 +532,38 @@ def test_a_doi_field_that_is_not_text_is_a_failed_lookup(wire, monkeypatch, rout
         good["message"]["items"][0]["DOI"] = "10.1/ok"
     wire.replies = [as_json(good)]
     assert fn(url) == "10.1/ok"
+
+
+# ------------------------------------------- branches no test reached alone
+
+
+def test_an_empty_title_is_looked_up_as_no_match_without_reading_the_history(tmp_path, utc):
+    """An empty title answers None before sqlite is asked: the path given is
+    not even a database. Positive control: a real title over a real history."""
+    assert B.lookup_by_title(tmp_path / "not-there.sqlite", "") is None
+    db = tmp_path / "places.sqlite"
+    places(db, [(PAPER_URL, PAPER_TITLE, VISIT_US)]).close()
+    assert B.lookup_by_title(db, PAPER_TITLE)["visited"] == VISIT_UTC
+
+
+def test_without_a_windows_home_or_a_profiles_folder_there_are_no_profiles(tmp_path, monkeypatch):
+    """No Windows user profile (off WSL, or PowerShell failing) and a home
+    with no Firefox Profiles folder both answer an empty list; the user's
+    home is asked of `clipboard._win_userprofile`, whose answer is used."""
+    monkeypatch.setattr(clipboard, "_win_userprofile", lambda: None)
+    assert B._win_userprofile() is None
+    assert B.firefox_profiles() == []
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(clipboard, "_win_userprofile", lambda: WINDOWS_HOME)
+    monkeypatch.setattr(clipboard, "win_to_wsl", lambda p: str(home) if p == WINDOWS_HOME else p)
+    assert B._win_userprofile() == WINDOWS_HOME
+    assert B.firefox_profiles() == []
+
+    # Positive control: the same home with a profile holding a history.
+    profile = home / "AppData" / "Roaming" / "Mozilla" / "Firefox" / "Profiles" / "a.default"
+    profile.mkdir(parents=True)
+    (profile / "places.sqlite").write_bytes(b"")
+    (profile.parent / "no-history.default").mkdir()
+    assert B.firefox_profiles() == [profile]
