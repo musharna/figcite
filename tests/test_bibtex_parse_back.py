@@ -162,3 +162,74 @@ def test_every_work_without_author_or_year_reads_back(n):
     assert rep["included"] == n
     assert [e["doi"] for e in got] == [f"10.1/{i}" for i in range(n)]
     assert len({e["key"] for e in got}) == n
+
+
+# ------------------------------------------------------- unmatched braces
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["a { b", "a } b", "} a {", "{{x}", "{x}}", "x}{y", "\\{", "{\\}", "}" * 5],
+)
+@pytest.mark.parametrize("field", ["title", "container", "authors"])
+def test_a_brace_without_a_partner_stays_inside_its_own_entry(field, value):
+    """One record's stray brace took the entry after it (or the rest of the
+    file) with it. Each entry now reads back with its own DOI, next to an
+    ordinary one."""
+    v = [value + ", X"] if field == "authors" else value
+    recs = [_rec(doi="10.1/before"), _rec(doi="10.1/odd", **{field: v}), _rec(doi="10.1/after")]
+    got = read_bib(bibtex.records_to_bibtex(recs)["bibtex"])
+    assert [e["doi"] for e in got] == ["10.1/before", "10.1/odd", "10.1/after"]
+    assert got[2].pop("key").startswith("harris2020")
+    assert got[2] == {
+        "type": "article",
+        "author": "Harris, Charles R.",
+        "title": "T",
+        "year": "2020",
+        "journal": "Nature",
+        "doi": "10.1/after",
+    }
+
+
+@pytest.mark.parametrize(
+    "raw,escaped",
+    [
+        # Positive control: braces that pair keep the escape they always had.
+        ("{x}", "\\{x\\}"),
+        ("a {b {c}} d", "a \\{b \\{c\\}\\} d"),
+        ("f(x) = {y : y \\in S}", "f(x) = \\{y : y \\textbackslash{}in S\\}"),
+        # One without a partner is written as the brace's text command,
+        # which LaTeX prints as the same brace and BibTeX does not count.
+        ("a { b", "a \\textbraceleft{} b"),
+        ("a } b", "a \\textbraceright{} b"),
+        ("} {x} {", "\\textbraceright{} \\{x\\} \\textbraceleft{}"),
+        ("{{x}", "\\textbraceleft{}\\{x\\}"),
+    ],
+)
+def test_escape_keeps_paired_braces_and_neutralises_lone_ones(raw, escaped):
+    assert bibtex.escape(raw) == escaped
+
+
+@pytest.mark.parametrize("field", ["doi", "url"])
+@pytest.mark.parametrize(
+    "value,written",
+    [
+        ("https://x.org/?q={", "https://x.org/?q=%7B"),
+        ("https://x.org/}a{b}", "https://x.org/%7Da{b}"),
+        # Positive control: a link whose braces pair is written as it is.
+        ("https://x.org/?q={a}", "https://x.org/?q={a}"),
+        ("https://x.org/a_b?x=1&y=2%20", "https://x.org/a_b?x=1&y=2%20"),
+    ],
+)
+def test_a_link_with_a_lone_brace_is_percent_encoded_not_left_to_break_the_file(
+    field, value, written
+):
+    """A DOI and a url are written as they are (a link is not prose), so a
+    lone brace in one went into the file raw. `%7B`/`%7D` are the same
+    character in a link, and BibTeX does not count them."""
+    kw = {"url": value} if field == "url" else {"doi": "10.1/odd" + value[len("https://x.org/") :]}
+    recs = [_rec(**kw), _rec(doi="10.1/after")]
+    got = read_bib(bibtex.records_to_bibtex(recs)["bibtex"])
+    want = written if field == "url" else "10.1/odd" + written[len("https://x.org/") :]
+    assert got[0][field] == want
+    assert got[1]["doi"] == "10.1/after"

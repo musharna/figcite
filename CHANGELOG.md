@@ -15,6 +15,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   while looking whole. It bit most often on works CrossRef lists with no
   author and no year (all `anonnd`). Suffixes now go on `aa`, `ab`, ...; the
   first 26 are unchanged.
+- **One record's stray brace no longer costs `figcite bib` another entry.**
+  BibTeX finds where an entry ends by counting braces, and counts `\{` too,
+  so a title, journal or author with a `{` or `}` that has no partner (or a
+  DOI or url with one, which were written as they are) ended its entry on
+  the next one, or ran it to the end of the file: ghostcite then checked a
+  merged entry carrying one work's key with another's DOI. A lone brace is
+  now written as `\textbraceleft{}` / `\textbraceright{}` in text and as
+  `%7B` / `%7D` in a DOI or url; braces that pair are written as before.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

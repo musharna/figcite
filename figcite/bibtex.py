@@ -47,11 +47,45 @@ _TEX_ESCAPES = {
 }
 
 
+# A brace with no partner in the value. BibTeX finds where a field, and the
+# entry around it, ends by counting braces, ALL of them: it does not read `\{`
+# as an escape. So `\{` and `\}` are safe only in pairs; a lone one moved the
+# end of its entry onto the next and the file lost an entry while looking
+# whole. A lone brace is written as the text command LaTeX prints as that same
+# brace, which holds no brace of its own that BibTeX could miscount.
+_LONE_BRACE = {"{": r"\textbraceleft{}", "}": r"\textbraceright{}"}
+# In a DOI or URL, which are written as they are, the same brace percent-encoded.
+_LONE_BRACE_IN_LINK = {"{": "%7B", "}": "%7D"}
+
+
+def _lone_braces(s: str) -> set[int]:
+    """Positions of the braces in `s` that have no partner."""
+    opened: list[int] = []
+    lone: set[int] = set()
+    for i, ch in enumerate(s):
+        if ch == "{":
+            opened.append(i)
+        elif ch == "}":
+            if opened:
+                opened.pop()
+            else:
+                lone.add(i)
+    return lone | set(opened)
+
+
 def escape(s: str) -> str:
+    s = s or ""
+    lone = _lone_braces(s)
     out = []
-    for ch in s or "":
-        out.append(_TEX_ESCAPES.get(ch, ch))
+    for i, ch in enumerate(s):
+        out.append(_LONE_BRACE[ch] if i in lone else _TEX_ESCAPES.get(ch, ch))
     return "".join(out)
+
+
+def _link(s: str) -> str:
+    """A DOI or URL as it is, but for a lone brace, which is percent-encoded."""
+    lone = _lone_braces(s)
+    return "".join(_LONE_BRACE_IN_LINK[ch] if i in lone else ch for i, ch in enumerate(s))
 
 
 def cite_key(rec: Record, taken: Optional[set[str]] = None) -> str:
@@ -114,9 +148,9 @@ def entry(rec: Record, key: str) -> str:
     if rec.container:
         fields.append(("journal", escape(rec.container)))
     if rec.doi:
-        fields.append(("doi", rec.doi))
+        fields.append(("doi", _link(rec.doi)))
     if rec.url:
-        fields.append(("url", rec.url))
+        fields.append(("url", _link(rec.url)))
     # Carried so a human reading the .bib can see what the machine believed.
     notes = []
     if not rec.confirmed:
