@@ -184,7 +184,7 @@ function card(item) {
   } else if (item.candidates.length) {
     body = item.candidates.map((c, i) => `
       <label><input type="radio" name="pick" class="pick" value="${i}">
-        <span class="src">${esc(c.source || "")}</span> ${esc(c.score || "")} &mdash;
+        <span class="src">${esc(c.source || "")}</span> ${esc(c.score ?? "")} &mdash;
         ${esc(c.title)} (${esc(c.container || "")} ${esc(c.year || "")})
       </label>`).join("");
   } else {

@@ -26,6 +26,9 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   writes to one output file. The card's buttons, and Apply, are now disabled
   until their request has answered, and a request that never reached the
   server is shown as an error instead of only in the browser's console.
+- **A CrossRef candidate scored 0 shows its score in `figcite ui`.** The
+  pending card left the score blank for a candidate CrossRef scored 0 (or
+  sent no score for), where `figcite pending` prints `0.0`; it now shows 0.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
