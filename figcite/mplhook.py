@@ -120,6 +120,12 @@ def savefig(
 _ORIGINAL = None  # the unpatched Figure.savefig, kept so uninstall is exact
 _DEFAULTS: dict[str, Any] = {}
 
+# install() and uninstall() each read the patch state and then write it. Two
+# installs interleaved between the check and the read of Figure.savefig stored
+# the first one's wrapper as "the original", and every later save recursed
+# into itself. The lock makes each one whole.
+_LOCK = threading.Lock()
+
 # Thread-local rather than a plain global: a bare global set by one thread would
 # be observed by another, and the direction of that race is silent -- the second
 # thread's figure is passed through UNREGISTERED, which looks exactly like a
@@ -183,11 +189,12 @@ def install(
     # built from uv.lock has none), so pyright may not be able to resolve it.
     from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
 
-    _DEFAULTS = {"cite": cite, "dataset": dataset, "note": note, "strict": strict}
-    if _ORIGINAL is not None:
-        return
-    _ORIGINAL = Figure.savefig
-    Figure.savefig = _wrapped  # type: ignore[method-assign]
+    with _LOCK:
+        _DEFAULTS = {"cite": cite, "dataset": dataset, "note": note, "strict": strict}
+        if _ORIGINAL is not None:
+            return
+        _ORIGINAL = Figure.savefig
+        Figure.savefig = _wrapped  # type: ignore[method-assign]
 
 
 def uninstall() -> None:
@@ -195,9 +202,10 @@ def uninstall() -> None:
     global _ORIGINAL
     from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
 
-    if _ORIGINAL is not None:
-        Figure.savefig = _ORIGINAL  # type: ignore[method-assign]
-        _ORIGINAL = None
+    with _LOCK:
+        if _ORIGINAL is not None:
+            Figure.savefig = _ORIGINAL  # type: ignore[method-assign]
+            _ORIGINAL = None
 
 
 def _target_path(fname) -> Optional[str]:
@@ -253,15 +261,22 @@ def _written_target(fig, fname, fmt) -> Optional[tuple[str, str]]:
 
 def _wrapped(self, fname, *args, **kwargs):
     """Figure.savefig, plus registration. Never changes what savefig returns."""
-    assert _ORIGINAL is not None
+    # Read once: another thread may uninstall() between this call being
+    # dispatched to the patch and the line below. Then the patch is gone and
+    # matplotlib's own savefig, which uninstall() put back, is the whole save.
+    original = _ORIGINAL
+    if original is None:
+        from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
+
+        return Figure.savefig(self, fname, *args, **kwargs)
 
     # mplhook.savefig() calls fig.savefig() internally and does its own
     # registration. Without this guard, using the explicit helper while the
     # patch is installed files the same figure twice.
     if _busy():
-        return _ORIGINAL(self, fname, *args, **kwargs)
+        return original(self, fname, *args, **kwargs)
 
-    result = _ORIGINAL(self, fname, *args, **kwargs)
+    result = original(self, fname, *args, **kwargs)
 
     target = _written_target(self, fname, kwargs.get("format"))
     if target is None:
