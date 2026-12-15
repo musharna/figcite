@@ -446,3 +446,42 @@ def test_an_author_recorded_with_only_a_given_name_is_still_credited():
 
     alone = dict(trio, author=[{"given": "Plato"}])
     assert C.format_citation(alone) == ("Plato (2021).", "Plato 2021")
+
+
+# ----------------------------------------------------------- classify_reuse
+
+CC = "https://creativecommons.org/licenses"
+CC0 = "https://creativecommons.org/publicdomain/zero/1.0/"
+
+
+@pytest.mark.parametrize(
+    "restrictive,verdict",
+    [
+        (f"{CC}/by-nc-nd/4.0/", "restricted-no-derivatives"),
+        (f"{CC}/by-nd/4.0/", "restricted-no-derivatives"),
+        (f"{CC}/by-nc/4.0/", "noncommercial-only"),
+        (f"{CC}/by-sa/4.0/", "reuse-ok-share-alike-attribution-required"),
+        (f"{CC}/by/4.0/", "reuse-ok-attribution-required"),
+    ],
+)
+def test_a_public_domain_url_beside_a_licence_does_not_waive_the_licence(restrictive, verdict):
+    """`classify_reuse` is "deliberately conservative", and
+    `test_crossref_reuse.py` holds it to "the most restrictive URL wins when
+    a work lists several". The public-domain test came first in its chain,
+    over every URL at once, so a work listing CC0 beside CC BY-NC-ND (one
+    licence per version, say) was "public-domain": the user was told they
+    may crop and sell a figure they may not adapt at all.
+
+    Positive control in the same test: CC0 alone, or beside a publisher's
+    own terms, is still public domain, and the licence alone keeps its
+    verdict.
+    """
+    assert classify(CC0, restrictive) == verdict
+    assert classify(restrictive, CC0) == verdict
+    assert classify(restrictive) == verdict
+    assert classify(CC0) == "public-domain"
+    assert classify(CC0, "http://www.elsevier.com/tdm/userlicense/1.0/") == "public-domain"
+
+
+def classify(*urls: str) -> str:
+    return C.classify_reuse(list(urls))[1]

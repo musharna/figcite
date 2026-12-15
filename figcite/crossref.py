@@ -292,10 +292,12 @@ def classify_reuse(license_urls: list[str]) -> tuple[Optional[str], str]:
     """
     urls = [u for u in license_urls if u]
     joined = " ".join(urls).lower()
+    # Most restrictive first, over every URL at once: a work that lists
+    # several licences gets the verdict of the strictest. Public domain is
+    # the least restrictive, so it is tested after every CC licence; first,
+    # CC0 beside CC BY-NC-ND read as "public-domain".
     if not urls:
         lic, verdict = None, _UNKNOWN_ASK_PUBLISHER
-    elif "creativecommons.org/publicdomain" in joined or "/cc0" in joined:
-        lic, verdict = urls[0], _PUBLIC_DOMAIN
     elif "/by-nc-nd" in joined or "/by-nd" in joined:
         lic, verdict = urls[0], _RESTRICTED_NO_DERIVATIVES
     elif "/by-nc" in joined:
@@ -304,6 +306,8 @@ def classify_reuse(license_urls: list[str]) -> tuple[Optional[str], str]:
         lic, verdict = urls[0], _SHARE_ALIKE_ATTRIBUTION_REQUIRED
     elif "/licenses/by" in joined:
         lic, verdict = urls[0], _ATTRIBUTION_REQUIRED
+    elif "creativecommons.org/publicdomain" in joined or "/cc0" in joined:
+        lic, verdict = urls[0], _PUBLIC_DOMAIN
     else:
         lic, verdict = urls[0], _PUBLISHER_TERMS_CHECK_REQUIRED
     assert verdict in REUSE_VERDICTS, f"{verdict!r} is not a REUSE_VERDICTS member"

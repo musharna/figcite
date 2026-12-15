@@ -48,6 +48,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 - **An author CrossRef lists by a single given name is credited.** Such an
   author was left out of the citation, so a three-author paper was cited as
   "A & C", and a paper by that author alone was credited to its publisher.
+- **A public-domain mark no longer outranks a stricter licence on the same
+  paper.** A paper whose CrossRef record listed CC0 beside, say, CC BY-NC-ND
+  was labelled "public-domain", though figcite gives a paper with several
+  licences the verdict of the strictest. It is now labelled by the
+  strictest (here "restricted-no-derivatives"). A paper whose only licence
+  is CC0, or CC0 beside a publisher's own terms, is public domain as before.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
