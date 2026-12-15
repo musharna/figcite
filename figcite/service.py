@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -414,8 +415,23 @@ def _clear_staged(png: Path, dest: Path) -> None:
         p = Path(str(png)[:-4] + suffix)
         if p.exists():
             p.unlink()
-    if png.exists() and png != dest:
+    if png.exists() and not _same_file(png, dest):
         png.unlink()
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Whether two names are one file, as the filesystem sees it.
+
+    Comparing the spellings missed a relative `out` naming the staged PNG,
+    which `_clear_staged` then deleted just after filing it; `resolve()`
+    misses a hard link, or another case on a case-insensitive disk (WSL's
+    /mnt/c). Either name missing: they are one file only if they resolve
+    to one path.
+    """
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return Path(a).resolve() == Path(b).resolve()
 
 
 def _confirm_filed(item, *, doi, pick=None, cite=None, own_work=False, adapted_from, note):
@@ -728,7 +744,7 @@ def apply(path, out=None, force: bool = False, **opts) -> dict:
     opts.pop("allow_unconfirmed", None)  # no UI path to it, ever
     out = out or _default_out(path)
     out_path, in_path = Path(out), Path(path)
-    if out_path.resolve() == in_path.resolve():
+    if _same_file(out_path, in_path):
         raise ValueError("apply refuses to overwrite its input")
     if out_path.suffix.lower() != in_path.suffix.lower():
         raise ValueError(

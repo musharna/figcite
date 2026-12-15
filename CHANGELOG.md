@@ -47,6 +47,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   list. They are now in capture order, newest last, as documented. The
   `dN` numbers of existing dismissals change once; run `figcite pending`
   before `figcite dismiss --undo dN`.
+- **`apply` and `confirm` recognise one file under two names.**
+  `figcite apply talk.pptx -o TALK.pptx --force` on a Windows drive under
+  WSL (where file names ignore case), or with `-o` naming a hard link to
+  the input, rewrote the input, which `apply` promises never to do; it is
+  now refused. And `figcite confirm N -o clip-....png`, given a relative
+  name for the capture's own file, deleted the image it had just filed.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
