@@ -20,7 +20,7 @@ import secrets
 import stat
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Optional, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PIL import Image, PngImagePlugin
@@ -399,7 +399,8 @@ def _storable(im: Image.Image, fmt: str) -> Image.Image:
             "alpha channel: give the output a .png name"
         )
     if im.mode.startswith(("I", "F")):
-        lo, hi = im.getextrema()
+        # One band, so one (min, max) pair; Pillow types it for every mode at once.
+        lo, hi = cast(tuple[float, float], im.getextrema())
         if fmt == "PNG" and im.mode == "I" and 0 <= lo and hi <= 0xFFFF:
             return im.convert("I;16")
         raise OSError(
