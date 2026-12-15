@@ -32,6 +32,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   asked. A cached work is now used only for the DOI it names, and a cache
   file holding no work (an earlier version could write `null`, which then
   read as "no such DOI" for good) is asked for again.
+- **A CrossRef reply that holds no work is reported as a failed lookup.** A
+  proxy's HTML error page sent with status 200 made `figcite tag --doi`
+  print a JSON parser's message, a reply with no work in it printed
+  "error: 'message'", and a reply whose work was `null` was taken to mean
+  the DOI does not exist, and remembered that way. Each now says "CrossRef's
+  reply for <DOI> is not a work" with the reason, and nothing is cached, so
+  trying again asks again.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

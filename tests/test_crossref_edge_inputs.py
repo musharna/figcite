@@ -369,3 +369,46 @@ def test_a_cache_file_that_holds_no_work_is_asked_again(wire, cached):
     assert C.fetch_work(doi) == work(doi)
     assert C.fetch_work(doi) == work(doi)
     assert wire.sent == [f"{WORKS}/{doi}"]
+
+
+# ------------------------------------------ fetch_work: a 200 that is not a work
+
+
+@pytest.mark.parametrize(
+    "body,says",
+    [
+        (b"<html>Service Unavailable</html>", "Expecting value: line 1 column 1 (char 0)"),
+        ({"status": "ok"}, "'message'"),
+        (envelope(None), "its message is NoneType, not a work"),
+        (envelope([work("10.5555/badger")]), "its message is list, not a work"),
+        (envelope("10.5555/badger"), "its message is str, not a work"),
+    ],
+    ids=["html", "no-message", "null-message", "list-message", "string-message"],
+)
+def test_a_200_that_holds_no_work_is_a_failed_lookup_and_is_not_cached(wire, body, says):
+    """`fetch_work` read `r.json()["message"]` outside any handler and cached
+    whatever it found. A page of HTML (a proxy's error page) left as a bare
+    JSONDecodeError and a reply with no `message` as a bare KeyError, which
+    `figcite tag` printed as "error: 'message'", the failure
+    `search_bibliographic` was fixed for. Worse, `"message": null` returned
+    None, CrossRef's "no such work", and cached `null`, so that DOI read as
+    unregistered for good; a list or a string was cached and returned as the
+    work, for `format_citation` to fail on.
+
+    Each is now a RuntimeError naming the DOI and the cause, as a request
+    that could not be sent already was, and nothing is cached. Positive
+    control in the same test: the next reply, a work, is the answer and is
+    cached.
+    """
+    doi = "10.5555/badger"
+    wire.replies = [(200, body, {}), (200, envelope(work(doi)), {})]
+
+    with pytest.raises(RuntimeError) as failed:
+        C.fetch_work(doi)
+    assert str(failed.value) == f"CrossRef's reply for {doi} is not a work: {says}"
+    assert failed.value.__cause__ is not None
+    assert not C._cache_file(doi).exists()
+
+    assert C.fetch_work(doi) == work(doi)
+    assert json.loads(C._cache_file(doi).read_text(encoding="utf-8")) == work(doi)
+    assert wire.sent == [f"{WORKS}/{doi}"] * 2

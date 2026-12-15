@@ -170,7 +170,16 @@ def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     if r.status_code == 404:
         return None
     r.raise_for_status()
-    msg = r.json()["message"]
+    # A 200 that holds no work (a proxy's HTML page, JSON with no `message`,
+    # a `message` that is null or not an object) is a lookup that failed. Read
+    # bare, it left as a KeyError ("error: 'message'"), or returned and cached
+    # a null that then read as "no such work" for good.
+    try:
+        msg = r.json()["message"]
+        if not isinstance(msg, dict):
+            raise TypeError(f"its message is {type(msg).__name__}, not a work")
+    except Exception as e:
+        raise RuntimeError(f"CrossRef's reply for {doi} is not a work: {e}") from e
     CACHE.mkdir(parents=True, exist_ok=True)
     cf.write_text(json.dumps(msg, ensure_ascii=False), encoding="utf-8")
     return msg
