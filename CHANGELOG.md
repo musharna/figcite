@@ -17,6 +17,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   figure's path, and the Deck tab could show one deck's counts and table above
   the path of another. Only the most recent search or audit is shown now; an
   earlier one's answer, or its error, is dropped when it arrives.
+- **A second click in `figcite ui` while a confirm is running no longer
+  reports a failure.** A confirm can take up to a minute while CrossRef
+  answers, and the card's buttons stayed live meanwhile, so clicking Confirm
+  or "This is my own work" again sent a second confirm, which was refused
+  with "no pending item" and shown as an error although the first had filed
+  the capture. Apply did the same, and with "overwrite" ticked it ran two
+  writes to one output file. The card's buttons, and Apply, are now disabled
+  until their request has answered, and a request that never reached the
+  server is shown as an error instead of only in the browser's console.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

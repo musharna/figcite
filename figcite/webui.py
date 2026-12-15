@@ -238,9 +238,39 @@ async function post(url, payload) {
   if (!r.ok) {
     const msg = await errMsg(r);
     alert(msg);
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.shown = true; // so oneAtATime() does not alert it a second time
+    throw err;
   }
   return r.json();
+}
+
+// One write per item at a time. A confirm reaches CrossRef and can take a
+// minute, and nothing on the card changed while it did, so a second click --
+// the natural answer to a button that seems dead -- sent a second confirm: the
+// first filed the capture and the second was told "no pending item", which
+// was put up as an alert saying a confirm that had worked had failed. Apply
+// with "overwrite" ticked ran two writers at one output file. Keyed by the
+// item's ref (or "apply"), not by the element: loadPending() can rebuild a
+// card while its request is still out, and the rebuilt card must not be a
+// way round this.
+const inFlight = new Set();
+async function oneAtATime(key, buttons, action) {
+  if (inFlight.has(key)) return;
+  inFlight.add(key);
+  const was = buttons.map((b) => b.disabled);
+  for (const b of buttons) b.disabled = true;
+  try {
+    await action();
+  } catch (e) {
+    // post() has alerted an HTTP error already. A request that never reached
+    // the server has not, and used to end as an unhandled rejection in the
+    // console, which nobody reads.
+    if (!e.shown) alert(e.message || String(e));
+  } finally {
+    buttons.forEach((b, i) => { b.disabled = was[i]; });
+    inFlight.delete(key);
+  }
 }
 
 // The Where-is and Deck screens each paint one answer into one box, and two
@@ -314,7 +344,7 @@ async function confirmRef(cardEl) {
   else if (grounded) body = {ref};
   else return; // Confirm should not be reachable in this state.
   renderConfirmed(await post("/api/confirm", body));
-  loadPending();
+  await loadPending();
 }
 
 // Delegated on the section, not per-card: card() rebuilds #pending's
@@ -347,15 +377,25 @@ pendingSection.addEventListener("click", async (e) => {
   const cardEl = e.target.closest("[data-ref]");
   if (!cardEl) return;
   const ref = cardEl.dataset.ref;
+  let action;
   if (e.target.classList.contains("ok-btn")) {
-    await confirmRef(cardEl);
+    action = () => confirmRef(cardEl);
   } else if (e.target.classList.contains("own-work-btn")) {
-    renderConfirmed(await post("/api/confirm", {ref, own_work: true}));
-    loadPending();
+    action = async () => {
+      renderConfirmed(await post("/api/confirm", {ref, own_work: true}));
+      await loadPending();
+    };
   } else if (e.target.classList.contains("skip-btn")) {
-    await post("/api/skip", {ref});
-    loadPending();
+    action = async () => {
+      await post("/api/skip", {ref});
+      await loadPending();
+    };
+  } else {
+    return;
   }
+  // Held until the list has been rebuilt, so the card the write retired is
+  // gone before its buttons come back.
+  await oneAtATime(ref, [...cardEl.querySelectorAll("button")], action);
 });
 
 loadPending();
@@ -607,7 +647,9 @@ $("#whereis").addEventListener("click", async (e) => {
 // to interpolate a ref has nowhere on this screen to reach for it.
 $("#deck").addEventListener("click", async (e) => {
   if (e.target.id === "deck-audit-btn") await auditDeck();
-  else if (e.target.id === "deck-apply-btn") await applyDeck();
+  else if (e.target.id === "deck-apply-btn") {
+    await oneAtATime("apply", [$("#deck-apply-btn")], applyDeck);
+  }
 });
 </script>
 """
