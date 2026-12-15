@@ -233,3 +233,72 @@ def test_a_link_with_a_lone_brace_is_percent_encoded_not_left_to_break_the_file(
     want = written if field == "url" else "10.1/odd" + written[len("https://x.org/") :]
     assert got[0][field] == want
     assert got[1]["doi"] == "10.1/after"
+
+
+# --------------------------------------------- "and" inside one author's name
+
+
+@pytest.mark.parametrize("word", ["and", "AND", "And"])
+def test_an_and_inside_one_authors_name_does_not_split_it(word):
+    """CrossRef lists group authors by name alone, e.g. Tabula Muris
+    (10.1038/s41586-018-0590-4) credits "Logistical coordination and
+    management". BibTeX split that one author into two, at the word `and`."""
+    name = f"Logistical coordination {word} management"
+    rec = _rec(authors=["Tabula Muris Consortium", name, "Quake, Stephen R."])
+    got = read_bib(bibtex.records_to_bibtex([rec])["bibtex"])
+    names = split_authors(got[0]["author"])
+    assert len(names) == 3, names
+    assert names[0] == "Tabula Muris Consortium"
+    assert names[1] == f"Logistical coordination {{{word}}} management"
+    assert names[2] == "Quake, Stephen R."
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Anand, R.", "Sandra, Andrews", "Andersen, Hans C.", "Brand-and-Co, Ltd", "Wand,  and"],
+)
+def test_and_inside_a_word_is_not_touched(name):
+    """Positive control: only a whole word `and` splits a BibTeX name list, so
+    only that is protected; every other name is passed through as before."""
+    got = bibtex._authors_field(_rec(authors=[name, "Smith, J."]))
+    if name == "Wand,  and":
+        assert got == "Wand,  {and} and Smith, J."
+    else:
+        assert got == f"{name} and Smith, J."
+    assert len(split_authors(got)) == 2
+
+
+# ------------------------------------------------------ the real reader
+
+
+PATHOLOGICAL = [
+    *[_rec(doi=f"10.1/anon{i}", authors=[], year=None, title=f"T{i}") for i in range(28)],
+    _rec(doi="10.1/lone-open", title="a { b"),
+    _rec(doi="10.1/close-open", title="a } b {"),
+    _rec(doi="10.1/url", url="https://x.org/?q={"),
+    _rec(doi="10.1/tm", authors=["Logistical coordination and management", "Quake, Stephen R."]),
+    _rec(doi="10.1/last", authors=["Harris, Charles R."]),
+]
+
+
+def test_the_strict_reader_reads_back_every_pathological_entry():
+    rep = bibtex.records_to_bibtex(PATHOLOGICAL)
+    got = read_bib(rep["bibtex"])
+    assert [e["doi"] for e in got] == [r.doi for r in PATHOLOGICAL]
+
+
+@pytest.mark.live
+def test_ghostcite_reads_back_every_entry():
+    """The same file through ghostcite's own BibTeX parser, the reader `figcite
+    bib --check` hands it to. Offline: parsing touches no network. Marked live
+    because ghostcite is not a dependency, so this runs where it is installed.
+    """
+    parsers = pytest.importorskip("ghostcite.parsers.bibtex")
+    cites = parsers.parse_bibtex(bibtex.records_to_bibtex(PATHOLOGICAL)["bibtex"])
+    assert [c.doi for c in cites] == [r.doi for r in PATHOLOGICAL]
+    by_doi = {c.doi: c for c in cites}
+    # The group author is one name, so the first author ghostcite compares is
+    # that whole name's last word, not "coordination".
+    assert by_doi["10.1/tm"].claimed_first_author == "management"
+    assert by_doi["10.1/last"].claimed_first_author == "Harris"
+    assert by_doi["10.1/close-open"].claimed_title.startswith("a \\textbraceright{} b")

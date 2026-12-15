@@ -23,6 +23,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   merged entry carrying one work's key with another's DOI. A lone brace is
   now written as `\textbraceleft{}` / `\textbraceright{}` in text and as
   `%7B` / `%7D` in a DOI or url; braces that pair are written as before.
+- **A group author whose name holds the word "and" stays one author in
+  `figcite bib`.** BibTeX splits an author list at every free-standing
+  `and`, so a name CrossRef gives as one group author, such as Tabula Muris's
+  "Logistical coordination and management", became two authors, and when it
+  was the first author ghostcite compared the wrong surname. That word is now
+  braced (`{and}`); no other name is changed.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

@@ -133,7 +133,19 @@ def _authors_field(rec: Record) -> str:
     first author's surname, and every reformat is a chance to corrupt exactly
     the field being checked.
     """
-    return " and ".join(escape(a) for a in rec.authors) if rec.authors else ""
+    return " and ".join(_one_name(escape(a)) for a in rec.authors) if rec.authors else ""
+
+
+# BibTeX splits a name list at the word `and`, in any letter case, wherever it
+# stands between spaces outside braces. CrossRef credits group authors by name
+# alone ("Logistical coordination and management", Tabula Muris), so one such
+# author became two. Braced, the word stays inside its name and nothing else
+# about the name changes.
+_AND_WORD = re.compile(r"(?<!\S)(and)(?!\S)", re.IGNORECASE)
+
+
+def _one_name(name: str) -> str:
+    return _AND_WORD.sub(r"{\1}", name)
 
 
 def entry(rec: Record, key: str) -> str:
