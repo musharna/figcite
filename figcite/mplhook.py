@@ -78,6 +78,11 @@ def savefig(
     with _handling():
         fig.savefig(path, metadata=meta, **savefig_kw)
 
+    # matplotlib may not have written `path` itself: a name with no suffix gets
+    # the default format appended ("out" is written as "out.png").
+    written = _written_target(fig, path, savefig_kw.get("format"))
+    if written is not None:
+        path = written[0]
     blob = open(path, "rb").read()
     rec = Record(
         sha256=sha256_bytes(blob),
@@ -206,6 +211,45 @@ def _target_path(fname) -> Optional[str]:
     return None
 
 
+def _default_format(fig) -> Optional[str]:
+    """The format a figure saves in when neither name nor `format=` says, or None.
+
+    matplotlib asks the figure's canvas (`rcParams["savefig.format"]` unless a
+    backend says otherwise). Something without a canvas cannot answer.
+    """
+    get = getattr(getattr(fig, "canvas", None), "get_default_filetype", None)
+    if not callable(get):
+        return None
+    fmt = get()
+    return fmt if isinstance(fmt, str) and fmt else None
+
+
+def _written_target(fig, fname, fmt) -> Optional[tuple[str, str]]:
+    """(path, format) of the file `fig.savefig(fname, format=fmt)` writes, or None.
+
+    Decided the way matplotlib's `FigureCanvasBase.print_figure` decides it: an
+    explicit `format=` wins over the name's suffix; a name with no suffix is
+    saved in the figure's default format, with that format APPENDED to the name
+    (`savefig("panel_a")` writes `panel_a.png`). Judging by the suffix of the
+    name alone filed nothing for "panel_a", and tried to hash the PDF written by
+    `savefig("a.png", format="pdf")`. None for a stream, or when the format
+    cannot be known.
+    """
+    path = _target_path(fname)
+    if path is None:
+        return None
+    if fmt is None:
+        fmt = os.path.splitext(path)[1][1:]
+        if not fmt:
+            fmt = _default_format(fig)
+            if fmt is None:
+                return None
+            path = path.rstrip(".") + "." + fmt
+    if not isinstance(fmt, str):
+        return None
+    return path, fmt.lower()
+
+
 def _wrapped(self, fname, *args, **kwargs):
     """Figure.savefig, plus registration. Never changes what savefig returns."""
     assert _ORIGINAL is not None
@@ -218,10 +262,11 @@ def _wrapped(self, fname, *args, **kwargs):
 
     result = _ORIGINAL(self, fname, *args, **kwargs)
 
-    path = _target_path(fname)
-    if path is None:
+    target = _written_target(self, fname, kwargs.get("format"))
+    if target is None:
         return result
-    if os.path.splitext(path)[1].lower() not in RASTER_SUFFIXES:
+    path, fmt = target
+    if "." + fmt not in RASTER_SUFFIXES:
         return result
 
     try:

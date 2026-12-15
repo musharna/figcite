@@ -8,6 +8,16 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`fig.savefig("panel_a")` is filed under the name matplotlib wrote.**
+  matplotlib saves a name with no suffix in its default format and appends
+  it (`panel_a.png`), and an explicit `format=` wins over the suffix.
+  `figcite.mplhook` judged by the suffix of the name it was given, so with
+  `install()` active `fig.savefig("panel_a")` and
+  `fig.savefig("raw", format="png")` wrote a PNG that was never filed, with
+  no warning; `fig.savefig("a.png", format="pdf")` wrote a correct PDF and
+  then raised RegistrationError; and `mplhook.savefig(fig, "out")` wrote
+  `out.png` and then failed with FileNotFoundError. Each now files (or, for
+  a vector format, passes through) the file matplotlib actually wrote.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
