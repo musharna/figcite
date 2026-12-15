@@ -19,6 +19,7 @@ from typing import Any, Iterator, Optional
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
 
 from . import store
@@ -78,6 +79,46 @@ def iter_pictures(slide) -> Iterator[tuple[Any, Any]]:
                 yield sh, container
 
     yield from walk(slide.shapes, slide)
+
+
+_EMU_PER_IN = 914400
+
+
+def _slide_box(shape) -> tuple[int, int, int, int]:
+    """(left, top, width, height) of `shape` on the SLIDE, in EMU.
+
+    A shape inside a group stores its position in the group's child
+    coordinate space; the group's `a:xfrm` maps that space onto its parent's:
+
+        x' = off.x + (x - chOff.x) * ext.cx / chExt.cx
+
+    PowerPoint moves a group by rewriting only its `a:off`, and resizes it by
+    rewriting only `a:ext`, so reading a grouped picture's own numbers as
+    slide positions puts its caption where the picture used to be. Each
+    enclosing group is applied, innermost first. A group with no transform,
+    or with a zero child extent, applies no offset or scale on that axis.
+    Rotation and flips are not modelled: the box is the unrotated one.
+    """
+    x, y = shape.left or 0, shape.top or 0
+    w, h = shape.width or 0, shape.height or 0
+    el = shape._element.getparent()
+    while el is not None and el.tag == qn("p:grpSp"):
+        xfrm = el.find(f"{qn('p:grpSpPr')}/{qn('a:xfrm')}")
+        parts = (
+            None
+            if xfrm is None
+            else [xfrm.find(qn(t)) for t in ("a:off", "a:ext", "a:chOff", "a:chExt")]
+        )
+        if parts is not None and all(p is not None for p in parts):
+            off, ext, ch_off, ch_ext = parts
+            ccx, ccy = int(ch_ext.get("cx")), int(ch_ext.get("cy"))
+            sx = int(ext.get("cx")) / ccx if ccx else 1.0
+            sy = int(ext.get("cy")) / ccy if ccy else 1.0
+            x = int(off.get("x")) + (x - int(ch_off.get("x"))) * sx
+            y = int(off.get("y")) + (y - int(ch_off.get("y"))) * sy
+            w, h = w * sx, h * sy
+        el = el.getparent()
+    return round(x), round(y), round(w), round(h)
 
 
 def _cnvpr(shape):
@@ -147,8 +188,8 @@ def audit(pptx_path: str | Path, min_inches: float = 1.0) -> dict:
     rows: list[dict] = []
     for si, slide in enumerate(prs.slides, start=1):
         for pic, _ in iter_pictures(slide):
-            w_in = (pic.width or 0) / 914400
-            h_in = (pic.height or 0) / 914400
+            _, _, w, h = _slide_box(pic)
+            w_in, h_in = w / _EMU_PER_IN, h / _EMU_PER_IN
             rec, how = match_picture(pic, manifest)
             rows.append(
                 {
@@ -208,12 +249,13 @@ def _drop_existing_figcite_shapes(prs) -> int:
 def _add_caption(slide, pic, text: str, index: int, prs) -> None:
     gap = Emu(int(0.04 * 914400))
     cap_h = Emu(int(0.26 * 914400))
-    width = pic.width
-    left = pic.left
-    top = pic.top + pic.height + gap
+    # The caption is added at slide level, so it takes the picture's SLIDE box,
+    # which for a picture inside a moved or resized group is not its own.
+    left, pic_top, width, pic_h = _slide_box(pic)
+    top = pic_top + pic_h + gap
     if top + cap_h > prs.slide_height:  # no room below: sit on the image
-        top = pic.top + pic.height - cap_h
-    tb = slide.shapes.add_textbox(left, top, width, cap_h)
+        top = pic_top + pic_h - cap_h
+    tb = slide.shapes.add_textbox(Emu(left), Emu(top), Emu(width), cap_h)
     tb.name = f"{CAPTION_PREFIX}-{index}"
     tf = tb.text_frame
     tf.word_wrap = True
@@ -298,8 +340,8 @@ def apply(
 
     for si, slide in enumerate(prs.slides, start=1):
         for pic, _ in iter_pictures(slide):
-            w_in = (pic.width or 0) / 914400
-            h_in = (pic.height or 0) / 914400
+            _, _, w, h = _slide_box(pic)
+            w_in, h_in = w / _EMU_PER_IN, h / _EMU_PER_IN
             decorative = w_in < min_inches and h_in < min_inches
             rec, how = match_picture(pic, manifest)
 

@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A caption for a figure inside a moved or resized group sits under the
+  figure.** A picture in a PowerPoint group stores its position in the
+  group's own coordinates, and moving or resizing the group changes only
+  the group's. `apply` read the picture's own numbers as slide positions,
+  so its caption went where the figure had been before the group was moved,
+  at the figure's unscaled width; and `audit` reported the unscaled size,
+  so a figure shrunk below `--min-inches` inside a group was still counted
+  as substantive (and a figure enlarged past it, as decorative). Both now
+  use the position and size the figure is shown at.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
