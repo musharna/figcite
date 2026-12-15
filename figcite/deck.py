@@ -472,6 +472,9 @@ def apply(
 
 def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
     path = Path(path)
+    # As `apply` does for the deck: a manifest directory that does not exist
+    # yet failed the command after the cited deck had already been written.
+    path.parent.mkdir(parents=True, exist_ok=True)
     stem = path.with_suffix("")
     csv_path = str(stem) + ".csv"
     json_path = str(stem) + ".json"

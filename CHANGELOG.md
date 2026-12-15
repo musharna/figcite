@@ -36,6 +36,10 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   typed into `figcite tag --doi` is often lower case, so two figures of one
   paper got two numbered entries on the credits slide. `figcite bib`
   already treated them as one work; `apply` now does too.
+- **`figcite apply --manifest` creates the manifest's directory.** The
+  cited deck's directory was created if missing, but the manifest's was
+  not, so `--manifest build/credits/talk` on a fresh checkout failed with
+  "No such file or directory" after the deck had already been written.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
