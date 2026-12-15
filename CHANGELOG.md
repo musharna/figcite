@@ -8,6 +8,14 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite ui` checks the type of every field a request sends.** A flag
+  sent as text was read by whether it was empty: `"force": "false"` to the
+  apply route overwrote an existing output file, and `"own_work": "false"`
+  to the confirm route filed someone else's figure as your own work.
+  `"pick": true` filed the second candidate. A flag must now be `true` or
+  `false`, `pick` a whole number and every other field a string (or `null`
+  where a field is optional); anything else is refused, naming the field.
+  The web page always sent the right types, so it works as before.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
