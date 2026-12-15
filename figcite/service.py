@@ -474,8 +474,23 @@ def thumbnail(ref: str, max_px: int = 480) -> tuple[bytes, str]:
     with Image.open(src) as im:
         im.thumbnail((max_px, max_px))
         buf = io.BytesIO()
-        im.convert("RGB").save(buf, format="PNG")
+        _on_white(im).save(buf, format="PNG")
     return buf.getvalue(), "image/png"
+
+
+def _on_white(im: Image.Image) -> Image.Image:
+    """The image as RGB, its transparent pixels laid over white.
+
+    `convert("RGB")` alone drops alpha and keeps the colour under it, which
+    for a transparent background is usually black: a black-on-clear plot
+    (matplotlib's `transparent=True`) previewed as a black square.
+    """
+    if im.mode not in ("RGBA", "LA", "PA") and "transparency" not in im.info:
+        return im.convert("RGB")
+    rgba = im.convert("RGBA")
+    flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+    flat.alpha_composite(rgba)
+    return flat.convert("RGB")
 
 
 def _resolve_ref_to_path(ref: str) -> Path:

@@ -37,6 +37,10 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "Where is this from?" lookup left the corpus index open, until Python's
   garbage collector happened to close them. Both are now closed when the
   request is answered.
+- **A figure with a transparent background previews on white.** The web
+  UI's previews dropped transparency and kept the colour underneath, which
+  is usually black, so a black plot saved with a transparent background
+  (matplotlib's `transparent=True`) showed as a solid black square.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
