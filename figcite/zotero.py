@@ -332,7 +332,20 @@ def fetch_library(progress: bool = False) -> list[dict[str, Any]]:
             limit=PAGE,
             start=start,
         )
-        batch = r.json()
+        # A 200 is not proof of a page of items: an intercepting proxy answers
+        # 200 with its own HTML, and a falsy non-list (`{}`) would otherwise end
+        # paging here and be written over the last snapshot as an empty library.
+        try:
+            batch = r.json()
+        except ValueError as e:
+            raise LookupUnavailable(
+                f"Zotero answered {base} with a body that is not JSON: {e}"
+            ) from e
+        if not isinstance(batch, list):
+            raise LookupUnavailable(
+                f"Zotero answered {base} with JSON {type(batch).__name__} "
+                "where a list of items was expected"
+            )
         if not batch:
             break
         for it in batch:
