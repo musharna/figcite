@@ -73,3 +73,22 @@ def test_credits_that_fit_are_laid_out_as_before():
         holder = next(p for p in pages if first in p)
         assert holder[holder.index(first) : holder.index(first) + len(e.split())] == e.split()
     assert _within(doc)
+
+
+def test_a_page_with_no_room_for_a_line_is_laid_out_as_before():
+    """A credits page copies the last page's size, and a page under about
+    170pt tall has no room for one line under its heading: there is nowhere
+    to split a credit onto. Such a credit is drawn on a page of its own, as
+    it always was (listed in the PR under "Needs owner decision"), and the
+    layout ends rather than starting pages it cannot fill."""
+    doc = _credits(["[1] Short, S. (2019).", "[2] " + AUTHORS], size=(252, 180))
+
+    # The layout the module has always given such a page (checked against
+    # the code before this fix): even a one-line credit does not fit under
+    # the first heading, and each credit gets a page of its own.
+    assert doc.page_count == 4
+    assert [p[:6] for p in _on_pages(doc)] == [
+        ["Image", "credits"],
+        ["Image", "credits", "(cont.", "2)", "[1]", "Short,"],
+        ["Image", "credits", "(cont.", "3)", "[2]", "Author000,"],
+    ]
