@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A credit too long for one credits page continues on the next.** A
+  credit taller than a whole page's room (a long author list typed in by
+  hand, or an ordinary credit on a small page) was drawn from under the
+  heading straight past the page's bottom edge, where nothing shows it. It
+  is now cut between words and carried onto a new credits page. Credits
+  that fit on a page are laid out exactly as before.
 - **Captions and credits on a PDF keep every character of a citation.**
   They were drawn in a font that carries only Latin-1, and every other
   character came out as "?": the en dash of a page range ("1?9"), the Greek

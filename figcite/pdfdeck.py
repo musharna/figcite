@@ -387,33 +387,62 @@ def _credits_pages(doc, entries: list[str], missing_note: str) -> int:
         )
         y = m + used + 10
 
-    new_page(1)
-    for line in entries:
-        needed = _measure(line, width, CREDITS_BODY_PT)
+    def place(text: str, color=None) -> None:
+        nonlocal y
+        needed = _measure(text, width, CREDITS_BODY_PT)
         if y + needed > bottom:
             new_page(pages + 1)
+        # Taller than the page itself even on a fresh one: its box ran past
+        # the bottom edge, where nothing shows it. Draw the words that fit
+        # and carry the rest onto the next page. A page with no room for one
+        # word under its heading cannot be split onto and is drawn as before.
+        while y + needed + 4 > last.height:
+            head, rest = _split_to_fit(text, width, CREDITS_BODY_PT, bottom - y)
+            if not head:
+                break
+            _fit_textbox(
+                page,
+                fitz.Rect(m, y, m + width, y + _measure(head, width, CREDITS_BODY_PT) + 4),
+                head,
+                CREDITS_BODY_PT,
+                "helv",
+                color,
+            )
+            new_page(pages + 1)
+            text, needed = rest, _measure(rest, width, CREDITS_BODY_PT)
         used = _fit_textbox(
             page,
             fitz.Rect(m, y, m + width, y + needed + 4),
-            line,
+            text,
             CREDITS_BODY_PT,
             "helv",
+            color,
         )
         y += used + 6
+
+    new_page(1)
+    for line in entries:
+        place(line)
     if missing_note:
-        note = "! " + missing_note
-        needed = _measure(note, width, CREDITS_BODY_PT)
-        if y + needed > bottom:
-            new_page(pages + 1)
-        _fit_textbox(
-            page,
-            fitz.Rect(m, y, m + width, y + needed + 4),
-            note,
-            CREDITS_BODY_PT,
-            "helv",
-            RED,
-        )
+        place("! " + missing_note, RED)
     return pages
+
+
+def _split_to_fit(text: str, width: float, fontsize: float, room: float) -> tuple[str, str]:
+    """The longest run of `text`'s leading words `_measure` fits in `room`, and the rest.
+
+    `_measure` never shrinks as words are added, so the cut is found by
+    bisection. The head is "" when not even the first word fits.
+    """
+    words = text.split()
+    lo, hi = 0, len(words)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _measure(" ".join(words[:mid]), width, fontsize) <= room:
+            lo = mid
+        else:
+            hi = mid - 1
+    return " ".join(words[:lo]), " ".join(words[lo:])
 
 
 def _measure(text: str, width: float, fontsize: float, fontname: str = "helv") -> float:
