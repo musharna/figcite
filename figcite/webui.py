@@ -243,6 +243,17 @@ async function post(url, payload) {
   return r.json();
 }
 
+// The Where-is and Deck screens each paint one answer into one box, and two
+// clicks put two requests in flight: search a crop (ORB, ~9s), change your
+// mind, search the whole figure (dhash, instant), and the crop's answer
+// arrived second and was painted under the figure's path -- a "found in your
+// corpus" for a figure the corpus does not hold. Each request takes a ticket
+// when it is sent, and only the holder of the latest ticket for its screen may
+// paint; an older answer, success or failure, is dropped on arrival.
+const latestTicket = {};
+const takeTicket = (screen) => (latestTicket[screen] = (latestTicket[screen] || 0) + 1);
+const isLatest = (screen, ticket) => latestTicket[screen] === ticket;
+
 // I5. Everything `figcite confirm` prints, on the screen where the decision
 // was actually made. `/api/confirm` used to answer {ok, citation} and this
 // page discarded even that, so confirming a RETRACTED paper in the browser
@@ -448,12 +459,14 @@ $("#deckrows").addEventListener(
 
 async function auditDeck() {
   const path = $("#deckpath").value.trim();
+  const ticket = takeTicket("audit");
   $("#decksummary").textContent = "auditing…";
   $("#deckrows").innerHTML = "";
   let rep;
   try {
     rep = await post("/api/audit", { path });
   } catch (e) {
+    if (!isLatest("audit", ticket)) return;
     // post() already alerted; a stale or blank summary after a failed
     // audit would be indistinguishable from "0 pictures, none unsourced"
     // -- the same lie loadPending()'s catch exists to prevent, here for
@@ -462,6 +475,7 @@ async function auditDeck() {
       `<span class="fail">COULD NOT AUDIT: ${esc(e.message || String(e))}</span>`;
     return;
   }
+  if (!isLatest("audit", ticket)) return;
   $("#decksummary").textContent =
     `${rep.pictures} picture(s), ${rep.tagged} with provenance, ` +
     `${rep.unconfirmed} unconfirmed, ${rep.untagged_substantive} substantive but unsourced`;
@@ -561,6 +575,7 @@ function whereisHtml(res) {
 
 async function lookupWhereis() {
   const ref = $("#whereisref").value.trim();
+  const ticket = takeTicket("whereis");
   // ORB over the whole corpus takes ~9s when dhash cannot answer (a crop),
   // so silence here would read as a dead button.
   $("#whereisresult").innerHTML = `<p class="ctx">searching…</p>`;
@@ -568,6 +583,7 @@ async function lookupWhereis() {
   try {
     res = await post("/api/whereis", { ref });
   } catch (e) {
+    if (!isLatest("whereis", ticket)) return;
     // post() already alerted. A blank result box after a failed search is
     // indistinguishable from "nothing found" -- the same lie loadPending()'s
     // catch exists to prevent, on the screen where it matters most.
@@ -575,6 +591,7 @@ async function lookupWhereis() {
       `<p class="fail">COULD NOT SEARCH: ${esc(e.message || String(e))}</p>`;
     return;
   }
+  if (!isLatest("whereis", ticket)) return;
   $("#whereisresult").innerHTML = whereisHtml(res);
 }
 

@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite ui` shows the answer for the figure and deck in the box, not
+  an earlier one.** Searching a second figure on the Where is tab before the
+  first search had answered, or auditing a second deck before the first audit
+  had, painted whichever answer arrived last. A crop's ORB search takes
+  seconds where a whole figure answers at once, so searching a crop and then
+  the figure could show "found in your corpus" with the crop's DOI under the
+  figure's path, and the Deck tab could show one deck's counts and table above
+  the path of another. Only the most recent search or audit is shown now; an
+  earlier one's answer, or its error, is dropped when it arrives.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
