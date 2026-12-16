@@ -358,7 +358,8 @@ def test_bibtex_accounts_for_every_record_and_emits_one_entry_per_work(recs, inc
     assert all(re.fullmatch(r"[a-z]+(\d+|nd)[a-z]*", k) for k in keys)
 
 
-@_bug("bibtex.cite_key runs past 'z' to chr(123): the 27th same-author-year key is 'wang2020{'")
+# Was a strict xfail until the fix landed: bibtex.cite_key runs past 'z' to chr(123): the 27th
+# same-author-year key is 'wang2020{'
 def test_more_than_26_works_by_one_author_in_one_year_get_valid_keys():
     """A lab's own deck can cite more than 26 papers by its PI in one year.
     `cite_key` suffixes a, b, c ... with `chr(ord('a') + n)` and no bound, so
@@ -600,10 +601,8 @@ def test_a_confirmed_figure_is_matched_confirmed_out_of_a_pdf(tmp_path, fmt):
     assert (got.confirmed, got.doi) == (True, "10.5555/fig.12"), how
 
 
-@_bug(
-    "deck.apply keys a credit on rec.doi case-sensitively, so one work filed as "
-    "10.5555/ABC.1 and 10.5555/abc.1 gets two credits while bibtex emits one entry"
-)
+# Was a strict xfail until the fix landed: deck.apply keys a credit on rec.doi case-sensitively, so
+# one work filed as 10.5555/ABC.1 and 10.5555/abc.1 gets two credits while bibtex emits one entry
 def test_a_work_is_one_credit_in_the_deck_as_it_is_one_bibtex_entry(tmp_path):
     """Conservation across deck and bibtex: the credits slide and the `.bib`
     handed to ghostcite must agree on how many works a deck cites. DOIs are
@@ -627,10 +626,8 @@ def test_a_work_is_one_credit_in_the_deck_as_it_is_one_bibtex_entry(tmp_path):
     assert run("10.5555/abc.1", "case") == (1, 1)
 
 
-@_bug(
-    "deck.apply writes a work's credit from the FIRST picture matched, so an "
-    "unconfirmed copy on an earlier slide withholds a confirmed citation"
-)
+# Was a strict xfail until the fix landed: deck.apply writes a work's credit from the FIRST picture
+# matched, so an unconfirmed copy on an earlier slide withholds a confirmed citation
 def test_the_credit_for_a_work_does_not_depend_on_slide_order(tmp_path):
     """Ordering. Two figures from one paper: one the user confirmed, one a
     capture still unconfirmed. Whichever slide comes first, the deck holds a
