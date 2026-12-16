@@ -182,11 +182,8 @@ def test_lz4_refuses_a_back_offset_with_valueerror_and_still_decodes_a_good_one(
         session_tabs.lz4_block_decompress(b"\x20ab\x03\x00", 6)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=IndexError,
-    reason="lz4_block_decompress raises IndexError on a block cut inside a length escape or back-offset",
-)
+# Was a strict xfail until the fix landed: lz4_block_decompress raises IndexError on a block cut
+# inside a length escape or back-offset
 def test_lz4_a_block_cut_anywhere_is_bytes_or_valueerror_never_indexerror():
     # Positive control: the one truncation the decoder already handles (cut
     # inside a literal run) returns the bytes that survived.
@@ -208,11 +205,8 @@ def _write(tmp_path: Path, name: str, blob: bytes) -> Path:
     return p
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=struct.error,
-    reason="read_mozlz4 raises struct.error on a file cut inside its 4-byte size header",
-)
+# Was a strict xfail until the fix landed: read_mozlz4 raises struct.error on a file cut inside its
+# 4-byte size header
 def test_read_mozlz4_refuses_a_short_file_with_valueerror(tmp_path):
     good = _write(tmp_path, "good.jsonlz4", _mozlz4(b'{"windows": []}'))
     assert session_tabs.read_mozlz4(good) == b'{"windows": []}'
@@ -295,11 +289,8 @@ def test_tab_candidates_keep_one_lead_per_doi_and_never_the_local_ui(tmp_path):
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="open_tabs raises on one tab whose index is null, losing every well-formed tab",
-)
+# Was a strict xfail until the fix landed: open_tabs raises on one tab whose index is null, losing
+# every well-formed tab
 def test_one_malformed_tab_does_not_cost_the_others(tmp_path):
     good = {"entries": [{"url": "https://doi.org/10.1234/kept", "title": "kept"}], "index": 1}
     ok = _write(
@@ -985,11 +976,8 @@ def test_strip_browser_suffix_costs_a_few_passes_not_n_squared():
     assert cost < _LINEAR_BUDGET, f"{cost:.0f} passes"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="clean_browser_title is quadratic in a whitespace run (unanchored \\s+ before the suffix)",
-)
+# Was a strict xfail until the fix landed: clean_browser_title is quadratic in a whitespace run
+# (unanchored \s+ before the suffix)
 def test_clean_browser_title_costs_a_few_passes_not_n_squared():
     title = "Paper" + _NBSP_RUN + "x"
     assert clipboard.clean_browser_title(title + " | ScienceDirect") == title
