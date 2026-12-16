@@ -37,8 +37,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   configured".** A config holding a list, or a number where the library
   type belongs, raised an AttributeError from `figcite zotero status` and
   the clipboard lookup; it now names the field. A numeric `library_id` is
-  still read. And `figcite zotero configure` over an existing world-readable
-  config makes it private before writing the new key into it, not after.
+  still read. And `figcite zotero configure` writes the new key into a new
+  private file and swaps it in, so the key is never in a world-readable file
+  (over an existing loose config it was, until the write finished), and a
+  save that fails partway (a full disk) leaves the working config in place
+  rather than one that no longer parses.
 - **`figcite confirm` and `dismiss` act only on a label `figcite pending`
   printed.** A label was read as any integer and used as a list index, so
   `figcite dismiss -1` (or `m-1`, or `confirm -1`) acted on the last capture
