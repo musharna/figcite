@@ -116,10 +116,8 @@ def crossref_wire(tmp_path, monkeypatch):
 # ------------------------------------------------------------------ bibtex
 
 
-@known_bug(
-    "bibtex.cite_key: the 27th work by one first author in one year gets key "
-    "'smith2020{' (then '|', '}'), which breaks the .bib"
-)
+# Was a strict xfail until the fix landed: bibtex.cite_key: the 27th work by one first author in
+# one year gets key 'smith2020{' (then '|', '}'), which breaks the .bib
 def test_a_twenty_seventh_author_year_collision_still_gets_a_letter_key():
     """`cite_key` suffixes a, b, ... z by `chr(ord('a') + n)` with no stop at z.
 
@@ -507,10 +505,9 @@ def _file_with(func, src: Path, rec: Record) -> Path:
     return _actions.finalize(src, rec, None)
 
 
-@known_bug(
-    "library file names are <doi>--<captured_local to the second>: two figures of one "
-    "paper filed within the same second get the same path and the second overwrites the first"
-)
+# Was a strict xfail until the fix landed: library file names are <doi>--<captured_local to the
+# second>: two figures of one paper filed within the same second get the same path and the second
+# overwrites the first
 @pytest.mark.parametrize("func", ["_actions.finalize", "store.finalize_into_library"])
 def test_two_figures_of_one_paper_filed_in_one_second_are_both_kept(tmp_path, func):
     """The name's only disambiguator is a one-second timestamp.
@@ -656,10 +653,8 @@ def test_a_negative_pick_on_a_staged_capture_is_refused(works, tmp_path, monkeyp
     assert (staging / "clip-20261215-100400-0B1B2C3D.png").exists()
 
 
-@known_bug(
-    "cli dismiss: index 'm-1' reaches pool[int('-1')] and dismisses the LAST pending "
-    "capture instead of answering 'no pending item'"
-)
+# Was a strict xfail until the fix landed: cli dismiss: index 'm-1' reaches pool[int('-1')] and
+# dismisses the LAST pending capture instead of answering 'no pending item'
 def test_dismissing_pending_item_minus_one_is_refused(capsys):
     """`figcite dismiss m-1 --reason ...` permanently hides a capture nobody named.
 
