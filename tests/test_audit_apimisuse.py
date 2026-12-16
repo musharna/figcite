@@ -469,12 +469,8 @@ def test_cite_key_suffixes_collisions_a_to_z(home):
     assert bibtex.cite_key(Record(authors=["Wang, L"], year=2020)) == "wang2020"  # no taken set
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bibtex.cite_key's 28th collision takes chr(ord('a')+26) == '{', so the "
-    "key 'wang2020{' breaks the @article{...} entry it heads",
-)
+# Was a strict xfail until the fix landed: bibtex.cite_key's 28th collision takes chr(ord('a')+26)
+# == '{', so the key 'wang2020{' breaks the @article{...} entry it heads
 def test_cite_key_past_z_stays_a_valid_bibtex_key(home):
     taken: set[str] = set()
     keys = [bibtex.cite_key(Record(authors=["Wang, L"], year=2020), taken) for _ in range(30)]
@@ -755,12 +751,9 @@ def test_mplhook_install_and_uninstall_twice_are_harmless(fake_mpl, home, tmp_pa
     assert len(_manifest_lines(home)) == 1  # uninstalled: nothing registered
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="a Figure.savefig reference taken while mplhook is installed raises a bare "
-    "AssertionError (TypeError under -O) once uninstall() has run, and saves nothing",
-)
+# Was a strict xfail until the fix landed: a Figure.savefig reference taken while mplhook is
+# installed raises a bare AssertionError (TypeError under -O) once uninstall() has run, and saves
+# nothing
 def test_a_savefig_taken_while_installed_still_saves_after_uninstall(fake_mpl, home, tmp_path):
     mplhook.install()
     held = fake_mpl.Figure.savefig  # e.g. another library wrapping savefig after us
