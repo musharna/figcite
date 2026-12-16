@@ -562,11 +562,8 @@ def test_only_web_addresses_come_out_of_history_or_open_tabs(tmp_path):
 # -------------------------------------- clipboard: PDF name from a window title
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="clipboard.find_pdf_on_disk hands a window-title file name to find -iname as a "
-    "glob, so 'paper [v2].pdf' never finds the file of that name",
-)
+# Was a strict xfail until the fix landed: clipboard.find_pdf_on_disk hands a window-title file
+# name to find -iname as a glob, so 'paper [v2].pdf' never finds the file of that name
 def test_a_pdf_named_in_a_window_title_is_found_by_its_literal_name(monkeypatch, tmp_path):
     """The name comes out of a window title -- text a web page or a file
     name controls -- and is passed to `find -iname` unescaped. No shell is
