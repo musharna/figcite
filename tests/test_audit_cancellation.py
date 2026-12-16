@@ -86,14 +86,8 @@ def _noise_png(path: Path, size: int = 256) -> bytes:
 # ------------------------------------------------------------------ the manifest
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "store.put appends after a line a killed writer left without its "
-        "newline, so the next record filed is glued onto the torn line and lost"
-    ),
-)
+# Was a strict xfail until the fix landed: store.put appends after a line a killed writer left
+# without its newline, so the next record filed is glued onto the torn line and lost
 def test_a_record_filed_after_a_writer_was_killed_mid_append_is_kept():
     """`store.put` is `open(MANIFEST, "a").write(rec.to_json() + "\\n")`.
 
