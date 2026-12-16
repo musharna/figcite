@@ -8,6 +8,26 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite grab --image-index` on a rotated page crops the image.** On a
+  page set sideways (`/Rotate` 90, 180 or 270, as a landscape figure or
+  table in a portrait paper often is), the crop rendered whatever lay at the
+  image's unrotated coordinates, usually blank page, and filed it under the
+  paper's DOI as the figure. The image's position is now turned with the
+  page, and the `rect_points` recorded with the crop are the ones `--rect`
+  would need to reproduce it.
+- **`figcite grab --image-index` names an image that lies off the page.**
+  Cropping an image drawn wholly outside the visible page (some producers
+  leave them there, and `figcite images` lists them) failed with MuPDF's
+  "Invalid bandwriter header dimensions/setup". It now says "image N at
+  [...] lies outside page P", as an off-page `--rect` already did. An image
+  that only overhangs the page still crops to the part on it.
+- **A DOI in a PDF's `/doi` Info entry is found.** `figcite grab` and a
+  snip from a PDF reader looked for a `doi` metadata field first, but
+  PyMuPDF shows only the standard Info fields, so a `/doi` entry (Elsevier
+  writes one) was never read: such a paper's DOI came from the XMP packet or
+  page text, or, when the first page cites another paper's DOI, was that
+  paper's. It is now read, and reported as found in "pdf metadata field
+  'doi'".
 - **`fig.savefig("panel_a")` is filed under the name matplotlib wrote.**
   matplotlib saves a name with no suffix in its default format and appends
   it (`panel_a.png`), and an explicit `format=` wins over the suffix.
