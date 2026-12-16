@@ -240,7 +240,17 @@ def test_writers_in_separate_processes_never_interleave_their_lines(tmp_path):
 
     manifest = home / "manifest.jsonl"
     raw = manifest.read_bytes()
-    assert raw.count(b"\n") == workers * count
+    # Every record is one whole line. Blank lines may sit between them: `put`
+    # starts a new line when the manifest's last byte is not "\n" (a torn
+    # write must not swallow the next record), and a writer can read that
+    # byte while another process's append is still landing. A blank line
+    # costs nothing (`iter_records` skips it); a glued or split record would
+    # show here as a line that is not one whole JSON object.
+    lines = raw.split(b"\n")
+    assert lines[-1] == b""
+    records = [line for line in lines if line]
+    assert len(records) == workers * count
+    assert all(json.loads(line)["sha256"] for line in records)
     expected = {
         f"{w:02d}{i:062d}": Record(
             sha256=f"{w:02d}{i:062d}",
