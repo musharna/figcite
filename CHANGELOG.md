@@ -8,6 +8,74 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite confirm` and `dismiss` act only on a label `figcite pending`
+  printed.** A label was read as any integer and used as a list index, so
+  `figcite dismiss -1` (or `m-1`, or `confirm -1`) acted on the last capture
+  in the queue and reported success, and `+1`, ` 1` or `1_0` named a capture
+  under a label no listing shows. Those are now refused as "no pending item",
+  exit 2, as a number past the end of the queue already was. `m01` still
+  names `m1`.
+- **`figcite confirm --pick -1` no longer files the last candidate.** The
+  candidate number went to the service unchecked and indexed its list from
+  the end, so a negative pick filed a confirmed citation to a candidate the
+  user had not chosen. It is now refused as "no candidate -1 on ...", exit 2.
+- **`figcite grab --rect` with a part that is not a number says what it
+  wants.** `--rect 1,2,3,x` exited 1 with Python's "could not convert string
+  to float", where `--rect 1,2,3` exits 2 with "--rect wants x0,y0,x1,y1".
+  Both now get the second answer.
+- **`figcite audit deck.pptx` no longer labels a picture `None`.** A
+  picture whose record has no short citation and no DOI (a clipboard capture
+  filed with its context only) printed `UNC None`. The row now names the
+  capture's context, or "(context only)", as the PDF route already did.
+- **`figcite corpus build` asks about each paper once.** A DOI held by
+  several Zotero items (one paper saved twice, or its DOI written in another
+  case) was handed to the build once per item, so the paper's figures were
+  downloaded again for each, it was counted again in the tally and against
+  `--limit`, and "N DOI(s) in your library" counted items.
+- **A caption for a figure inside a moved or resized group sits under the
+  figure.** A picture in a PowerPoint group stores its position in the
+  group's own coordinates, and moving or resizing the group changes only
+  the group's. `apply` read the picture's own numbers as slide positions,
+  so its caption went where the figure had been before the group was moved,
+  at the figure's unscaled width; and `audit` reported the unscaled size,
+  so a figure shrunk below `--min-inches` inside a group was still counted
+  as substantive (and a figure enlarged past it, as decorative). Both now
+  use the position and size the figure is shown at.
+- **Re-running `apply` replaces a caption you grouped with its figure.**
+  `apply` removes the captions an earlier run wrote, so a re-run does not
+  stack a second copy, but it looked for them only at the top of each
+  slide. A caption grouped with its figure (select both, Ctrl+G) survived,
+  and the figure carried two captions, the old one still saying whatever
+  the record said last time.
+- **A source you confirmed is credited whichever slide comes first.** When
+  a deck showed two figures from one paper, one confirmed and one matched
+  only perceptually (a recompressed copy is always reported unconfirmed),
+  the credits entry was written from whichever came first. With the
+  unconfirmed one first, the entry read "SOURCE UNCONFIRMED" while the
+  confirmed figure's caption printed the citation under the same number.
+  The entry now prints the citation once any figure of that source is
+  confirmed; each figure's own caption still says what is known of it.
+- **One DOI spelled in two letter cases is one credits entry.** DOIs are
+  case-insensitive, and CrossRef returns some in upper case while a DOI
+  typed into `figcite tag --doi` is often lower case, so two figures of one
+  paper got two numbered entries on the credits slide. `figcite bib`
+  already treated them as one work; `apply` now does too.
+- **`figcite apply --manifest` creates the manifest's directory.** The
+  cited deck's directory was created if missing, but the manifest's was
+  not, so `--manifest build/credits/talk` on a fresh checkout failed with
+  "No such file or directory" after the deck had already been written.
+- **The credits slide of a very small deck is a valid file.** On a slide
+  narrower than 1.2 in or shorter than 2.1 in, the credits slide's title
+  and body were written with a negative width or height, which the
+  PowerPoint file format does not allow. They are now never smaller than
+  zero.
+- **One picture with unwritable text no longer fails `apply`'s manifest.**
+  A record read from a picture's embedded metadata can hold a character
+  UTF-8 cannot encode (a lone surrogate, which is also how Python spells a
+  file name that is not UTF-8). The cited deck was saved, then writing the
+  manifest failed with a UnicodeEncodeError and left the `.json` cut off.
+  Such a character is now written as a `\udcff`-style escape, which the
+  JSON reads back as the same character.
 - **`figcite autostart install` writes a launcher that starts the watcher,
   or says why it cannot.** With FIGCITE_HOME or HOME holding a space (a
   data dir under `/mnt/c/Users/Jane Doe`, say), the launcher sent the log
