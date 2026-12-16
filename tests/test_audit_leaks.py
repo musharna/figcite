@@ -209,10 +209,8 @@ def test_embed_of_an_animated_gif_closes_the_gif(tmp_path):
     assert naming(leaked, src) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mplhook.savefig hashes the saved figure with a bare open(path).read() and never closes it",
-)
+# Was a strict xfail until the fix landed: mplhook.savefig hashes the saved figure with a bare
+# open(path).read() and never closes it
 def test_mplhook_savefig_closes_the_figure_it_hashes(tmp_path, monkeypatch):
     class Figure:
         """What `savefig` asks of a matplotlib Figure: write the image."""
