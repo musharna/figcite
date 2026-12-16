@@ -39,6 +39,30 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   the clipboard lookup; it now names the field. A numeric `library_id` is
   still read. And `figcite zotero configure` over an existing world-readable
   config makes it private before writing the new key into it, not after.
+- **`figcite confirm` and `dismiss` act only on a label `figcite pending`
+  printed.** A label was read as any integer and used as a list index, so
+  `figcite dismiss -1` (or `m-1`, or `confirm -1`) acted on the last capture
+  in the queue and reported success, and `+1`, ` 1` or `1_0` named a capture
+  under a label no listing shows. Those are now refused as "no pending item",
+  exit 2, as a number past the end of the queue already was. `m01` still
+  names `m1`.
+- **`figcite confirm --pick -1` no longer files the last candidate.** The
+  candidate number went to the service unchecked and indexed its list from
+  the end, so a negative pick filed a confirmed citation to a candidate the
+  user had not chosen. It is now refused as "no candidate -1 on ...", exit 2.
+- **`figcite grab --rect` with a part that is not a number says what it
+  wants.** `--rect 1,2,3,x` exited 1 with Python's "could not convert string
+  to float", where `--rect 1,2,3` exits 2 with "--rect wants x0,y0,x1,y1".
+  Both now get the second answer.
+- **`figcite audit deck.pptx` no longer labels a picture `None`.** A
+  picture whose record has no short citation and no DOI (a clipboard capture
+  filed with its context only) printed `UNC None`. The row now names the
+  capture's context, or "(context only)", as the PDF route already did.
+- **`figcite corpus build` asks about each paper once.** A DOI held by
+  several Zotero items (one paper saved twice, or its DOI written in another
+  case) was handed to the build once per item, so the paper's figures were
+  downloaded again for each, it was counted again in the tally and against
+  `--limit`, and "N DOI(s) in your library" counted items.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
