@@ -595,13 +595,9 @@ def _confirm_from_wire(body: str):
     return service.confirm(fields.pop("ref"), **fields)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason='service.confirm: JSON `"pick": true` indexes candidates[True], i.e. '
-    "candidates[1], and files a confirmed citation nobody picked",
-)
 def test_a_json_true_is_not_a_candidate_number(filed):
+    """JSON `"pick": true` once indexed candidates[True], i.e. candidates[1],
+    and filed a confirmed citation nobody picked."""
     # Positive control: the number 1 picks the second candidate and files it.
     res = _confirm_from_wire(json.dumps({"ref": f"filed:{CONTROL_SHA}", "pick": 1}))
     assert (res.record.doi, res.record.confirmed) == ("10.1/second", True)
@@ -611,6 +607,12 @@ def test_a_json_true_is_not_a_candidate_number(filed):
         outcome = _confirm_from_wire(json.dumps({"ref": f"filed:{SHA}", "pick": True}))
         took = f"confirmed {outcome.record.doi}"
     except KeyError:
+        took = "refused"  # service.confirm has no such candidate
+    except ValueError as exc:
+        # web._fields checks each field's JSON type (`_WIRE_TYPES`) and the
+        # route answers 400. Only a refusal that names `pick` counts here.
+        if "'pick'" not in str(exc):
+            raise
         took = "refused"
     assert took == "refused", f'`"pick": true` was read as a candidate number and {took}'
     assert store.get(SHA).confirmed is False
