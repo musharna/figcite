@@ -344,10 +344,8 @@ def test_bibtex_of_nothing_is_the_header_alone():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bibtex.cite_key's 28th same-surname/same-year key is 'wang2020{', which breaks the .bib",
-)
+# Was a strict xfail until the fix landed: bibtex.cite_key's 28th same-surname/same-year key is
+# 'wang2020{', which breaks the .bib
 def test_cite_keys_stay_bibtex_keys_past_26_collisions():
     """`cite_key` disambiguates with chr(ord('a') + n), so after `z` come `{`,
     `|` and `}`. The key uses the surname alone, so 28 works first-authored by
@@ -887,10 +885,8 @@ def test_a_tagged_jpeg_in_a_pdf_is_credited_as_confirmed(home, tmp_path):
     ), (row["matched_by"], row["record"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.cmd_audit labels a .pptx record with no short cite and no DOI as the word 'None'",
-)
+# Was a strict xfail until the fix landed: cli.cmd_audit labels a .pptx record with no short cite
+# and no DOI as the word 'None'
 def test_deck_audit_of_an_exif_only_jpeg_does_not_print_none(home, tmp_path, capsys):
     """A JPEG carrying only figcite's EXIF citation (tagged on another machine,
     or after the store was lost) matches as `embedded-metadata` with a citation
