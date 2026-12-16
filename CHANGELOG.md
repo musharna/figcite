@@ -8,6 +8,23 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`fig.savefig("panel_a")` is filed under the name matplotlib wrote.**
+  matplotlib saves a name with no suffix in its default format and appends
+  it (`panel_a.png`), and an explicit `format=` wins over the suffix.
+  `figcite.mplhook` judged by the suffix of the name it was given, so with
+  `install()` active `fig.savefig("panel_a")` and
+  `fig.savefig("raw", format="png")` wrote a PNG that was never filed, with
+  no warning; `fig.savefig("a.png", format="pdf")` wrote a correct PDF and
+  then raised RegistrationError; and `mplhook.savefig(fig, "out")` wrote
+  `out.png` and then failed with FileNotFoundError. Each now files (or, for
+  a vector format, passes through) the file matplotlib actually wrote.
+- **`figcite.mplhook.install()` is safe to call from several threads.** Two
+  installs racing could store the patch as "the original" savefig, after
+  which every `fig.savefig` recursed until RecursionError; and a save
+  running while another thread called `uninstall()` raised and wrote
+  nothing. Both now save normally. The `savefig()` helper also closes the
+  figure it hashes instead of leaving the handle open until garbage
+  collection.
 - **`figcite ui --port 80` serves its own page.** A browser leaves the
   default port out of the address it sends, and figcite took a request for
   `127.0.0.1` with no port for a forged one: the page and every button

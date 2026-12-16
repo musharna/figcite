@@ -78,7 +78,13 @@ def savefig(
     with _handling():
         fig.savefig(path, metadata=meta, **savefig_kw)
 
-    blob = open(path, "rb").read()
+    # matplotlib may not have written `path` itself: a name with no suffix gets
+    # the default format appended ("out" is written as "out.png").
+    written = _written_target(fig, path, savefig_kw.get("format"))
+    if written is not None:
+        path = written[0]
+    with open(path, "rb") as fh:
+        blob = fh.read()
     rec = Record(
         sha256=sha256_bytes(blob),
         dhash=dhash_bytes(blob),
@@ -113,6 +119,12 @@ def savefig(
 
 _ORIGINAL = None  # the unpatched Figure.savefig, kept so uninstall is exact
 _DEFAULTS: dict[str, Any] = {}
+
+# install() and uninstall() each read the patch state and then write it. Two
+# installs interleaved between the check and the read of Figure.savefig stored
+# the first one's wrapper as "the original", and every later save recursed
+# into itself. The lock makes each one whole.
+_LOCK = threading.Lock()
 
 # Thread-local rather than a plain global: a bare global set by one thread would
 # be observed by another, and the direction of that race is silent -- the second
@@ -177,11 +189,12 @@ def install(
     # built from uv.lock has none), so pyright may not be able to resolve it.
     from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
 
-    _DEFAULTS = {"cite": cite, "dataset": dataset, "note": note, "strict": strict}
-    if _ORIGINAL is not None:
-        return
-    _ORIGINAL = Figure.savefig
-    Figure.savefig = _wrapped  # type: ignore[method-assign]
+    with _LOCK:
+        _DEFAULTS = {"cite": cite, "dataset": dataset, "note": note, "strict": strict}
+        if _ORIGINAL is not None:
+            return
+        _ORIGINAL = Figure.savefig
+        Figure.savefig = _wrapped  # type: ignore[method-assign]
 
 
 def uninstall() -> None:
@@ -189,9 +202,10 @@ def uninstall() -> None:
     global _ORIGINAL
     from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
 
-    if _ORIGINAL is not None:
-        Figure.savefig = _ORIGINAL  # type: ignore[method-assign]
-        _ORIGINAL = None
+    with _LOCK:
+        if _ORIGINAL is not None:
+            Figure.savefig = _ORIGINAL  # type: ignore[method-assign]
+            _ORIGINAL = None
 
 
 def _target_path(fname) -> Optional[str]:
@@ -206,22 +220,69 @@ def _target_path(fname) -> Optional[str]:
     return None
 
 
+def _default_format(fig) -> Optional[str]:
+    """The format a figure saves in when neither name nor `format=` says, or None.
+
+    matplotlib asks the figure's canvas (`rcParams["savefig.format"]` unless a
+    backend says otherwise). Something without a canvas cannot answer.
+    """
+    get = getattr(getattr(fig, "canvas", None), "get_default_filetype", None)
+    if not callable(get):
+        return None
+    fmt = get()
+    return fmt if isinstance(fmt, str) and fmt else None
+
+
+def _written_target(fig, fname, fmt) -> Optional[tuple[str, str]]:
+    """(path, format) of the file `fig.savefig(fname, format=fmt)` writes, or None.
+
+    Decided the way matplotlib's `FigureCanvasBase.print_figure` decides it: an
+    explicit `format=` wins over the name's suffix; a name with no suffix is
+    saved in the figure's default format, with that format APPENDED to the name
+    (`savefig("panel_a")` writes `panel_a.png`). Judging by the suffix of the
+    name alone filed nothing for "panel_a", and tried to hash the PDF written by
+    `savefig("a.png", format="pdf")`. None for a stream, or when the format
+    cannot be known.
+    """
+    path = _target_path(fname)
+    if path is None:
+        return None
+    if fmt is None:
+        fmt = os.path.splitext(path)[1][1:]
+        if not fmt:
+            fmt = _default_format(fig)
+            if fmt is None:
+                return None
+            path = path.rstrip(".") + "." + fmt
+    if not isinstance(fmt, str):
+        return None
+    return path, fmt.lower()
+
+
 def _wrapped(self, fname, *args, **kwargs):
     """Figure.savefig, plus registration. Never changes what savefig returns."""
-    assert _ORIGINAL is not None
+    # Read once: another thread may uninstall() between this call being
+    # dispatched to the patch and the line below. Then the patch is gone and
+    # matplotlib's own savefig, which uninstall() put back, is the whole save.
+    original = _ORIGINAL
+    if original is None:
+        from matplotlib.figure import Figure  # pyright: ignore[reportMissingImports]
+
+        return Figure.savefig(self, fname, *args, **kwargs)
 
     # mplhook.savefig() calls fig.savefig() internally and does its own
     # registration. Without this guard, using the explicit helper while the
     # patch is installed files the same figure twice.
     if _busy():
-        return _ORIGINAL(self, fname, *args, **kwargs)
+        return original(self, fname, *args, **kwargs)
 
-    result = _ORIGINAL(self, fname, *args, **kwargs)
+    result = original(self, fname, *args, **kwargs)
 
-    path = _target_path(fname)
-    if path is None:
+    target = _written_target(self, fname, kwargs.get("format"))
+    if target is None:
         return result
-    if os.path.splitext(path)[1].lower() not in RASTER_SUFFIXES:
+    path, fmt = target
+    if "." + fmt not in RASTER_SUFFIXES:
         return result
 
     try:
