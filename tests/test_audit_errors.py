@@ -1066,11 +1066,8 @@ def test_web_an_unreadable_capture_is_a_500_that_names_the_failure(iso, staging,
         conn.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="web.do_POST passes `bool(fields.get('force'))`, so /api/apply with "
-    'force:"false" overwrites an existing output instead of refusing',
-)
+# Was a strict xfail until the fix landed: web.do_POST passes `bool(fields.get('force'))`, so
+# /api/apply with force:"false" overwrites an existing output instead of refusing
 def test_web_apply_a_non_boolean_force_does_not_overwrite(tmp_path, port, monkeypatch):
     monkeypatch.setattr(service.deck, "apply", lambda path, out, **kw: {"rows": []})
     deck_in = tmp_path / "talk.pptx"
@@ -1093,11 +1090,8 @@ def test_web_apply_a_non_boolean_force_does_not_overwrite(tmp_path, port, monkey
     assert status == 400, body
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.confirm tests own_work for truthiness, so /api/confirm with "
-    "own_work:\"false\" files the capture cited as 'This work'",
-)
+# Was a strict xfail until the fix landed: service.confirm tests own_work for truthiness, so
+# /api/confirm with own_work:"false" files the capture cited as 'This work'
 def test_web_confirm_a_non_boolean_own_work_is_refused(iso, staging, port, monkeypatch):
     seen: list = []
     monkeypatch.setattr(service, "record_for", _fake_record_for(seen))
