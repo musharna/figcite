@@ -138,13 +138,8 @@ def _stage(staging: Path, name: str, shade: int) -> Path:
 # ------------------------------------------------------- the manifest, on disk
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "store.put appends after a torn last line without a separating newline, "
-        "so the next complete record is glued to it and silently dropped"
-    ),
-)
+# Was a strict xfail until the fix landed: store.put appends after a torn last line without a
+# separating newline, so the next complete record is glued to it and silently dropped
 def test_a_record_filed_after_an_interrupted_append_is_kept():
     """A run killed inside `store.put` leaves a record cut off mid-line.
 
@@ -281,14 +276,9 @@ def test_writers_in_separate_processes_never_interleave_their_lines(tmp_path):
 # ------------------------------------------------------------ the library
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "library_dest names a file by DOI + one-second stamp, so two captures of "
-        "one paper filed in the same second share a path and the second "
-        "overwrites the first's image and sidecar"
-    ),
-)
+# Was a strict xfail until the fix landed: library_dest names a file by DOI + one-second stamp, so
+# two captures of one paper filed in the same second share a path and the second overwrites the
+# first's image and sidecar
 def test_two_figures_from_one_paper_confirmed_together_keep_both_images(world, monkeypatch):
     """Two cards on the web page, both answered with the same paper's DOI.
 
