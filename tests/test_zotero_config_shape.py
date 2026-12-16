@@ -127,8 +127,13 @@ def umask_022():
 
 
 def test_saving_over_a_loose_file_never_holds_the_key_in_it(config, umask_022, monkeypatch):
-    config.write_text(json.dumps({"api_key": "old", "library_id": "1"}), encoding="utf-8")
+    # The old file is LONGER than what replaces it, so a save that wrote over
+    # it without truncating would leave its tail behind and fail to parse.
+    old = json.dumps({"api_key": "an-old-key-" + "x" * 80, "library_id": "123456789"})
+    config.write_text(old, encoding="utf-8")
     config.chmod(0o644)
+    new = json.dumps({"api_key": "new-secret", "library_id": "7", "library_type": "group"})
+    assert len(new) < len(old)
     seen = []
     real_dump = json.dump
 
@@ -142,14 +147,8 @@ def test_saving_over_a_loose_file_never_holds_the_key_in_it(config, umask_022, m
 
     assert seen == [0o600], f"the key was written into a file of mode {seen[0]:o}"
     assert stat.S_IMODE(config.stat().st_mode) == 0o600
+    assert config.read_text(encoding="utf-8") == new
     assert zotero.credentials() == ("new-secret", "7", "group")
-    # Shorter than what it replaced, so a write that did not truncate would
-    # leave the old file's tail behind and fail to parse.
-    assert json.loads(config.read_text(encoding="utf-8")) == {
-        "api_key": "new-secret",
-        "library_id": "7",
-        "library_type": "group",
-    }
 
 
 def test_saving_writes_through_a_symlinked_config(config, tmp_path):
