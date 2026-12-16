@@ -32,8 +32,9 @@ import os
 import re
 import time
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional, TextIO
 
 import requests
 
@@ -93,18 +94,14 @@ def save_credentials(api_key: str, library_id: str, library_type: str = "user") 
     if library_type not in ("user", "group"):
         raise ValueError(f"library type must be 'user' or 'group', got {library_type!r}")
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    # Create with the right mode from the outset; writing then chmod-ing leaves
-    # a window where the key is readable. `os.open`'s mode applies only to a
-    # file it creates, so an existing (perhaps loosened) file is tightened
-    # through the descriptor BEFORE it is truncated and written.
-    fd = os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT, 0o600)
-    try:
-        os.fchmod(fd, 0o600)
-        os.ftruncate(fd, 0)
-    except BaseException:
-        os.close(fd)
-        raise
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    # Written to a NEW file created 0600 and renamed over the config, so the
+    # key is never in a file of any other mode (writing then chmod-ing leaves
+    # a window where it is readable, and `os.open`'s mode applies only to a
+    # file it creates), and a write that fails partway leaves the working
+    # config as it was rather than cut short. A config linked into place (from
+    # a dotfiles folder) is replaced where the link points; the link stays.
+    target = Path(os.path.realpath(CONFIG_FILE))
+    with _replacing(target, 0o600) as fh:
         json.dump(
             {
                 "api_key": api_key,
@@ -113,7 +110,6 @@ def save_credentials(api_key: str, library_id: str, library_type: str = "user") 
             },
             fh,
         )
-    os.chmod(CONFIG_FILE, 0o600)  # in case the file already existed
     return CONFIG_FILE
 
 
@@ -445,25 +441,33 @@ def _snapshot_text(payload: dict) -> str:
     return _LONE_SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
 
 
-def _write_whole(path: Path, text: str) -> None:
-    """Replace `path` with `text`, or leave it as it was.
+@contextmanager
+def _replacing(path: Path, mode: int = 0o666) -> Iterator[TextIO]:
+    """A text file to write that replaces `path` whole on success, or not at all.
 
     Written beside it and renamed over it, so neither a reader nor a write
-    that fails partway (a full disk) ever meets a truncated snapshot.
+    that fails partway (a full disk) ever meets a truncated file. The
+    temporary is created with `mode` (less the umask) from its first byte.
     """
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
     # Created OUTSIDE the try: if the exclusive create fails, the name belongs
     # to someone else, and the cleanup below must not delete it.
-    fh = open(tmp, "x", encoding="utf-8")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
-        with fh:
-            fh.write(text)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            yield fh
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Replace `path` with `text`, or leave it as it was; see `_replacing`."""
+    with _replacing(path) as fh:
+        fh.write(text)
 
 
 def sync(progress: bool = False) -> dict:
