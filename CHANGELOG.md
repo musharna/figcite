@@ -8,6 +8,35 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite bib` keeps every entry when 27 or more works share a cite
+  key.** Keys are first author plus year, with a, b, c ... added to tell
+  works apart, and the 27th suffix after `z` was `{`. BibTeX counts that
+  brace, so the entry ran on into the next one and the file lost an entry
+  while looking whole. It bit most often on works CrossRef lists with no
+  author and no year (all `anonnd`). Suffixes now go on `aa`, `ab`, ...; the
+  first 26 are unchanged.
+- **One record's stray brace no longer costs `figcite bib` another entry.**
+  BibTeX finds where an entry ends by counting braces, and counts `\{` too,
+  so a title, journal or author with a `{` or `}` that has no partner (or a
+  DOI or url with one, which were written as they are) ended its entry on
+  the next one, or ran it to the end of the file: ghostcite then checked a
+  merged entry carrying one work's key with another's DOI. A lone brace is
+  now written as `\textbraceleft{}` / `\textbraceright{}` in text and as
+  `%7B` / `%7D` in a DOI or url; braces that pair are written as before.
+- **A group author whose name holds the word "and" stays one author in
+  `figcite bib`.** BibTeX splits an author list at every free-standing
+  `and`, so a name CrossRef gives as one group author, such as Tabula Muris's
+  "Logistical coordination and management", became two authors, and when it
+  was the first author ghostcite compared the wrong surname. That word is now
+  braced (`{and}`); no other name is changed.
+- **A work several figures came from carries a retraction any of them
+  recorded.** `figcite bib` writes one entry per work, and wrote it from
+  whichever figure came first, so if that figure was captured before
+  CrossRef flagged the work and a later one after, the RETRACTED note was
+  left out, or not, depending on the order of the slides. Likewise, with
+  `--include-unconfirmed`, a work one figure had been confirmed for was
+  labelled "UNCONFIRMED figure-to-DOI link" when an unconfirmed figure of it
+  came first. Both are now decided by all of the work's figures.
 - **One odd tab in Firefox's session store no longer hides every open tab.**
   The open-tab reader trusted the shape of each window, tab and entry, so a
   single tab that was not an object, had an `index` that was not a number,
