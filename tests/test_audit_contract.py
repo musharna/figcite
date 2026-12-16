@@ -211,11 +211,8 @@ def _cli(capsys, *argv):
     return code, out, err
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`figcite confirm -1` / `m-1` resolves to the LAST pending item instead of "
-    "'no pending item'",
-)
+# Was a strict xfail until the fix landed: `figcite confirm -1` / `m-1` resolves to the LAST
+# pending item instead of 'no pending item'
 @pytest.mark.parametrize("index", ["-1", "m-1"])
 def test_cli_confirm_refuses_a_negative_index(home, calls, capsys, index):
     for n in (1, 2, 3):
@@ -236,11 +233,8 @@ def test_cli_confirm_refuses_a_negative_index(home, calls, capsys, index):
     assert len(calls) == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`figcite dismiss m-1` / `--undo d-1` acts on the LAST item instead of "
-    "'no pending/dismissed item'",
-)
+# Was a strict xfail until the fix landed: `figcite dismiss m-1` / `--undo d-1` acts on the LAST
+# item instead of 'no pending/dismissed item'
 @pytest.mark.parametrize(
     "argv,refusal",
     [
@@ -333,11 +327,8 @@ def test_api_confirm_pick_over_http_files_that_candidate(home, calls, server):
     assert calls == [("10.1/second", None)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="/api/confirm takes JSON booleans as `pick` and the string 'false' as "
-    "own_work=True; nothing type-checks the body",
-)
+# Was a strict xfail until the fix landed: /api/confirm takes JSON booleans as `pick` and the
+# string 'false' as own_work=True; nothing type-checks the body
 @pytest.mark.parametrize(
     "extra",
     [{"pick": False}, {"pick": True}, {"own_work": "false"}],
@@ -389,11 +380,8 @@ def test_api_apply_refuses_an_existing_out_unless_forced(tmp_path, server, deck_
     assert out.read_bytes() == b"precious"  # the recorder wrote nothing
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="/api/apply reads force with bool(), so the string 'false' (or any non-empty "
-    "string) overwrites an existing out",
-)
+# Was a strict xfail until the fix landed: /api/apply reads force with bool(), so the string
+# 'false' (or any non-empty string) overwrites an existing out
 @pytest.mark.parametrize("force", ["false", "0", "no"])
 def test_api_apply_refuses_a_force_that_is_not_a_boolean(tmp_path, server, deck_apply, force):
     src, out = tmp_path / "talk.pptx", tmp_path / "talk.cited.pptx"
@@ -445,11 +433,8 @@ def test_classify_reuse_names_the_licence_its_verdict_came_from(urls, expected):
 # ------------------------------------------------------------- bibtex.cite_key
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cite_key's 27th same-author-year key is 'smith2020{', which ends the BibTeX "
-    "entry key early",
-)
+# Was a strict xfail until the fix landed: cite_key's 27th same-author-year key is 'smith2020{',
+# which ends the BibTeX entry key early
 def test_cite_key_stays_a_valid_bibtex_key_past_z():
     recs = [
         Record(
