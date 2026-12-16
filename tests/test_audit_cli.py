@@ -135,11 +135,8 @@ def _states() -> dict[str, tuple]:
 # ------------------------------------------- negative indices wrap around
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="dismiss takes a negative index (`-1`, `m-1`) as a Python list index and "
-    "dismisses the LAST pending capture instead of refusing it (cli.py:448-450)",
-)
+# Was a strict xfail until the fix landed: dismiss takes a negative index (`-1`, `m-1`) as a Python
+# list index and dismisses the LAST pending capture instead of refusing it (cli.py:448-450)
 @pytest.mark.parametrize("index", ["-1", "m-1"])
 def test_dismiss_refuses_a_negative_index(queue, capsys, index):
     # Positive control: an index `pending` printed dismisses that capture.
@@ -158,11 +155,8 @@ def test_dismiss_refuses_a_negative_index(queue, capsys, index):
     assert got == (2, "", f"no pending item {index} (have 1)\n")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="confirm takes `m-1` as a Python list index and files a citation on the "
-    "LAST pending capture instead of refusing it (cli.py:472-479)",
-)
+# Was a strict xfail until the fix landed: confirm takes `m-1` as a Python list index and files a
+# citation on the LAST pending capture instead of refusing it (cli.py:472-479)
 def test_confirm_refuses_a_negative_index(queue, capsys):
     assert _run(capsys, "confirm", "m0", "--cite", "Lab notebook 7") == (
         0,
@@ -178,11 +172,8 @@ def test_confirm_refuses_a_negative_index(queue, capsys):
     assert got == (2, "", "no pending item m-1 (have 1)\n")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="confirm --pick -1 accepts the LAST candidate instead of refusing a "
-    "candidate number `pending` never printed (service.py:391, reached via cli.py:487)",
-)
+# Was a strict xfail until the fix landed: confirm --pick -1 accepts the LAST candidate instead of
+# refusing a candidate number `pending` never printed (service.py:391, reached via cli.py:487)
 def test_confirm_pick_refuses_a_negative_candidate(queue, crossref, capsys):
     # Positive control: candidate 1, as `pending` numbers them.
     assert _run(capsys, "confirm", "m0", "--pick", "1") == (
@@ -212,12 +203,9 @@ def pdf(tmp_path, monkeypatch):
     return tmp_path / "paper.pdf"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="grab --rect with a non-number (`a,b,c,d`, a trailing comma) exits 1 with "
-    'Python\'s "could not convert string to float" instead of the exit-2 usage line '
-    "a wrong count gets (cli.py:109)",
-)
+# Was a strict xfail until the fix landed: grab --rect with a non-number (`a,b,c,d`, a trailing
+# comma) exits 1 with Python's "could not convert string to float" instead of the exit-2 usage line
+# a wrong count gets (cli.py:109)
 @pytest.mark.parametrize("rect", ["a,b,c,d", "50,30,110,66,", "50;30;110;66"])
 def test_grab_refuses_a_rect_that_is_not_numbers_like_one_of_the_wrong_length(
     pdf, crossref, capsys, rect
