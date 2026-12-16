@@ -8,6 +8,20 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite ui --port 80` serves its own page.** A browser leaves the
+  default port out of the address it sends, and figcite took a request for
+  `127.0.0.1` with no port for a forged one: the page and every button
+  answered 403 "unrecognized Host". On port 80 the name without a port is
+  now accepted, from the browser's address bar and from the page's own
+  requests; on every other port it is refused as before.
+- **`figcite ui` checks the type of every field a request sends.** A flag
+  sent as text was read by whether it was empty: `"force": "false"` to the
+  apply route overwrote an existing output file, and `"own_work": "false"`
+  to the confirm route filed someone else's figure as your own work.
+  `"pick": true` filed the second candidate. A flag must now be `true` or
+  `false`, `pick` a whole number and every other field a string (or `null`
+  where a field is optional); anything else is refused, naming the field.
+  The web page always sent the right types, so it works as before.
 - **One malformed pending file no longer breaks `figcite pending` and the
   UI.** A staged `.pending.json` holding valid JSON of the wrong shape (a
   list, `null`, a record without its `png`) made `figcite pending` and every
