@@ -290,12 +290,9 @@ def _scaled_group_deck(path: Path, img: Path, *, grouped: bool) -> Path:
     return path
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="deck.audit: a picture in a resized group is measured in the group's child "
-    "units, so a 4-inch figure reads 0.5 in, 'decorative', and is not counted as unsourced",
-)
+# Was a strict xfail until the fix landed: deck.audit: a picture in a resized group is measured in
+# the group's child units, so a 4-inch figure reads 0.5 in, 'decorative', and is not counted as
+# unsourced
 def test_a_picture_in_a_scaled_group_is_measured_as_drawn(tmp_path):
     img = _figure(tmp_path / "untagged.png", 7)
 
@@ -316,12 +313,8 @@ def _caption(path: Path):
     return caps[0], prs
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="deck._add_caption: a grouped picture is captioned at its child-space "
-    "coordinates, so the caption lands at the slide's top-left, not under the figure",
-)
+# Was a strict xfail until the fix landed: deck._add_caption: a grouped picture is captioned at its
+# child-space coordinates, so the caption lands at the slide's top-left, not under the figure
 def test_a_caption_goes_under_a_grouped_picture_where_it_is_drawn(tmp_path):
     img = _tagged(tmp_path)
 
@@ -513,12 +506,8 @@ def test_retry_after_is_clamped_to_one_to_fifteen_seconds_whatever_it_says(monke
 # ----------------------------------------------- bibtex: the collision suffix
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bibtex.cite_key: suffixes are chr(ord('a') + n) with no carry, so the 28th "
-    "record with one author-year gets key 'smith2020{', which breaks the .bib",
-)
+# Was a strict xfail until the fix landed: bibtex.cite_key: suffixes are chr(ord('a') + n) with no
+# carry, so the 28th record with one author-year gets key 'smith2020{', which breaks the .bib
 def test_cite_keys_stay_unique_and_brace_free_past_twenty_six_collisions():
     taken: set[str] = set()
     keys = [bibtex.cite_key(Record(authors=["Smith, J."], year=2020), taken) for _ in range(30)]
