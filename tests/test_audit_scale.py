@@ -341,10 +341,8 @@ def test_the_unsourced_warning_stays_on_the_page_for_a_large_pdf(tmp_path):
 # ------------------------------------------------------------------ bibtex
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bibtex.cite_key runs past 'z' after 26 collisions and emits keys ending '{', '|', '}', which break the .bib",
-)
+# Was a strict xfail until the fix landed: bibtex.cite_key runs past 'z' after 26 collisions and
+# emits keys ending '{', '|', '}', which break the .bib
 def test_cite_keys_stay_valid_past_twenty_six_collisions():
     recs = [
         Record(doi=f"10.5555/anon.{i}", year=2020, title=f"Report {i}", confirmed=True)
@@ -658,10 +656,8 @@ def test_a_deeply_nested_sidecar_is_skipped_like_any_unreadable_one():
     assert Image.open(io.BytesIO(png)).size == (32, 32)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="web do_POST answers a deeply nested JSON body with 500 RecursionError instead of the 400 every other unparsable body gets",
-)
+# Was a strict xfail until the fix landed: web do_POST answers a deeply nested JSON body with 500
+# RecursionError instead of the 400 every other unparsable body gets
 def test_a_deeply_nested_post_body_is_a_client_error(monkeypatch):
     skipped: list[str] = []
     monkeypatch.setattr(service, "skip", skipped.append)
