@@ -1213,12 +1213,9 @@ def test_a_work_reply_that_is_not_a_work_is_a_failed_lookup_naming_the_doi(wire,
     assert list(cache.iterdir()) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="store.finalize_into_library returns the name it asked embed() to write, "
-    "but embed() writes a WebP/GIF/TIFF/BMP as a PNG beside it, so the path returned "
-    "does not exist (the bug f96707b fixed in _actions.finalize, left in its copy)",
-)
+# Was a strict xfail until the fix landed: store.finalize_into_library returns the name it asked
+# embed() to write, but embed() writes a WebP/GIF/TIFF/BMP as a PNG beside it, so the path returned
+# does not exist (the bug f96707b fixed in _actions.finalize, left in its copy)
 def test_finalize_into_library_names_the_png_it_wrote_for_a_webp(home, tmp_path):
     """LESSONS 2026-12-14 (f96707b): "`store.finalize_into_library`, which
     copies the same code, still has it". `clipboard.auto_finalize` prints the
