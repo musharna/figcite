@@ -332,11 +332,8 @@ def test_embed_closes_a_multi_frame_source(tmp_path):
     assert [t for t in _text(got) if str(src) in t] == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="mplhook.savefig reads the saved figure with open(path).read() and never closes it",
-)
+# Was a strict xfail until the fix landed: mplhook.savefig reads the saved figure with
+# open(path).read() and never closes it
 def test_mplhook_savefig_closes_the_figure_it_read(tmp_path, monkeypatch):
     """figcite.mplhook.savefig (figcite/mplhook.py:81).
 
