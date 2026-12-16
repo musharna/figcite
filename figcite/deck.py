@@ -19,6 +19,7 @@ from typing import Any, Iterator, Optional
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
 
 from . import store
@@ -78,6 +79,46 @@ def iter_pictures(slide) -> Iterator[tuple[Any, Any]]:
                 yield sh, container
 
     yield from walk(slide.shapes, slide)
+
+
+_EMU_PER_IN = 914400
+
+
+def _slide_box(shape) -> tuple[int, int, int, int]:
+    """(left, top, width, height) of `shape` on the SLIDE, in EMU.
+
+    A shape inside a group stores its position in the group's child
+    coordinate space; the group's `a:xfrm` maps that space onto its parent's:
+
+        x' = off.x + (x - chOff.x) * ext.cx / chExt.cx
+
+    PowerPoint moves a group by rewriting only its `a:off`, and resizes it by
+    rewriting only `a:ext`, so reading a grouped picture's own numbers as
+    slide positions puts its caption where the picture used to be. Each
+    enclosing group is applied, innermost first. A group with no transform,
+    or with a zero child extent, applies no offset or scale on that axis.
+    Rotation and flips are not modelled: the box is the unrotated one.
+    """
+    x, y = shape.left or 0, shape.top or 0
+    w, h = shape.width or 0, shape.height or 0
+    el = shape._element.getparent()
+    while el is not None and el.tag == qn("p:grpSp"):
+        xfrm = el.find(f"{qn('p:grpSpPr')}/{qn('a:xfrm')}")
+        parts = (
+            None
+            if xfrm is None
+            else [xfrm.find(qn(t)) for t in ("a:off", "a:ext", "a:chOff", "a:chExt")]
+        )
+        if parts is not None and all(p is not None for p in parts):
+            off, ext, ch_off, ch_ext = parts
+            ccx, ccy = int(ch_ext.get("cx")), int(ch_ext.get("cy"))
+            sx = int(ext.get("cx")) / ccx if ccx else 1.0
+            sy = int(ext.get("cy")) / ccy if ccy else 1.0
+            x = int(off.get("x")) + (x - int(ch_off.get("x"))) * sx
+            y = int(off.get("y")) + (y - int(ch_off.get("y"))) * sy
+            w, h = w * sx, h * sy
+        el = el.getparent()
+    return round(x), round(y), round(w), round(h)
 
 
 def _cnvpr(shape):
@@ -147,8 +188,8 @@ def audit(pptx_path: str | Path, min_inches: float = 1.0) -> dict:
     rows: list[dict] = []
     for si, slide in enumerate(prs.slides, start=1):
         for pic, _ in iter_pictures(slide):
-            w_in = (pic.width or 0) / 914400
-            h_in = (pic.height or 0) / 914400
+            _, _, w, h = _slide_box(pic)
+            w_in, h_in = w / _EMU_PER_IN, h / _EMU_PER_IN
             rec, how = match_picture(pic, manifest)
             rows.append(
                 {
@@ -187,11 +228,21 @@ def _blank_layout(prs):
 def _drop_existing_figcite_shapes(prs) -> int:
     """Make apply() idempotent: strip captions/credits from a previous run."""
     n = 0
-    for slide in prs.slides:
-        for sh in list(slide.shapes):
-            if (sh.name or "").startswith(CAPTION_PREFIX):
+
+    def drop_captions(shapes) -> int:
+        # Into groups too: the first thing done with a figure and its caption
+        # is Ctrl+G, and a grouped caption left behind stacks a second copy.
+        dropped = 0
+        for sh in list(shapes):
+            if _tag(sh) == "grpSp":
+                dropped += drop_captions(sh.shapes)
+            elif (sh.name or "").startswith(CAPTION_PREFIX):
                 sh._element.getparent().remove(sh._element)
-                n += 1
+                dropped += 1
+        return dropped
+
+    for slide in prs.slides:
+        n += drop_captions(slide.shapes)
     # remove old credits slides
     id_list = prs.slides._sldIdLst
     for sld_id in list(id_list):
@@ -208,12 +259,13 @@ def _drop_existing_figcite_shapes(prs) -> int:
 def _add_caption(slide, pic, text: str, index: int, prs) -> None:
     gap = Emu(int(0.04 * 914400))
     cap_h = Emu(int(0.26 * 914400))
-    width = pic.width
-    left = pic.left
-    top = pic.top + pic.height + gap
+    # The caption is added at slide level, so it takes the picture's SLIDE box,
+    # which for a picture inside a moved or resized group is not its own.
+    left, pic_top, width, pic_h = _slide_box(pic)
+    top = pic_top + pic_h + gap
     if top + cap_h > prs.slide_height:  # no room below: sit on the image
-        top = pic.top + pic.height - cap_h
-    tb = slide.shapes.add_textbox(left, top, width, cap_h)
+        top = pic_top + pic_h - cap_h
+    tb = slide.shapes.add_textbox(Emu(left), Emu(top), Emu(width), cap_h)
     tb.name = f"{CAPTION_PREFIX}-{index}"
     tf = tb.text_frame
     tf.word_wrap = True
@@ -236,7 +288,11 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
         slide = prs.slides.add_slide(lay)
         made += 1
         m = Emu(int(0.6 * 914400))
-        title = slide.shapes.add_textbox(m, m, prs.slide_width - 2 * m, Emu(int(0.7 * 914400)))
+        # An extent is ST_PositiveCoordinate (never below 0); on a slide
+        # narrower than the two margins, or shorter than the body's top and
+        # bottom margins, the fixed layout came out negative and invalid.
+        width = Emu(max(0, prs.slide_width - 2 * m))
+        title = slide.shapes.add_textbox(m, m, width, Emu(int(0.7 * 914400)))
         title.name = f"{CREDITS_MARKER}-{ci}"
         tp = title.text_frame.paragraphs[0]
         tr = tp.add_run()
@@ -247,8 +303,8 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
         body = slide.shapes.add_textbox(
             m,
             m + Emu(int(0.9 * 914400)),
-            prs.slide_width - 2 * m,
-            prs.slide_height - m - Emu(int(1.5 * 914400)),
+            width,
+            Emu(max(0, prs.slide_height - m - Emu(int(1.5 * 914400)))),
         )
         body.name = f"{CREDITS_MARKER}-body-{ci}"
         tf = body.text_frame
@@ -272,6 +328,24 @@ def _add_credits_slides(prs, entries: list[str], missing_note: str) -> int:
     return made
 
 
+def _credit_line(n: int, rec: Record, allow_unconfirmed: bool) -> str:
+    """Credits entry `n`, written from `rec`."""
+    if rec.confirmed or allow_unconfirmed:
+        line = f"[{n}] {rec.display()}"
+        # A license read off an unconfirmed source is unreliable too,
+        # so it only ships alongside a citation we are willing to print.
+        if rec.license_url:
+            line += f"  License: {rec.license_url} ({rec.reuse})"
+        elif rec.reuse and rec.reuse != "unknown":
+            line += f"  Reuse: {rec.reuse}"
+        return line
+    # The candidate name is deliberately withheld from the deck: a
+    # deck gets presented and forwarded, and a labelled guess still
+    # reads as an attribution once it is on a screen. It stays
+    # visible in `figcite pending` and in the manifest.
+    return f"[{n}] SOURCE UNCONFIRMED — resolve with `figcite pending` before this deck leaves your hands"
+
+
 def apply(
     pptx_path: str | Path,
     out_path: str | Path,
@@ -290,6 +364,7 @@ def apply(
     removed = _drop_existing_figcite_shapes(prs)
 
     numbering: dict[str, int] = {}
+    credited: dict[str, Record] = {}  # key -> the record its entry is written from
     entry_counts: dict[int, int] = {}
     entries: list[str] = []
     rows: list[dict] = []
@@ -298,8 +373,8 @@ def apply(
 
     for si, slide in enumerate(prs.slides, start=1):
         for pic, _ in iter_pictures(slide):
-            w_in = (pic.width or 0) / 914400
-            h_in = (pic.height or 0) / 914400
+            _, _, w, h = _slide_box(pic)
+            w_in, h_in = w / _EMU_PER_IN, h / _EMU_PER_IN
             decorative = w_in < min_inches and h_in < min_inches
             rec, how = match_picture(pic, manifest)
 
@@ -324,28 +399,19 @@ def apply(
 
             # Dedupe by what the credit will SAY. Keying on the per-image hash
             # gave a real deck 15 separate entries all reading "This work".
-            key = rec.doi or rec.citation or rec.short_cite or rec.sha256
+            # A DOI is case-insensitive, and CrossRef and a hand-typed `--doi`
+            # spell the same one differently.
+            key = (rec.doi or "").lower() or rec.citation or rec.short_cite or rec.sha256
             if key not in numbering:
                 numbering[key] = next_n
                 next_n += 1
-                if rec.confirmed or allow_unconfirmed:
-                    line = f"[{numbering[key]}] {rec.display()}"
-                    # A license read off an unconfirmed source is unreliable too,
-                    # so it only ships alongside a citation we are willing to print.
-                    if rec.license_url:
-                        line += f"  License: {rec.license_url} ({rec.reuse})"
-                    elif rec.reuse and rec.reuse != "unknown":
-                        line += f"  Reuse: {rec.reuse}"
-                else:
-                    # The candidate name is deliberately withheld from the deck: a
-                    # deck gets presented and forwarded, and a labelled guess still
-                    # reads as an attribution once it is on a screen. It stays
-                    # visible in `figcite pending` and in the manifest.
-                    line = (
-                        f"[{numbering[key]}] SOURCE UNCONFIRMED — resolve with "
-                        f"`figcite pending` before this deck leaves your hands"
-                    )
-                entries.append(line)
+                credited[key] = rec
+            elif rec.confirmed and not credited[key].confirmed:
+                # The entry is about the SOURCE. Once any figure of it is
+                # confirmed the citation may be printed, whichever slide that
+                # figure is on: taking the first figure met withheld it when an
+                # unconfirmed (e.g. perceptually matched) copy came first.
+                credited[key] = rec
             n = numbering[key]
             entry_counts[n] = entry_counts.get(n, 0) + 1
 
@@ -374,10 +440,11 @@ def apply(
                 }
             )
 
-    entries = [
-        e + (f"  ({entry_counts.get(i + 1, 1)} figures)" if entry_counts.get(i + 1, 1) > 1 else "")
-        for i, e in enumerate(entries)
-    ]
+    for key, n in numbering.items():
+        line = _credit_line(n, credited[key], allow_unconfirmed)
+        if entry_counts[n] > 1:
+            line += f"  ({entry_counts[n]} figures)"
+        entries.append(line)
     missing_note = ""
     if missing:
         uniq = sorted(set(missing))
@@ -409,6 +476,9 @@ def apply(
 
 def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
     path = Path(path)
+    # As `apply` does for the deck: a manifest directory that does not exist
+    # yet failed the command after the cited deck had already been written.
+    path.parent.mkdir(parents=True, exist_ok=True)
     stem = path.with_suffix("")
     csv_path = str(stem) + ".csv"
     json_path = str(stem) + ".json"
@@ -429,7 +499,12 @@ def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
         "sha256",
         "captured_local",
     ]
-    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
+    # A record's text came from a file figcite may not have written: JSON can
+    # spell a lone surrogate (as `os.fsdecode` makes of a non-UTF-8 name),
+    # which strict UTF-8 refuses, failing the whole `apply` after the deck was
+    # saved. `backslashreplace` writes it as `\udcff`, which in the JSON is
+    # that character's own escape, so the record reads back exactly.
+    with open(csv_path, "w", newline="", encoding="utf-8", errors="backslashreplace") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
         for r in rows:
@@ -453,7 +528,7 @@ def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
                     "captured_local": getattr(rec, "captured_local", "") or "",
                 }
             )
-    with open(json_path, "w", encoding="utf-8") as fh:
+    with open(json_path, "w", encoding="utf-8", errors="backslashreplace") as fh:
         json.dump(
             [
                 {
