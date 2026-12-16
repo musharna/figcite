@@ -8,6 +8,29 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **One malformed pending file no longer breaks `figcite pending` and the
+  UI.** A staged `.pending.json` holding valid JSON of the wrong shape (a
+  list, `null`, a record without its `png`) made `figcite pending` and every
+  card in `figcite ui` fail, for every capture. It is now read as the
+  unreadable file it is, and its capture is listed as unenriched beside the
+  others.
+- **One odd sidecar in the library no longer stops the clipboard watcher.**
+  Copying an already-filed figure again makes `figcite watch` search the
+  library's sidecars for it. A sidecar whose `clipboard_capture` was null or
+  not an object, or a figure deleted while the search ran, raised out of the
+  watcher and ended it, so nothing copied afterwards was filed. Such a
+  sidecar is now passed over and the search goes on.
+- **A browser tab title with a long run of blanks no longer stalls the
+  watcher.** Trimming the browser's name off a tab title took time growing
+  with the square of the longest run of spaces in it: about 4 s for 20,000
+  no-break spaces, on every snip taken from that tab. It is now linear and
+  gives the same result.
+- **A PDF whose file name holds square brackets is found on disk.** When a
+  snip's window title named a PDF such as "Smith [2019] review.pdf", the
+  search for that file read the brackets as a pattern, so the file was never
+  found, its DOI was never read, and the capture was filed as "no such file
+  was found on disk". A name holding a Unicode line or paragraph separator
+  was missed the same way. Both are now found.
 - **`figcite confirm` and `dismiss` act only on a label `figcite pending`
   printed.** A label was read as any integer and used as a list index, so
   `figcite dismiss -1` (or `m-1`, or `confirm -1`) acted on the last capture
