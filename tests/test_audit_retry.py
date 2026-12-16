@@ -102,11 +102,8 @@ def test_putting_the_same_record_twice_keeps_one_answer_and_the_full_history():
     assert got["b" * 64].citation == "Second"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="store.put appends after a torn last line (crash mid-put), so the next record "
-    "shares that line and is silently dropped by iter_records",
-)
+# Was a strict xfail until the fix landed: store.put appends after a torn last line (crash
+# mid-put), so the next record shares that line and is silently dropped by iter_records
 def test_a_put_after_a_crash_mid_write_is_still_read_back():
     """A process killed inside `put` leaves the manifest's last line
     unterminated. The next `put` -- the watcher restarting and filing its next
@@ -491,11 +488,9 @@ def test_retrying_a_confirm_whose_cleanup_failed_does_not_file_the_image_twice(
     assert len([r for r in store.all_records().values() if r.confirmed]) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_actions.library_dest names a file <citation-slug>--<captured second>, so two "
-    "images filed under one citation in the same second overwrite each other",
-)
+# Was a strict xfail until the fix landed: _actions.library_dest names a file
+# <citation-slug>--<captured second>, so two images filed under one citation in the same second
+# overwrite each other
 def test_two_images_filed_under_one_citation_in_one_second_both_survive(staging, monkeypatch):
     """`library_dest` is `slug(doi or short_cite) + "--" + captured_local to
     the second`. Two different captures confirmed with the same citation
