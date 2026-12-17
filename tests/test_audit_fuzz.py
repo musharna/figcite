@@ -350,11 +350,7 @@ def test_a_damaged_png_reads_as_its_record_or_as_none_never_as_another(tagged_im
         assert got.sha256 == provenance.sha256_bytes(damaged)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="read_embedded's JPEG/EXIF branch hashes the pixels outside its try: OSError on damaged pixels",
-)
+# Was a strict xfail until the fix landed (#124): read_embedded's JPEG/EXIF branch hashes the pixels outside its try: OSError on damaged pixels
 @_fast(250)
 @given(st.data())
 def test_a_damaged_jpeg_reads_as_a_citation_or_none_never_an_exception(tagged_images, data):
@@ -388,11 +384,7 @@ def _deck_of(tmp_path: Path, *images: bytes) -> Path:
     return out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="read_embedded hashes a cut-off JPEG outside its try, so `figcite audit` crashes on the deck",
-)
+# Was a strict xfail until the fix landed (#124): read_embedded hashes a cut-off JPEG outside its try, so `figcite audit` crashes on the deck
 def test_a_cut_off_tagged_jpeg_in_a_deck_is_one_row_not_a_crashed_audit(tagged_images, tmp_path):
     blob = tagged_images["jpg"]
     whole = deck.audit(_deck_of(tmp_path, blob))

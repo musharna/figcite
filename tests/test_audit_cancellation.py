@@ -137,14 +137,7 @@ print("the write was not cut short", flush=True)
 # ------------------------------------------------------------------ tagging in place
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "`figcite tag IMG -o IMG` rewrites the image in place with a truncating "
-        "write, so a kill mid-write destroys the user's only copy of the figure"
-    ),
-)
+# Was a strict xfail until the fix landed (#124): `figcite tag IMG -o IMG` rewrites the image in place with a truncating write, so a kill mid-write destroys the user's only copy of the figure
 def test_tagging_a_figure_in_place_and_being_killed_mid_write_keeps_the_original(tmp_path):
     """`_actions.finalize` documents `-o` naming the source as supported ("with
     `-o` naming the source, embed rewrites it"). `provenance.embed` does that
