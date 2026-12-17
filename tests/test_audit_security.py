@@ -477,11 +477,6 @@ def test_history_is_read_from_the_named_file_and_only_read(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["hist#1", "hist1", "hist?1"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="browser.snapshot_history copies the whole Firefox history into a new temp "
-    "dir per capture and nothing removes it",
-)
 def test_a_browser_snip_leaves_no_copy_of_the_browsing_history(monkeypatch, tmp_path):
     """Every browser snip copies `places.sqlite` (and its WAL) to
     `$TMPDIR/figcite-hist-*`. `resolve_from_capture` reads it and returns,

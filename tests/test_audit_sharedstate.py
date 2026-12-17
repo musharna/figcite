@@ -259,14 +259,6 @@ def temp(tmp_path, monkeypatch):
     return folder
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "browser.resolve_from_capture copies the user's Firefox history into "
-        "a new figcite-hist-* temp folder on every call and never removes it, "
-        "so a long `figcite watch` run leaves one per browser capture"
-    ),
-)
 def test_resolving_a_browser_capture_leaves_no_history_copy_behind(tmp_path, temp, monkeypatch):
     profile = tmp_path / "abcd1234.default-release"
     profile.mkdir()
@@ -306,14 +298,6 @@ def test_resolving_a_browser_capture_leaves_no_history_copy_behind(tmp_path, tem
     assert sorted(p.name for p in temp.iterdir()) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "browser.snapshot_history returns None when a copy fails part-way but "
-        "leaves the figcite-hist-* folder holding the places.sqlite it had "
-        "already copied, and no caller is told where it is"
-    ),
-)
 def test_a_history_snapshot_that_fails_part_way_leaves_nothing(tmp_path, temp):
     # Positive control: a whole profile snapshots, and the caller gets the copy.
     good = tmp_path / "good.default-release"
