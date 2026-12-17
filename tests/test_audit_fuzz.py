@@ -708,26 +708,31 @@ def zotero_configured(monkeypatch):
         max_size=4,
     )
 )
+@example({"DOI": "0"})
+@example({"DOI": "0", "url": "https://doi.org/10.1234/X.y"})
+@example({"DOI": "10.1234/ab", "url": "https://doi.org/10.9999/c"})
+@example({"DOI": "doi.org/10.1234/ab"})
 def test_zotero_doi_of_reads_the_field_first_then_a_doi_org_url(item):
     assert zotero._doi_of({"DOI": "", "url": "https://doi.org/10.1234/X.y"}) == (
         "10.1234/X.y",
         "url",
     )
+    # The DOI field is free text: it is the answer when it IS a DOI, or holds
+    # exactly one; anything else ("0", "n/a") falls through to the url, as an
+    # empty field does (PR #119; it used to be cited as the DOI itself).
     doi, src = zotero._doi_of(item)
     field = crossref.normalize_doi(item.get("DOI") or "")
-    if field:
+    inside = crossref.find_dois(item.get("DOI") or "")
+    if field and re.fullmatch(r"10\.\d+(?:\.\d+)*/\S+", field):
         assert (doi, src) == (field, "doi-field")
+    elif len(inside) == 1:
+        assert (doi, src) == (inside[0], "doi-field")
     elif src:
         assert src == "url" and doi.startswith("10.") and doi in item["url"]
     else:
         assert doi == ""
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="fetch_library lets a 200 that is not JSON escape as JSONDecodeError, and resolve() re-raises it",
-)
 def test_a_zotero_page_that_is_not_json_reads_as_unreachable(monkeypatch, zotero_configured):
     page = [
         {

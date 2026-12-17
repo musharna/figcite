@@ -469,15 +469,7 @@ def test_an_empty_variable_falls_through_to_the_next_source(zconfig, monkeypatch
 @pytest.mark.parametrize(
     "text",
     [
-        pytest.param(
-            text,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AttributeError,
-                reason="zotero.py:120 a credential file whose JSON is not an object raises AttributeError, not NotConfigured",
-            ),
-            id=ident,
-        )
+        pytest.param(text, id=ident)
         for ident, text in [("list", "[]"), ("null", "null"), ("string", '"k"'), ("number", "42")]
     ],
 )
@@ -493,11 +485,6 @@ def test_a_config_that_is_not_an_object_is_not_configured_and_names_the_file(zco
     assert str(zconfig) in str(e.value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AttributeError,
-    reason="zotero.py:120 resolve(), 'tolerant of an unconfigured library', raises AttributeError on a credential file holding []",
-)
 def test_resolve_degrades_on_a_config_that_is_not_an_object(zconfig):
     # The control: no file at all is "not configured", carried in evidence.
     r = zotero.resolve("Auxin transport in the root apex")
@@ -510,11 +497,6 @@ def test_resolve_degrades_on_a_config_that_is_not_an_object(zconfig):
     assert str(zconfig) in r["evidence"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AttributeError,
-    reason="zotero.py:135 a non-string library_type in the credential file raises AttributeError ('int' has no 'lower')",
-)
 def test_a_non_string_library_type_in_the_file_is_refused_by_name(zconfig):
     # The control: a string type in any case is read.
     write_0600(zconfig, '{"api_key": "k", "library_id": "1", "library_type": "Group"}')
