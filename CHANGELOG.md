@@ -33,7 +33,8 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   "this figure's file is gone", and another copy of the same figure in the
   library, or a registered figure's original file, was never found.
   A registered figure whose recorded original file name was not text
-  (a list or a number) failed its preview the same way.
+  (a list or a number) failed its preview the same way, and so did a
+  `.figcite.json` nested tens of thousands of brackets deep.
 - **`figcite ui` no longer holds files open after answering.** Each preview
   of an animated GIF or multi-page TIFF left that file open, and each
   "Where is this from?" lookup left the corpus index open, until Python's

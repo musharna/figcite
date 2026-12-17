@@ -631,10 +631,10 @@ def _deep_json(depth: int) -> str:
     return "[" * depth + "]" * depth
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service._library_path_for skips a sidecar json.loads raises ValueError on, but a deeply nested one raises RecursionError, which escapes and fails every thumbnail lookup",
-)
+# Was a strict xfail until the fix landed: service._library_path_for skipped a sidecar json.loads
+# raises ValueError on, but a deeply nested one raised RecursionError, which escaped and failed
+# every thumbnail lookup. Whether it raised at all depended on the stack rlimit (8 MB: raised;
+# 64 MB or unlimited on CPython 3.14: parsed), so the xfail XPASSed on a runner with a big stack.
 def test_a_deeply_nested_sidecar_is_skipped_like_any_unreadable_one():
     lib = store.LIBRARY
     lib.mkdir(parents=True, exist_ok=True)

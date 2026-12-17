@@ -588,7 +588,10 @@ def _library_path_for(sha: str) -> Path:
         for sidecar in sorted(store.LIBRARY.glob("*" + suffix)):
             try:
                 data = json.loads(sidecar.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
+                # RecursionError: JSON nested deeper than the C stack holds is
+                # as unreadable as JSON that does not parse; how deep that is
+                # depends on the stack rlimit, so it is not a size to check.
                 continue
             # A sidecar is an answer only if it is a record (JSON that parses
             # to something else is as unreadable as JSON that does not) of a

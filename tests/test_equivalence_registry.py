@@ -311,9 +311,10 @@ _BROADENINGS: tuple[tuple[str, str, str, str], ...] = (
     # proof said json.loads raises only JSONDecodeError, so the caught set was
     # the reachable set. It is not: a sidecar nested past the interpreter's
     # limit raises RecursionError, which escapes and fails every thumbnail
-    # lookup. tests/test_audit_scale.py pins that as a strict xfail, and under
-    # `except Exception` the error is caught, the xfail passes, and the
-    # mutant is killed. The suite got stronger; the claim is deleted.
+    # lookup. tests/test_audit_scale.py pinned that as a strict xfail, and under
+    # `except Exception` the error was caught, the xfail passed, and the
+    # mutant was killed. The suite got stronger; the claim is deleted. The
+    # handler now names RecursionError too (PR #120), so that test passes.
     #
     # NOT here, and no longer for the reason first given. `_target_features`'s
     # `cv2.error -> Exception` was filed as near-equivalent-but-unprovable,
