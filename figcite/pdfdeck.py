@@ -14,7 +14,9 @@ exists, and here it is the only layer left.
 from __future__ import annotations
 
 import csv
+import functools
 import json
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -87,6 +89,26 @@ def iter_pdf_images(doc) -> Iterator[dict[str, Any]]:
             yield item
 
 
+def _placement(rects: list, min_inches: float) -> tuple[Optional[Any], float, float, bool]:
+    """(rect, width in, height in, decorative) for an image's placements on a page.
+
+    A PDF stores an image once and may draw it several times on a page (a
+    figure and its thumbnail share one object). Reading only the first
+    placement called a full-size figure decorative whenever its thumbnail
+    was drawn first, so it dropped out of the unsourced count, and its
+    caption went under the thumbnail. The largest placement (by area) is the
+    figure: it gives the size and takes the caption. An image is decorative
+    only if every placement is small; a long thin placement can be the
+    smaller by area and still not be small, so each one is checked. An image
+    placed nowhere has no size and is not decorative.
+    """
+    if not rects:
+        return None, 0.0, 0.0, False
+    r = max(rects, key=lambda x: x.width * x.height)
+    decorative = all(x.width / 72 < min_inches and x.height / 72 < min_inches for x in rects)
+    return r, r.width / 72, r.height / 72, decorative
+
+
 def _match_item(im: dict[str, Any], manifest: dict[str, Record]) -> tuple[Optional[Record], str]:
     """`match_image` for one item `iter_pdf_images` yielded, readable or not."""
     if im["blob"] is None:
@@ -120,21 +142,22 @@ def match_image(
 
 
 def audit(pdf_path: str | Path, min_inches: float = 1.0) -> dict:
-    doc = fitz.open(str(pdf_path))
+    # The store is read before the PDF is opened: a store that cannot be read
+    # raised between the two, outside the `try` that closes the document, and
+    # left the user's PDF open (on Windows, locked) until the process exited.
     manifest = store.all_records()
+    doc = fitz.open(str(pdf_path))
     rows: list[dict] = []
     try:
         for im in iter_pdf_images(doc):
-            r = im["rects"][0] if im["rects"] else None
-            w_in = (r.width / 72) if r else 0.0
-            h_in = (r.height / 72) if r else 0.0
+            r, w_in, h_in, decorative = _placement(im["rects"], min_inches)
             rec, how = _match_item(im, manifest)
             rows.append(
                 {
                     "page": im["page"],
                     "xref": im["xref"],
                     "size_in": [round(w_in, 2), round(h_in, 2)],
-                    "decorative": bool(r) and w_in < min_inches and h_in < min_inches,
+                    "decorative": decorative,
                     "matched_by": how,
                     "record": rec,
                 }
@@ -166,9 +189,9 @@ def apply(
     min_inches: float = 1.0,
 ) -> dict:
     """Stamp captions + a credits page onto an exported PDF."""
+    manifest = store.all_records()  # before the open; see `audit`
     doc = fitz.open(str(pdf_path))
-    manifest = store.all_records()
-    numbering: dict[str, int] = {}
+    numbering: dict[tuple[bool, str], int] = {}
     entry_counts: dict[int, int] = {}
     entries: list[str] = []
     rows: list[dict] = []
@@ -178,10 +201,7 @@ def apply(
     try:
         for im in iter_pdf_images(doc):
             page = doc[im["page"] - 1]
-            r = im["rects"][0] if im["rects"] else None
-            w_in = (r.width / 72) if r else 0.0
-            h_in = (r.height / 72) if r else 0.0
-            decorative = bool(r) and w_in < min_inches and h_in < min_inches
+            r, _, _, decorative = _placement(im["rects"], min_inches)
             rec, how = _match_item(im, manifest)
 
             if rec is None:
@@ -192,7 +212,12 @@ def apply(
 
             # Dedupe by what the credit will SAY. Keying on the per-image hash
             # gave a real deck 15 separate entries all reading "This work".
-            key = rec.doi or rec.citation or rec.short_cite or rec.sha256
+            # Whether the record is confirmed is part of what it says (withheld,
+            # or marked [UNCONFIRMED]): left out, the first figure of a DOI
+            # wrote the credit for every figure of it, so a confirmed caption
+            # pointed at a SOURCE UNCONFIRMED line, or a machine's guess was
+            # counted into a confirmed credit.
+            key = (rec.confirmed, rec.doi or rec.citation or rec.short_cite or rec.sha256)
             if key not in numbering:
                 numbering[key] = next_n
                 next_n += 1
@@ -292,6 +317,7 @@ def _fit_textbox(
     layout.
     """
     text = " ".join(text.split())
+    fontname, text = _font_for(page, text, fontname)
     fs = fontsize
     while fs >= min_fontsize:
         rc = page.insert_textbox(rect, text, fontsize=fs, fontname=fontname, color=color)
@@ -301,6 +327,61 @@ def _fit_textbox(
     raise ValueError(
         f"text does not fit in {rect.height:.0f}pt even at {min_fontsize}pt: {text[:60]!r}"
     )
+
+
+@functools.lru_cache(maxsize=None)
+def _font(name: str):
+    return fitz.Font(name)
+
+
+def _font_for(page, text: str, fontname: str) -> tuple[str, str]:
+    """The font name to draw `text` with on `page`, embedding one if it must,
+    and the text to draw.
+
+    A built-in name (`helv`, `hebo`) is written as a simple font in a Latin-1
+    encoding, and `insert_textbox` turns every other character into "?": an
+    en dash in a page range, the Greek in "TGF-β", a curly quote, this
+    module's own em dashes, an author's name in Cyrillic or Chinese. Text
+    within Latin-1 keeps the built-in font, as before. Other text is drawn
+    with the same face embedded whole (Nimbus Sans, which has Greek, Cyrillic
+    and typographic punctuation), or, when that face lacks a character MuPDF's
+    CJK fallback has, with that fallback. An embedded font is added to the
+    document once and shared by every page that uses it; the CJK one is about
+    3.5 MB, paid only by a PDF whose credits need it.
+
+    The CJK fallback lacks a few characters the face has (the micro sign,
+    which it drew as a NUL); each is drawn as its compatibility form (NFKC:
+    µ -> μ) when the fallback has that.
+    """
+    name, font, text = _face(text, fontname)
+    if name != fontname:
+        page.insert_font(fontname=name, fontbuffer=font.buffer)
+    return name, text
+
+
+def _face(text: str, fontname: str) -> tuple[str, Any, str]:
+    """(name, font, text) `_font_for` draws `text` with, without touching a page.
+
+    `_measure` sizes text with this same font: a credit drawn in the CJK
+    fallback but measured in Helvetica, whose Latin letters are narrower,
+    got a box too short for it and was drawn stepped down below 9pt.
+    """
+    font = _font(fontname)
+    if all(ord(c) <= 0xFF for c in text):
+        return fontname, font, text
+    missing = [c for c in text if not font.has_glyph(ord(c))]
+    if not (missing and any(_font("cjk").has_glyph(ord(c)) for c in missing)):
+        return f"figcite-{fontname}", font, text
+    cjk = _font("cjk")
+    return "figcite-cjk", cjk, "".join(_drawable(c, cjk) for c in text)
+
+
+def _drawable(c: str, font) -> str:
+    """`c`, or its compatibility form when only that is in `font`."""
+    if font.has_glyph(ord(c)):
+        return c
+    k = unicodedata.normalize("NFKC", c)
+    return k if k and all(font.has_glyph(ord(x)) for x in k) else c
 
 
 def _caption(page, rect, text: str) -> None:
@@ -346,40 +427,70 @@ def _credits_pages(doc, entries: list[str], missing_note: str) -> int:
         )
         y = m + used + 10
 
-    new_page(1)
-    for line in entries:
-        needed = _measure(line, width, CREDITS_BODY_PT)
+    def place(text: str, color=None) -> None:
+        nonlocal y
+        needed = _measure(text, width, CREDITS_BODY_PT)
         if y + needed > bottom:
             new_page(pages + 1)
+        # Taller than the page itself even on a fresh one: its box ran past
+        # the bottom edge, where nothing shows it. Draw the words that fit
+        # and carry the rest onto the next page. A page with no room for one
+        # word under its heading cannot be split onto and is drawn as before.
+        while y + needed + 4 > last.height:
+            head, rest = _split_to_fit(text, width, CREDITS_BODY_PT, bottom - y)
+            if not head:
+                break
+            _fit_textbox(
+                page,
+                fitz.Rect(m, y, m + width, y + _measure(head, width, CREDITS_BODY_PT) + 4),
+                head,
+                CREDITS_BODY_PT,
+                "helv",
+                color,
+            )
+            new_page(pages + 1)
+            text, needed = rest, _measure(rest, width, CREDITS_BODY_PT)
         used = _fit_textbox(
             page,
             fitz.Rect(m, y, m + width, y + needed + 4),
-            line,
+            text,
             CREDITS_BODY_PT,
             "helv",
+            color,
         )
         y += used + 6
+
+    new_page(1)
+    for line in entries:
+        place(line)
     if missing_note:
-        note = "! " + missing_note
-        needed = _measure(note, width, CREDITS_BODY_PT)
-        if y + needed > bottom:
-            new_page(pages + 1)
-        _fit_textbox(
-            page,
-            fitz.Rect(m, y, m + width, y + needed + 4),
-            note,
-            CREDITS_BODY_PT,
-            "helv",
-            RED,
-        )
+        place("! " + missing_note, RED)
     return pages
 
 
+def _split_to_fit(text: str, width: float, fontsize: float, room: float) -> tuple[str, str]:
+    """The longest run of `text`'s leading words `_measure` fits in `room`, and the rest.
+
+    `_measure` never shrinks as words are added, so the cut is found by
+    bisection. The head is "" when not even the first word fits.
+    """
+    words = text.split()
+    lo, hi = 0, len(words)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _measure(" ".join(words[:mid]), width, fontsize) <= room:
+            lo = mid
+        else:
+            hi = mid - 1
+    return " ".join(words[:lo]), " ".join(words[lo:])
+
+
 def _measure(text: str, width: float, fontsize: float, fontname: str = "helv") -> float:
-    """Height one entry needs, from real glyph widths rather than a guess."""
-    font = fitz.Font(fontname=fontname)
+    """Height one entry needs, from real glyph widths rather than a guess:
+    those of the font `_fit_textbox` will draw it with (see `_face`)."""
+    _, font, text = _face(" ".join((text or "").split()), fontname)
     lines, cur = 1, 0.0
-    for word in (text or "").split():
+    for word in text.split():
         # PyMuPDF's stub says int; the C call takes a float and layout is in points.
         w = font.text_length(word + " ", fontsize=fontsize)  # pyright: ignore[reportArgumentType]
         if cur + w > width:

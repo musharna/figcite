@@ -8,6 +8,42 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A PDF figure also shown as a thumbnail on its page is no longer called
+  decorative.** A PDF draws one stored image wherever a page places it, and
+  figcite sized each image by its first placement only. A full-size figure
+  whose thumbnail was drawn first counted as decorative, so `figcite audit`
+  reported it as neither sourced nor "substantive but unsourced", `apply`
+  left its page out of the no-source note, and a matched figure's caption
+  went under the thumbnail. The largest placement now gives the size and
+  takes the caption, and an image is decorative only if every placement of
+  it is small.
+- **A credit too long for one credits page continues on the next.** A
+  credit taller than a whole page's room (a long author list typed in by
+  hand, or an ordinary credit on a small page) was drawn from under the
+  heading straight past the page's bottom edge, where nothing shows it. It
+  is now cut between words and carried onto a new credits page. Credits
+  that fit on a page are laid out exactly as before.
+- **Captions and credits on a PDF keep every character of a citation.**
+  They were drawn in a font that carries only Latin-1, and every other
+  character came out as "?": the en dash of a page range ("1?9"), the Greek
+  of "TGF-β", curly quotes, the em dash in figcite's own SOURCE UNCONFIRMED
+  and RETRACTED lines, and whole author names in Cyrillic or Chinese. Such
+  text is now drawn with a font that has the characters, embedded in the
+  output PDF (once, however many pages use it). Text within Latin-1 is
+  drawn exactly as before. A PDF whose credits need Chinese, Japanese or
+  Korean characters grows by about 3.5 MB for the font.
+- **`figcite apply` on a PDF credits a confirmed and an unconfirmed figure
+  of one paper apart.** Credits were shared by DOI alone, so whichever
+  figure came first wrote the credit for both: a confirmed figure's caption
+  could cite the paper while its credit read SOURCE UNCONFIRMED, or a
+  machine's unconfirmed guess was counted into a confirmed credit's
+  "(2 figures)". They now get a credit each, so every caption agrees with
+  the credit it points to.
+- **`figcite audit` and `apply` on a PDF no longer leave it open when the
+  record store cannot be read.** The PDF was opened before the store was
+  read, outside the step that closes it, so a store read that failed left
+  the document open (on Windows, locked against saving) until figcite
+  exited. The store is now read first.
 - **A browser snip no longer leaves a copy of your browsing history in the
   temporary directory.** To look up the page a snip came from, figcite
   copies Firefox's history (places.sqlite and its journal) and reads the

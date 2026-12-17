@@ -770,10 +770,8 @@ def test_pdf_apply_golden(home, tmp_path):
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck draws credits in base-14 Helvetica, so '—' and any non-Latin-1 letter print as '?'",
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck draws credits in base-14 Helvetica, so
+# '—' and any non-Latin-1 letter print as '?'
 def test_pdf_credits_page_draws_the_text_it_was_given(tmp_path):
     """`_fit_textbox` draws with fontname "helv", a base-14 font PyMuPDF
     encodes as Latin-1, so every other character is drawn as `?`: figcite's
