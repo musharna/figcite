@@ -292,11 +292,7 @@ def _rec() -> Record:
     return Record(doi="10.1/x", citation="Müller, A. (2020). A title.", short_cite="Müller 2020")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="provenance.embed reads the file it wrote with open(dst).read() and never closes it",
-)
+# Was a strict xfail until the fix landed (#124): provenance.embed reads the file it wrote with open(dst).read() and never closes it
 def test_embed_closes_the_file_it_wrote(tmp_path):
     """`figcite tag` and every capture filing -> _actions.finalize ->
     provenance.embed (figcite/provenance.py:327)."""
@@ -309,11 +305,7 @@ def test_embed_closes_the_file_it_wrote(tmp_path):
     assert _text(got) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="provenance.embed leaves a multi-frame source (GIF) open: Image.open(src) is never closed",
-)
+# Was a strict xfail until the fix landed (#124): provenance.embed leaves a multi-frame source (GIF) open: Image.open(src) is never closed
 def test_embed_closes_a_multi_frame_source(tmp_path):
     """provenance.embed (figcite/provenance.py:299) on an animated GIF.
 
