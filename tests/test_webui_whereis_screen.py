@@ -20,6 +20,7 @@ These tests drive the real HTTP route and then run the page's OWN
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import threading
 import urllib.error
@@ -50,7 +51,7 @@ def _png(path):
 
 def _no_corpus(monkeypatch):
     """A corpus that is present but whose rows never need reading."""
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [object()])
 
 
@@ -286,7 +287,7 @@ def test_could_not_decide_renders_differently_from_no_match(tmp_path, monkeypatc
 def test_an_empty_corpus_says_so_rather_than_reporting_no_match(tmp_path, monkeypatch):
     """A positive control for the pair above: the third outcome has a third
     cause, and 'you have not built it yet' is not 'your figure is not in it'."""
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [])
     monkeypatch.setattr(session_tabs, "tab_candidates", lambda path=None: [])
 

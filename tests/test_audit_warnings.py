@@ -171,11 +171,8 @@ def _still_open(con) -> bool:
     return True
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="corpus.status opens the corpus sqlite connection and never closes it",
-)
+# Was a strict xfail until the fix landed: corpus.status opens the corpus sqlite connection
+# and never closes it
 def test_corpus_status_closes_its_connection(opened):
     """`figcite corpus status` -> corpus.status (figcite/corpus.py:188)."""
     st = corpus.status()
@@ -183,11 +180,8 @@ def test_corpus_status_closes_its_connection(opened):
     assert [_still_open(c) for c in opened] == [False]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="corpus.duplicates_of_dhash opens a sqlite connection per call and never closes it",
-)
+# Was a strict xfail until the fix landed: corpus.duplicates_of_dhash opens a sqlite
+# connection per call and never closes it
 def test_duplicates_of_dhash_closes_its_connection(tmp_path, opened):
     """corpus.duplicates_of_dhash (figcite/corpus.py:280).
 
@@ -208,11 +202,8 @@ def test_duplicates_of_dhash_closes_its_connection(tmp_path, opened):
     assert [_still_open(c) for c in opened] == [False, False]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="corpus.build opens the corpus sqlite connection and never closes it",
-)
+# Was a strict xfail until the fix landed: corpus.build opens the corpus sqlite connection
+# and never closes it
 def test_corpus_build_closes_its_connection(monkeypatch, opened):
     """`figcite corpus build` -> corpus.build (figcite/corpus.py:112).
 
@@ -236,11 +227,23 @@ def test_corpus_build_closes_its_connection(monkeypatch, opened):
     assert [_still_open(c) for c in opened] == [False]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="service.whereis opens the corpus sqlite connection and never closes it",
-)
+def test_connect_closes_its_connection_when_the_schema_fails(monkeypatch, opened):
+    """corpus.connect hands back an open connection, and when the schema
+    script fails it closes the one it opened before raising, so the caller,
+    which never got it, is not left to drop it open."""
+    con = corpus.connect()
+    assert [_still_open(c) for c in opened] == [True]
+    con.close()
+    del opened[:]
+
+    monkeypatch.setattr(corpus, "SCHEMA", "THIS IS NOT SQL;")
+    with pytest.raises(sqlite3.OperationalError, match="syntax error"):
+        corpus.connect()
+    assert [_still_open(c) for c in opened] == [False]
+
+
+# Was a strict xfail until the fix landed: service.whereis opens the corpus sqlite connection
+# and never closes it
 def test_whereis_closes_its_corpus_connection(tmp_path, opened):
     """`figcite whereis <image>` and the UI's whereis route -> service.whereis
     (figcite/service.py:705)."""

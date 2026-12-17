@@ -12,6 +12,7 @@ Skipped when playwright or its browser is not installed, matching how the
 node-based tests skip when node is absent.
 """
 
+import sqlite3
 import threading
 import time
 
@@ -152,7 +153,7 @@ def _quiet_pending(monkeypatch):
 
 
 def _a_match(monkeypatch, doi="10.1/pixel"):
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [object()])
     monkeypatch.setattr(
         match,
@@ -205,7 +206,7 @@ def test_a_failed_search_says_so_rather_than_going_blank(page, tmp_path, monkeyp
     "nothing found" -- the failure mode this project keeps re-finding. The
     server 400s on a ref naming nothing, so drive that.
     """
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [object()])
     monkeypatch.setattr(session_tabs, "tab_candidates", lambda path=None: [])
     # post() alerts before re-throwing; auto-dismiss so the click can finish.

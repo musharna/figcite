@@ -294,7 +294,8 @@ def test_written_path_closes_the_image_it_inspects(tmp_path):
 # ------------------------------------------- database connections left open
 
 
-@pytest.mark.xfail(strict=True, reason="corpus.status opens the corpus index and never closes it")
+# Was a strict xfail until the fix landed: corpus.status opens the corpus index and never
+# closes it
 def test_corpus_status_closes_the_index(corpus_dir):
     put_row(ROW)
 
@@ -305,9 +306,8 @@ def test_corpus_status_closes_the_index(corpus_dir):
     assert databases(leaked) == []
 
 
-@pytest.mark.xfail(
-    strict=True, reason="corpus.duplicates_of_dhash opens the corpus index and never closes it"
-)
+# Was a strict xfail until the fix landed: corpus.duplicates_of_dhash opens the corpus index
+# and never closes it
 def test_corpus_duplicate_lookup_closes_the_index(corpus_dir):
     put_row(ROW)
 
@@ -318,10 +318,8 @@ def test_corpus_duplicate_lookup_closes_the_index(corpus_dir):
     assert databases(leaked) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="corpus.build opens the corpus index and never closes it, also when the lookup fails",
-)
+# Was a strict xfail until the fix landed: corpus.build opens the corpus index and never
+# closes it, also when the lookup fails
 def test_corpus_build_closes_the_index_when_the_lookup_fails(corpus_dir, monkeypatch):
     def outage(dois, batch=8):
         raise RuntimeError("Europe PMC is unreachable")
@@ -339,7 +337,8 @@ def test_corpus_build_closes_the_index_when_the_lookup_fails(corpus_dir, monkeyp
     assert databases(leaked) == []
 
 
-@pytest.mark.xfail(strict=True, reason="service.whereis opens the corpus index and never closes it")
+# Was a strict xfail until the fix landed: service.whereis opens the corpus index and never
+# closes it
 def test_whereis_closes_the_index(corpus_dir, tmp_path):
     query = png(tmp_path / "query.png")
 

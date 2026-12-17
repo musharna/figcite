@@ -62,8 +62,27 @@ def connect() -> sqlite3.Connection:
     Path(CORPUS_DIR).mkdir(parents=True, exist_ok=True)
     Path(IMAGE_DIR).mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
-    conn.executescript(SCHEMA)
+    try:
+        conn.executescript(SCHEMA)
+    except BaseException:
+        conn.close()
+        raise
     return conn
+
+
+def read_all() -> list[FigureRow]:
+    """Every indexed row, with the index opened and closed around the read.
+
+    `with sqlite3.connect(...)` commits but does NOT close, and an unclosed
+    connection sits in a reference cycle (its statement cache points back at
+    it) until some later garbage collection, which then warns "unclosed
+    database" from wherever it happens to run.
+    """
+    conn = connect()
+    try:
+        return all_rows(conn)
+    finally:
+        conn.close()
 
 
 _COLS = [f.name for f in fields(FigureRow)]
@@ -110,6 +129,13 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
     first bad article is not resumable in any useful sense.
     """
     conn = connect()
+    try:
+        return _build(conn, dois, limit)
+    finally:
+        conn.close()
+
+
+def _build(conn: sqlite3.Connection, dois: list[str], limit: int | None) -> list[BuildOutcome]:
     try:
         result = pmc.lookup_dois(dois)
     except Exception as e:
@@ -185,8 +211,7 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
 
 
 def status() -> dict:
-    conn = connect()
-    rows = all_rows(conn)
+    rows = read_all()
     return {
         "figures": len(rows),
         "papers": len({r.pmcid for r in rows}),
@@ -277,9 +302,8 @@ def duplicates_of_dhash(dh: str, credited_doi: str = "") -> list[FigureRow]:
     if not can_compare_dhash(dh):
         return []
     credited = (credited_doi or "").strip().lower()
-    conn = connect()
     out = []
-    for row in all_rows(conn):
+    for row in read_all():
         if credited and row.doi.strip().lower() == credited:
             continue
         if can_compare_dhash(row.dhash) and hamming(dh, row.dhash) <= DHASH_THRESHOLD:

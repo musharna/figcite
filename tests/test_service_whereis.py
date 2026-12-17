@@ -1,5 +1,7 @@
 """whereis: the one entry point both front ends call."""
 
+import sqlite3
+
 from PIL import Image
 
 from figcite import corpus, match, service, session_tabs
@@ -12,7 +14,7 @@ def _png(path):
 
 
 def _no_corpus(monkeypatch):
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [object()])
 
 
@@ -114,7 +116,7 @@ def test_an_empty_corpus_says_so_once_and_actionably(tmp_path, monkeypatch):
     Running ORB over zero rows adds "no corpus figure could be read for
     comparison", which implies the files are unreadable rather than absent.
     """
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [])
     monkeypatch.setattr(session_tabs, "tab_candidates", lambda path=None: [])
 
