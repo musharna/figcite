@@ -225,11 +225,6 @@ def _mode_at_write(monkeypatch) -> list[int]:
     return seen
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="zotero.save_credentials writes the API key into an existing 0644 config "
-    "file before the chmod to 0600, so the key is world-readable while it is written",
-)
 def test_the_api_key_is_never_written_into_a_readable_file(monkeypatch, zconfig):
     """The function's own comment names the hazard -- "writing then
     chmod-ing leaves a window where the key is readable" -- and avoids it

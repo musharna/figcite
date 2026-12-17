@@ -824,11 +824,6 @@ def test_an_unparsable_key_file_is_reported_with_its_path(tmp_path, monkeypatch)
     assert zotero.credentials() == ("k", "42", "user")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="zotero._from_file reads `d.get` on any JSON, so a key file holding a list "
-    "raises AttributeError out of configured()/credentials() instead of NotConfigured",
-)
 def test_a_key_file_that_is_not_an_object_is_not_configured(tmp_path, monkeypatch):
     cfg = tmp_path / "zotero.json"
     monkeypatch.setattr(zotero, "CONFIG_FILE", cfg)
