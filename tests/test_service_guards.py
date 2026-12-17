@@ -10,6 +10,7 @@ one picks which corpus row a match's caption comes from.
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import pytest
 from PIL import Image
@@ -176,7 +177,7 @@ class _Row:
 
 
 def _whereis_with_rows(monkeypatch, tmp_path, rows, verdict):
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: rows)
     monkeypatch.setattr(match, "by_dhash", lambda b, r: verdict)
     monkeypatch.setattr(session_tabs, "tab_candidates", lambda path=None: [])

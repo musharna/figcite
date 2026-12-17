@@ -12,6 +12,7 @@ template must still show them.
 """
 
 import re
+import sqlite3
 
 from figcite import service, session_tabs
 from figcite.webui import PAGE
@@ -71,7 +72,7 @@ def test_the_two_kinds_of_candidate_carry_different_labels(monkeypatch, tmp_path
 def _candidates_with_a_pixel_match(monkeypatch, tmp_path):
     from figcite import corpus, match
 
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [_Row()])
     monkeypatch.setattr(
         match,

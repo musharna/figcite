@@ -54,6 +54,48 @@ APPLY_FIELDS = {"path", "out", "force"}
 # that no route in this file has a shape a later edit can widen by accident.
 WHEREIS_FIELDS = {"ref"}
 
+# The JSON type each wire field must have, by name. Every name in the five
+# allowlists above is here, and one name means one thing on every route.
+#
+# Names alone were not a boundary. JSON decodes `"false"` to a string, and the
+# code behind two flags asks only whether they are truthy: `force=bool("false")`
+# overwrote an output the client had said to keep, and `confirm()` filed
+# `own_work="false"` as "This work". `pick` is a position, and Python reads
+# `true` as 1. So a flag must be a JSON boolean, `pick` a whole number that is
+# not one, and a text field a string. `None` stands for a JSON null, which the
+# optional fields accept as "not given": the service's own default for each.
+_TEXT = (str,)
+_OPTIONAL_TEXT = (str, type(None))
+_FLAG = (bool, type(None))
+_WIRE_TYPES: dict[str, tuple[type, ...]] = {
+    "ref": _TEXT,
+    "path": _TEXT,
+    "out": _OPTIONAL_TEXT,
+    "doi": _OPTIONAL_TEXT,
+    "cite": _OPTIONAL_TEXT,
+    "adapted_from": _OPTIONAL_TEXT,
+    "note": _OPTIONAL_TEXT,
+    "own_work": _FLAG,
+    "force": _FLAG,
+    "pick": (int, type(None)),
+}
+# What a refusal says each of those types must be.
+_EXPECTED = {
+    _TEXT: "a string",
+    _OPTIONAL_TEXT: "a string",
+    _FLAG: "true or false",
+    _WIRE_TYPES["pick"]: "a whole number",
+}
+_JSON_NAMES = {
+    str: "string",
+    bool: "boolean",
+    int: "number",
+    float: "number",
+    type(None): "null",
+    list: "array",
+    dict: "object",
+}
+
 # Round-2 finding M5. `ThreadingHTTPServer` hands two THREADS in one process
 # the identical hazard the brief's `allow_reuse_address = False` guard exists
 # to prevent between two SERVERS: "two [writers] writing one manifest is a
@@ -124,10 +166,20 @@ def _fields(payload: dict, allowed: set) -> dict:
     means the allowlist can never report being too narrow -- if the UI later
     sends a field this route doesn't know about yet, the server would answer
     200 and quietly ignore it. Raising means that gap fails loud instead.
+
+    A known field of the wrong JSON type is a 400 too, named with what it
+    must be (see `_WIRE_TYPES`): the route answers for its own input rather
+    than letting `bool("false")` or `Path(None)` decide what it meant.
     """
     unknown = set(payload) - allowed
     if unknown:
         raise ValueError(f"unknown field(s): {', '.join(sorted(unknown))}")
+    for name in sorted(payload):
+        types, kind = _WIRE_TYPES[name], type(payload[name])
+        # `type() in`, not isinstance: bool is a subclass of int, and a JSON
+        # `true` must not pass where a position is wanted.
+        if kind not in types:
+            raise ValueError(f"field {name!r} must be {_EXPECTED[types]}, not {_JSON_NAMES[kind]}")
     return dict(payload)
 
 
@@ -190,11 +242,19 @@ class _Handler(BaseHTTPRequestHandler):
         actually type) got 403 on every mutating request. `localhost` and
         `127.0.0.1` are the only two names this server is ever legitimately
         reached under -- both accepted, nothing else.
+
+        On port 80 each name is also accepted bare. A browser drops the
+        scheme's default port from both `Host` (RFC 9110 7.2) and `Origin`
+        (RFC 6454 6.2), so `figcite ui --port 80` refused its own page as a
+        forged Host. On any other port a bare name means port 80, which is
+        some other server, and stays refused.
         """
         srv = self.server
         assert isinstance(srv, ThreadingHTTPServer)  # only ever mounted on one; narrows the type
         port = srv.server_port
-        return {f"127.0.0.1:{port}", f"localhost:{port}"}
+        names = {"127.0.0.1", "localhost"}
+        own = {f"{name}:{port}" for name in names}
+        return own | names if port == 80 else own
 
     def _host_ok(self) -> bool:
         """Round-2 finding I4: reject a forged `Host`.
@@ -316,7 +376,13 @@ class _Handler(BaseHTTPRequestHandler):
             if n < 0 or n > MAX_BODY:
                 raise ValueError(f"invalid Content-Length: {n}")
             raw = self.rfile.read(n) if n else b"{}"
-            payload = json.loads(raw or b"{}")
+            try:
+                payload = json.loads(raw or b"{}")
+            except RecursionError:
+                # The parser's one failure that is not a ValueError: nesting
+                # past the interpreter's limit, which a body far inside
+                # MAX_BODY reaches. Malformed input, so a 400 like the rest.
+                raise ValueError("request body is nested too deeply to parse") from None
             if not isinstance(payload, dict):
                 # Round-2 finding M3: a JSON body that parses but isn't
                 # an object (e.g. `[1, 2]`) used to reach `payload.items()`

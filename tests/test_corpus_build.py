@@ -53,8 +53,7 @@ def test_an_open_access_paper_is_indexed(wired):
     out = corpus.build(["10.1/oa", "10.1/closed"])
     by = {o.doi: o.status for o in out}
     assert by["10.1/oa"] == "indexed"
-    conn = corpus.connect()
-    rows = corpus.all_rows(conn)
+    rows = corpus.read_all()
     assert len(rows) == 1
     assert rows[0].licence == "CC BY"
     assert rows[0].dhash, "a figure was stored without a perceptual hash"
@@ -76,7 +75,11 @@ def test_a_doi_europe_pmc_has_never_seen_is_reported(wired, monkeypatch):
 def test_a_rerun_does_not_duplicate_figures(wired):
     corpus.build(["10.1/oa"])
     corpus.build(["10.1/oa"])
-    assert corpus.count(corpus.connect()) == 1
+    conn = corpus.connect()
+    try:
+        assert corpus.count(conn) == 1
+    finally:
+        conn.close()
 
 
 def test_a_download_failure_is_recorded_not_fatal(wired, monkeypatch):
