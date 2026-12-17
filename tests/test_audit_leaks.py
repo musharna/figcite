@@ -173,10 +173,7 @@ ROW = corpus.FigureRow(
 # ------------------------------------------------- image files left open
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="provenance.embed hashes its output with a bare open(dst).read() and never closes it",
-)
+# Was a strict xfail until the fix landed (#124): provenance.embed hashes its output with a bare open(dst).read() and never closes it
 def test_embed_closes_the_image_it_hashes_after_writing(tmp_path):
     src = png(tmp_path / "src.png")
     dst = tmp_path / "out.png"
@@ -193,10 +190,7 @@ def test_embed_closes_the_image_it_hashes_after_writing(tmp_path):
     assert naming(leaked, dst) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="provenance.embed never closes the Image it opens on src; an animated GIF stays open",
-)
+# Was a strict xfail until the fix landed (#124): provenance.embed never closes the Image it opens on src; an animated GIF stays open
 def test_embed_of_an_animated_gif_closes_the_gif(tmp_path):
     src = gif(tmp_path / "anim.gif")
 
