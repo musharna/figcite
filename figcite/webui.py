@@ -549,21 +549,18 @@ async function applyDeck() {
   const path = $("#deckpath").value.trim();
   const out = $("#deckout").value.trim();
   const force = $("#deckforce").checked;
-  let result;
-  try {
-    // `out` empty string -> service.apply()'s own `out or _default_out(path)`
-    // fallback picks "<name>.cited.<ext>", same as leaving the field out
-    // entirely -- sending it unconditionally keeps this payload static
-    // rather than conditionally shaped.
-    result = await post("/api/apply", { path, out, force });
-  } catch (e) {
-    // post() already alerted with the server's real reason (an existing
-    // out without force=, a mismatched suffix); returning here is what
-    // stops that rejection from also surfacing as an unhandled one in the
-    // delegated click listener below -- auditDeck() has the equivalent
-    // try/catch above, this one was missing it.
-    return;
-  }
+  // `out` empty string -> service.apply()'s own `out or _default_out(path)`
+  // fallback picks "<name>.cited.<ext>", same as leaving the field out
+  // entirely -- sending it unconditionally keeps this payload static rather
+  // than conditionally shaped.
+  //
+  // No try/catch of its own: the Apply button runs this through
+  // oneAtATime(), which is what stops a rejection here from going unhandled,
+  // and which alerts a request that never reached the server. A catch that
+  // returned here (as this function once had) swallowed that case too, since
+  // post() alerts only an answer it got, so a dropped connection read as an
+  // Apply that silently did nothing.
+  const result = await post("/api/apply", { path, out, force });
   alert("wrote " + (result.out || result.path || "the cited deck"));
 }
 

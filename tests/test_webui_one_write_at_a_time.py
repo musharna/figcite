@@ -139,6 +139,30 @@ await __settle();
 check("once answered, the next Apply is sent", sent("/api/apply") === 2, sent("/api/apply"));
 __reply(__open("/api/apply")[0], 200, {out: "talk.cited.pptx"});
 await __settle(); await a3;
+
+// Apply catches its own post() failures (post() alerted them already), and
+// that catch must not also swallow a request that never reached the server:
+// with nothing shown, a dropped connection reads as an Apply that did nothing.
+const applyAlerts = __alerts.length;
+const a4 = deckClick("deck-apply-btn");
+await __settle();
+__open("/api/apply")[0].resolve(Promise.reject(new TypeError("Failed to fetch")));
+__open("/api/apply")[0].done = true;
+await __settle(); await a4;
+check("an Apply that never reached the server is shown",
+  __alerts.length === applyAlerts + 1 && __alerts.at(-1).includes("Failed to fetch"),
+  JSON.stringify(__alerts.slice(applyAlerts)));
+check("after an Apply that never reached the server, Apply is live again",
+  __el("#deck-apply-btn").disabled === false);
+// Positive control: a refused Apply is alerted once, by post(), not twice.
+const refusedAlerts = __alerts.length;
+const a5 = deckClick("deck-apply-btn");
+await __settle();
+__reply(__open("/api/apply")[0], 400, {error: "talk.cited.pptx already exists"});
+await __settle(); await a5;
+check("a refused Apply is alerted exactly once, with the server's reason",
+  JSON.stringify(__alerts.slice(refusedAlerts)) === '["talk.cited.pptx already exists"]',
+  JSON.stringify(__alerts.slice(refusedAlerts)));
 """
 
 
