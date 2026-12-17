@@ -403,14 +403,6 @@ def test_an_uninterrupted_confirm_files_the_capture_once_and_clears_staging(stag
 # ------------------------------------------------------------------ the browser history snapshot
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "browser.snapshot_history returns None when a copy fails part-way but "
-        "leaves its temp dir, holding a copy of the Firefox history, behind"
-    ),
-)
 def test_a_history_snapshot_cut_short_leaves_no_copy_of_the_history_behind(tmp_path, monkeypatch):
     """`snapshot_history` copies places.sqlite, then its -wal and -shm, into a
     fresh `mkdtemp`. Firefox checkpoints and deletes the WAL whenever it

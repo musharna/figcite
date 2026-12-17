@@ -392,10 +392,6 @@ def firefox_profile(root: Path, name: str) -> Path:
     return profile
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="resolve_from_capture leaves its copy of the Firefox history in the temp dir on every call",
-)
 def test_resolving_a_capture_removes_its_copy_of_the_history(tmp_path, temp, monkeypatch):
     profile = firefox_profile(tmp_path, "abcd.default-release")
     monkeypatch.setattr(B, "firefox_profiles", lambda: [profile])
@@ -432,10 +428,6 @@ def test_resolving_a_capture_removes_its_copy_of_the_history(tmp_path, temp, mon
     assert sorted(p.name for p in temp.iterdir()) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="snapshot_history returns None after a failed copy but leaves the partial copy behind",
-)
 def test_a_failed_history_snapshot_leaves_no_folder(tmp_path, temp):
     # Positive control: a profile without a history makes nothing.
     empty = tmp_path / "empty.default"

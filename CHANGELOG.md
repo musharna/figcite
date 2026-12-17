@@ -8,6 +8,35 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A browser snip no longer leaves a copy of your browsing history in the
+  temporary directory.** To look up the page a snip came from, figcite
+  copies Firefox's history (places.sqlite and its journal) and reads the
+  copy; it never removed it, so every browser snip left another full copy
+  of the history behind in `figcite-hist-*` folders. The copy is now
+  removed as soon as it has been read, however the lookup ends, and a copy
+  that fails part way is removed too. Copies left by earlier versions are
+  not touched: delete the `figcite-hist-*` folders in the temporary
+  directory to remove them.
+- **A web page cannot stall a browser snip while its DOI tag is read.**
+  Reading a page's `citation_doi` tag took time quadratic in the page's
+  size on a page full of unclosed `<meta` openings: minutes for the 400 KB
+  figcite reads. It is now linear.
+- **More DOIs are read from the page a snip came from.** A DOI whose slash
+  the address writes as `%2F` (Springer's article links, a DOI passed as a
+  query value) is now read from the address, and a DOI holding `<`, `>` or
+  `&` (Wiley's older SICI DOIs) is now read from the page's `citation_doi`
+  tag as itself, not as `&lt;`/`&gt;`/`&amp;`, which CrossRef does not have.
+- **A history entry with no visit on record no longer reports a visit in
+  1970.** A page Firefox knows but has no visit for (a bookmark, an expired
+  visit) was shown as visited at the Unix epoch; it now shows no time.
+- **A malformed reply from NCBI or CrossRef is reported as a failed lookup,
+  not a crash.** A PubMed, PMC or publisher-ID reply of an unexpected shape
+  ended the whole browser lookup with "browser grounding failed" and an
+  internal error, skipping the page's own `citation_doi`; it is now reported
+  as LOOKUP FAILED for that route, and the remaining routes still run. A
+  reply is read record by record, so a DOI it gave before a malformed record
+  is still the answer. A Firefox profile removed while figcite lists the
+  profiles no longer fails the lookup either.
 - **One damaged JPEG no longer ends a deck or PDF audit.** A JPEG whose
   header carries an EXIF citation but whose image data is cut short read
   its citation, then crashed computing the picture's hash, and the crash

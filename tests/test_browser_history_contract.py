@@ -128,9 +128,9 @@ def test_a_snapshot_is_a_figcite_named_folder_holding_the_history_and_its_journa
     are in places.sqlite-wal, not yet in the database file. So the copy takes
     the database, its -wal and its -shm, byte for byte, into one new folder
     of its own. The folder is named for figcite (`figcite-hist-...`): the
-    copies are not removed afterwards, and they hold the user's browsing
-    history, so whoever finds them in the temporary directory can tell whose
-    they are.
+    copies hold the user's browsing history, so whoever finds one in the
+    temporary directory (a process killed before `resolve_from_capture`
+    removes it) can tell whose it is, and only a folder so named is removed.
 
     And it is the -wal that makes a visit from a moment ago findable: read
     without it, the same history does not have that page.
