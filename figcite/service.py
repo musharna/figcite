@@ -790,16 +790,7 @@ def whereis(ref_or_path) -> dict:
         path = _resolve_ref_to_path(str(ref_or_path))
     blob = path.read_bytes()
 
-    # Closed as soon as the rows are read: this runs once per lookup in the
-    # web server's process, and a dropped connection stayed open until the
-    # collector found it. (`is not None`: several web UI tests stand the
-    # index in with `connect=lambda: None` and an `all_rows` that ignores it.)
-    conn = corpus.connect()
-    try:
-        rows = corpus.all_rows(conn)
-    finally:
-        if conn is not None:
-            conn.close()
+    rows = corpus.read_all()
 
     verdict = match.by_dhash(blob, rows)
     # With nothing indexed there is no second opinion to seek, and running ORB
