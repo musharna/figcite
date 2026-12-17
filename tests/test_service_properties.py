@@ -190,7 +190,7 @@ def test_skipping_moves_an_item_back_and_keeps_every_other_order(monkeypatch, tm
 @_fast(200)
 @example("  ")
 @example("x")
-def test_only_text_with_a_letter_in_it_is_a_selector(value):
+def test_only_text_with_a_non_blank_character_is_a_selector(value):
     assert service._said(value) == (isinstance(value, str) and value.strip() != "")
 
 
