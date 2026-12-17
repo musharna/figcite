@@ -257,9 +257,16 @@ def test_a_doi_is_looked_for_in_every_pdf_metadata_field(monkeypatch):
     refuses a non-standard key, so a real PDF cannot carry a "doi" metadata
     field written by this test -- but a PDF in the wild can, and the code
     reads it. Stubbing the metadata is the only way to reach that entry.
+
+    PyMuPDF's real `metadata` never has a "doi" key: a real PDF's Info /doi
+    is read by `_info_string`, driven on real PDFs in
+    tests/test_pdfgrab_info_doi.py. This stand-in is not a PDF, so that step
+    adds nothing and the list is driven as it was.
     """
 
     class _FakeDoc:
+        is_pdf = False
+
         def __init__(self, meta):
             self.metadata = meta
             self.page_count = 0
