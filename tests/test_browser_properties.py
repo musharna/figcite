@@ -12,8 +12,10 @@ taken from a browser, checked over generated input:
   nearest the capture, as a model computed in Python says, over real sqlite;
 - `url_to_doi` returns only a DOI CrossRef confirmed, the first in route
   order, and says LOOKUP FAILED whenever a failure could have hidden one;
-- any JSON NCBI or CrossRef answers ends a route as a DOI, None or
-  LookupUnavailable, never as an exception `url_to_doi` does not catch;
+- any JSON NCBI or CrossRef answers ends a route as the model of that route
+  says: the first DOI in record order, None, or LookupUnavailable when the
+  reply went wrong before giving one, never an exception `url_to_doi` does
+  not catch;
 - `resolve_from_capture` leaves no copy of the history behind and grounds
   only an exact, unambiguous title match.
 
@@ -40,7 +42,7 @@ from hypothesis import strategies as st
 from requests.adapters import HTTPAdapter
 
 from figcite import browser as B
-from figcite.crossref import LookupUnavailable
+from figcite.crossref import LookupUnavailable, normalize_doi
 
 
 def _fast(n: int):
@@ -355,17 +357,25 @@ json_value = st.recursive(
     ),
     max_leaves=10,
 )
+# Records that mix DOIs, fields that are not text, records that are not
+# objects, and records with no DOI, in every order: the order is what decides
+# whether a reply gave a DOI before it went wrong.
+some_doi = st.sampled_from(["10.1/a", "10.1/b", " doi:10.1/c "])
+
+
+def records(field: str, extra: dict | None = None):
+    record = st.one_of(
+        st.fixed_dictionaries({field: st.one_of(some_doi, json_leaf), **(extra or {})}),
+        st.fixed_dictionaries({}, optional={"pmcid": st.text(max_size=5)}),
+        json_leaf,
+    )
+    return st.lists(record, max_size=4)
+
+
 idconv = st.one_of(
     json_value,
     st.fixed_dictionaries({"records": json_value}),
-    st.fixed_dictionaries(
-        {
-            "records": st.lists(
-                st.dictionaries(st.sampled_from(["doi", "pmcid"]), json_value, max_size=2),
-                max_size=3,
-            )
-        }
-    ),
+    st.fixed_dictionaries({"records": records("doi")}),
 )
 esummary = st.one_of(
     json_value,
@@ -373,7 +383,18 @@ esummary = st.one_of(
     st.fixed_dictionaries(
         {
             "result": st.fixed_dictionaries(
-                {"31234567": st.fixed_dictionaries({"articleids": json_value})}
+                {
+                    "31234567": st.fixed_dictionaries(
+                        {
+                            "articleids": st.one_of(
+                                json_value,
+                                records(
+                                    "value", {"idtype": st.sampled_from(["doi", "pmid", "pii"])}
+                                ),
+                            )
+                        }
+                    )
+                }
             )
         }
     ),
@@ -381,44 +402,101 @@ esummary = st.one_of(
 crossref_items = st.one_of(
     json_value,
     st.fixed_dictionaries({"message": st.fixed_dictionaries({"items": json_value})}),
+    st.fixed_dictionaries({"message": st.fixed_dictionaries({"items": records("DOI")})}),
 )
 
+# The model, written from what each route promises rather than from its code:
+# the records are read in order and the first DOI is the answer; a record
+# that is not an object, or a DOI field that is not text, met before any DOI
+# means the reply did not answer (FAILED); a container of the wrong shape
+# did not answer either.
+FAILED = object()
 
-def _one_route_answer(fn, url: str, reply: Any) -> None:
+
+def _first(entries: Any, field) -> Any:
+    if not isinstance(entries, list):
+        return FAILED
+    for e in entries:
+        if not isinstance(e, dict):
+            return FAILED
+        v = field(e)
+        if not v:
+            continue
+        return v if isinstance(v, str) else FAILED
+    return None
+
+
+def _get(container: Any, key: str) -> Any:
+    return container[key] if isinstance(container, dict) and key in container else FAILED
+
+
+def idconv_model(reply: Any) -> Any:
+    found = _get(reply, "records")
+    found = FAILED if found is FAILED else _first(found, lambda r: r.get("doi"))
+    return found if found is FAILED or not found else normalize_doi(found)
+
+
+def esummary_model(reply: Any) -> Any:
+    rec = _get(_get(reply, "result"), "31234567")
+    if not isinstance(rec, dict):
+        return FAILED
+    found = _first(
+        rec.get("articleids", []), lambda a: a.get("value") if a.get("idtype") == "doi" else None
+    )
+    return found if found is FAILED or not found else normalize_doi(found)
+
+
+def crossref_model(reply: Any) -> Any:
+    items = _get(_get(reply, "message"), "items")
+    if not isinstance(items, list):
+        return FAILED
+    if len(items) != 1:
+        return None  # an ambiguous identifier, whatever the hits hold
+    found = _first(items, lambda i: i.get("DOI"))
+    return found if found is FAILED else normalize_doi(found or "")
+
+
+def _route_answer(fn, url: str, reply: Any) -> Any:
     with served(json.dumps(reply).encode()):
         try:
-            got = fn(url)
+            return fn(url)
         except LookupUnavailable:
-            return
-    assert got is None or isinstance(got, str)
+            return FAILED
 
 
-@_fast(300)
+@_fast(400)
 @given(idconv)
-def test_any_idconv_reply_ends_the_pmc_route_as_a_doi_none_or_a_failed_lookup(reply):
-    _one_route_answer(
+@example({"records": [{"doi": "10.1/a"}, {"doi": 12345}]})
+@example({"records": [{"doi": "10.1/a"}, "junk"]})
+def test_any_idconv_reply_gives_the_first_doi_or_a_failed_lookup_as_the_model_says(reply):
+    got = _route_answer(
         B.doi_from_ncbi_id, "https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/", reply
     )
+    assert got is idconv_model(reply) if got is FAILED else got == idconv_model(reply)
 
 
-@_fast(300)
+@_fast(400)
 @given(esummary)
-def test_any_esummary_reply_ends_the_pubmed_route_as_a_doi_none_or_a_failed_lookup(reply):
-    _one_route_answer(B.doi_from_ncbi_id, "https://pubmed.ncbi.nlm.nih.gov/31234567/", reply)
+@example({"result": {"31234567": {"articleids": [{"idtype": "doi", "value": "10.1/a"}, None]}}})
+def test_any_esummary_reply_gives_the_first_doi_or_a_failed_lookup_as_the_model_says(reply):
+    got = _route_answer(B.doi_from_ncbi_id, "https://pubmed.ncbi.nlm.nih.gov/31234567/", reply)
+    assert got is esummary_model(reply) if got is FAILED else got == esummary_model(reply)
 
 
-@_fast(300)
+@_fast(400)
 @given(crossref_items)
-def test_any_crossref_reply_ends_the_pii_route_as_a_doi_none_or_a_failed_lookup(reply):
+@example({"message": {"items": [{"DOI": "10.1/a"}, "junk"]}})
+def test_any_crossref_reply_gives_the_single_hit_or_a_failed_lookup_as_the_model_says(reply):
     with pytest.MonkeyPatch.context() as mp:
         import figcite.crossref as C
 
         mp.setattr(C, "_MIN_INTERVAL", 0.0)
-        _one_route_answer(
+        got = _route_answer(
             B.doi_from_alternative_id,
             "https://www.sciencedirect.com/science/article/pii/S0092867419301214",
             reply,
         )
+    assert got is crossref_model(reply) if got is FAILED else got == crossref_model(reply)
 
 
 # ----------------------------------------------------- resolve_from_capture

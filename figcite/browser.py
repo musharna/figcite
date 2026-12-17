@@ -24,7 +24,7 @@ import sqlite3
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import requests
 
@@ -128,7 +128,7 @@ def firefox_profiles() -> list[Path]:
         try:
             dated.append(((p / "places.sqlite").stat().st_mtime, p))
         except OSError:
-            continue  # no history here, as `exists()` answered before
+            continue  # no places.sqlite here, or it went before it could be read
     return [p for _, p in sorted(dated, key=lambda mp: mp[0], reverse=True)]
 
 
@@ -287,15 +287,38 @@ def _normalize_pii(raw: str) -> str:
     return re.sub(r"[^0-9A-Za-z]", "", raw).upper()
 
 
-def _list_of_objects(value: Any) -> list[dict]:
-    """`value`, which a reply promised is a list of JSON objects.
+def _a_list(value: Any) -> list:
+    """`value`, which a reply promised is a JSON list.
 
     Raises TypeError when it is not, inside the caller's `try`, so a reply of
     the wrong shape is reported as a lookup that did not answer.
     """
-    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
-        raise TypeError(f"expected a list of objects, got {type(value).__name__}: {value!r:.80}")
+    if not isinstance(value, list):
+        raise TypeError(f"expected a list, got {type(value).__name__}: {value!r:.80}")
     return value
+
+
+def _an_object(value: Any) -> dict:
+    """`value`, which a reply promised is a JSON object; TypeError if not."""
+    if not isinstance(value, dict):
+        raise TypeError(f"expected an object, got {type(value).__name__}: {value!r:.80}")
+    return value
+
+
+def _first_doi(entries: Any, field: Callable[[dict], Any]) -> Optional[str]:
+    """The first DOI in `entries`, a reply's list of records, read in order.
+
+    `field` picks a record's DOI field. Records are read one at a time and
+    reading stops at the first DOI: a malformed record AFTER it is never read,
+    so it cannot turn a DOI the reply did give into a failed lookup. A
+    malformed record before it raises TypeError, as a reply that did not
+    answer (inside the caller's `try`).
+    """
+    for entry in _a_list(entries):
+        doi = _doi_text(field(_an_object(entry)))
+        if doi:
+            return doi
+    return None
 
 
 def _doi_text(value: Any) -> Optional[str]:
@@ -340,13 +363,10 @@ def doi_from_ncbi_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
             # The records are read inside the `try` too: `records` that is not
             # a list of objects did not answer either, and read outside it
             # raised TypeError past `url_to_doi`, ending every later route.
-            dois = [_doi_text(rec.get("doi")) for rec in _list_of_objects(r.json()["records"])]
+            found = _first_doi(r.json()["records"], lambda rec: rec.get("doi"))
         except Exception as e:
             raise LookupUnavailable(f"NCBI id converter failed for {ident}: {e}") from e
-        for d in dois:
-            if d:
-                return normalize_doi(d)
-        return None
+        return normalize_doi(found) if found else None
 
     # A PMID need not be in PMC at all, so idconv is the wrong endpoint for it;
     # esummary carries the DOI in articleids.
@@ -366,16 +386,10 @@ def doi_from_ncbi_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[str]:
             timeout=timeout,
         )
         r.raise_for_status()
-        rec = r.json()["result"][ident]
-        if not isinstance(rec, dict):
-            raise TypeError(f"the record is a {type(rec).__name__}, not an object")
-        found = next(
-            (
-                _doi_text(a["value"])
-                for a in _list_of_objects(rec.get("articleids", []))
-                if a.get("idtype") == "doi" and a.get("value")
-            ),
-            None,
+        rec = _an_object(r.json()["result"][ident])
+        found = _first_doi(
+            rec.get("articleids", []),
+            lambda a: a.get("value") if a.get("idtype") == "doi" else None,
         )
     except Exception as e:
         raise LookupUnavailable(f"NCBI esummary failed for PMID {ident}: {e}") from e
@@ -412,8 +426,10 @@ def doi_from_alternative_id(url: str, timeout: int = FETCH_TIMEOUT) -> Optional[
                 timeout=timeout,
             )
             r.raise_for_status()
-            items = _list_of_objects(r.json()["message"]["items"])
-            found = _doi_text(items[0].get("DOI")) if len(items) == 1 else None
+            # More than one hit is an ambiguous identifier, whatever the hits
+            # hold; only a single hit is read.
+            items = _a_list(r.json()["message"]["items"])
+            found = _first_doi(items, lambda i: i.get("DOI")) if len(items) == 1 else None
         except Exception as e:
             # A throttled or failed lookup is NOT the same as "this URL has no DOI".
             raise LookupUnavailable(f"CrossRef alternative-id lookup failed for {pii}: {e}") from e

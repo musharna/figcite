@@ -34,8 +34,9 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   ended the whole browser lookup with "browser grounding failed" and an
   internal error, skipping the page's own `citation_doi`; it is now reported
   as LOOKUP FAILED for that route, and the remaining routes still run. A
-  Firefox profile removed while figcite lists the profiles no longer fails
-  the lookup either.
+  reply is read record by record, so a DOI it gave before a malformed record
+  is still the answer. A Firefox profile removed while figcite lists the
+  profiles no longer fails the lookup either.
 - **A Zotero-style PDF name with whitespace before `.pdf` still yields its
   title.** The file-name pattern ended in `$`, which skips exactly one
   trailing newline, so `Harris - 2020 - Title\n.pdf` was cut to `Title` but

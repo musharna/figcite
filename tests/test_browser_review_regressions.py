@@ -567,3 +567,81 @@ def test_without_a_windows_home_or_a_profiles_folder_there_are_no_profiles(tmp_p
     (profile / "places.sqlite").write_bytes(b"")
     (profile.parent / "no-history.default").mkdir()
     assert B.firefox_profiles() == [profile]
+
+
+# ------------------- a malformed record after the DOI does not hide the DOI
+
+
+PMC_URL = "https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/"
+PMID_URL = "https://pubmed.ncbi.nlm.nih.gov/31234567/"
+PII_URL = "https://www.sciencedirect.com/science/article/pii/S0092867419301214"
+
+
+@pytest.mark.parametrize(
+    "url, good_first, bad_first, route",
+    [
+        pytest.param(
+            PMC_URL,
+            {"records": [{"doi": "10.1/good"}, {"doi": 12345}]},
+            {"records": [{"doi": 12345}, {"doi": "10.1/good"}]},
+            "NCBI id converter failed for PMC1234567",
+            id="idconv-doi-field-not-text",
+        ),
+        pytest.param(
+            PMC_URL,
+            {"records": [{"doi": "10.1/good"}, "junk"]},
+            {"records": ["junk", {"doi": "10.1/good"}]},
+            "NCBI id converter failed for PMC1234567",
+            id="idconv-record-not-an-object",
+        ),
+        pytest.param(
+            PMID_URL,
+            {
+                "result": {
+                    "31234567": {"articleids": [{"idtype": "doi", "value": "10.1/good"}, None]}
+                }
+            },
+            {
+                "result": {
+                    "31234567": {"articleids": [None, {"idtype": "doi", "value": "10.1/good"}]}
+                }
+            },
+            "NCBI esummary failed for PMID 31234567",
+            id="esummary-articleid-not-an-object",
+        ),
+    ],
+)
+def test_a_malformed_record_after_the_doi_does_not_turn_the_doi_into_a_failure(
+    wire, url, good_first, bad_first, route
+):
+    """The records are read in order and the first DOI is the answer, as
+    before the shape checks: a malformed record AFTER it is never read. The
+    checks read every record up front, so a good DOI followed by a bad
+    record became a failed lookup (review of PR #118). A malformed record
+    BEFORE any DOI is still a lookup that did not answer."""
+    wire.replies = [as_json(good_first)]
+    assert B.doi_from_ncbi_id(url) == "10.1/good"
+
+    wire.replies = [as_json(bad_first)]
+    with pytest.raises(LookupUnavailable, match=route):
+        B.doi_from_ncbi_id(url)
+
+
+def test_two_crossref_hits_are_an_ambiguous_identifier_whatever_the_second_holds(wire, monkeypatch):
+    """Two hits for one PII is an identifier that is not evidence: None, as
+    before the shape checks, which turned it into a failed lookup when the
+    second hit was not an object. One hit that is not an object did not
+    answer."""
+    import figcite.crossref as C
+
+    monkeypatch.setattr(C, "_MIN_INTERVAL", 0.0)
+    wire.replies = [as_json({"message": {"items": [{"DOI": "10.1016/a"}, "junk"]}})]
+    assert B.doi_from_alternative_id(PII_URL) is None
+
+    wire.replies = [as_json({"message": {"items": ["junk"]}})]
+    with pytest.raises(LookupUnavailable, match="alternative-id lookup failed"):
+        B.doi_from_alternative_id(PII_URL)
+
+    # Positive control: one well-formed hit is the answer.
+    wire.replies = [as_json({"message": {"items": [{"DOI": "10.1016/a"}]}})]
+    assert B.doi_from_alternative_id(PII_URL) == "10.1016/a"
