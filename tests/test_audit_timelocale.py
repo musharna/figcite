@@ -8,7 +8,16 @@ Each bug found here is kept as a `strict` xfail: the test asserts what the
 caller should see, so it fails today, and the day the code is fixed it
 XPASSes and the `strict` marker turns the run red until the marker comes off.
 Every test, xfail or not, runs its positive control before the assertion
-the bug breaks, so a positive control that stops holding also shows up.
+the bug breaks.
+
+In an xfail, the positive control and the setup run inside `control()`, which
+turns their AssertionError into `ControlFailed`, and the marker names the one
+exception the bug raises (`raises=`). So a positive control that stops
+holding, or setup that breaks, is a hard failure, never the expected one.
+
+Two bugs this audit found were fixed on master while it was in review (the
+fall-back library name, 291682f; a PDF name holding `[`, febda83). Their
+tests stay here as regression tests, with no marker.
 
 Nothing here touches the network, PowerShell or any GUI. Where figcite talks
 to another process (`find`, `bash`, `powershell.exe`, a Python interpreter
@@ -27,6 +36,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -43,6 +53,23 @@ UTC = timezone.utc
 #   fall back:      2026-11-01 02:00 EDT -> 01:00 EST, at 06:00Z
 FALL_BACK_FIRST_0130 = datetime(2026, 11, 1, 5, 30, tzinfo=UTC)  # 01:30 EDT
 FALL_BACK_SECOND_0130 = datetime(2026, 11, 1, 6, 30, tzinfo=UTC)  # 01:30 EST
+
+
+class ControlFailed(Exception):
+    """A positive control or a setup step did not hold.
+
+    Deliberately not an AssertionError: an xfail pinned to the AssertionError
+    of the bug it documents must not take a broken control for that bug.
+    """
+
+
+@contextmanager
+def control():
+    """Run a positive control or setup step; its failure is `ControlFailed`."""
+    try:
+        yield
+    except AssertionError as e:
+        raise ControlFailed(f"positive control failed: {e}") from e
 
 
 def _freeze(monkeypatch, instant: datetime) -> None:
@@ -164,15 +191,13 @@ FILERS = {
 }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="library file name drops the UTC offset, so the two 01:30 captures on "
-    "DST fall-back night get the same name and the second overwrites the first figure",
-)
 @pytest.mark.parametrize("filer", sorted(FILERS))
 def test_two_captures_an_hour_apart_on_fall_back_night_are_both_kept(
     monkeypatch, tmp_path, library, filer
 ):
+    """The library file name dropped the UTC offset, so the two 01:30 captures
+    of fall-back night got one name and the second overwrote the first figure.
+    Found by this audit, fixed on master by 291682f."""
     file_it = FILERS[filer]
 
     # Positive control: an hour apart on an ordinary night, two files.
@@ -350,13 +375,14 @@ def test_zotero_reads_the_year_out_of_every_common_date_form(date):
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="zotero._year only matches 19xx/20xx, so a work dated before 1900 has no "
     "year in its short cite or candidate",
 )
 def test_a_zotero_item_dated_before_1900_keeps_its_year():
-    # Positive control: the same item a century later.
-    assert zotero._short_cite(_zitem("1959-11-24")) == "Darwin 1959"
-    assert zotero._candidate(_zitem("1959-11-24"), "exact-title")["year"] == 1959
+    with control():  # the same item a century later
+        assert zotero._short_cite(_zitem("1959-11-24")) == "Darwin 1959"
+        assert zotero._candidate(_zitem("1959-11-24"), "exact-title")["year"] == 1959
 
     assert zotero._year(_zitem("1859-11-24")) == 1859
     assert zotero._short_cite(_zitem("1859-11-24")) == "Darwin 1859"
@@ -365,15 +391,16 @@ def test_a_zotero_item_dated_before_1900_keeps_its_year():
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="Zotero's attachment name '<who> - <year> - <title>.pdf' is only cut for a "
     "19xx/20xx year, so a pre-1900 paper's title is searched with its author and year",
 )
 def test_the_title_is_cut_from_a_zotero_file_name_of_a_pre_1900_paper():
-    # Positive control.
-    assert (
-        zotero.title_from_pdf_name("Darwin - 1959 - On the Origin of Species.pdf")
-        == "On the Origin of Species"
-    )
+    with control():  # the same paper a century later
+        assert (
+            zotero.title_from_pdf_name("Darwin - 1959 - On the Origin of Species.pdf")
+            == "On the Origin of Species"
+        )
 
     assert (
         zotero.title_from_pdf_name("Darwin - 1859 - On the Origin of Species.pdf")
@@ -402,13 +429,10 @@ def test_a_pdf_name_is_read_from_windows_and_posix_window_titles():
     assert clipboard.pdf_name_from_title("Inbox - Outlook") is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="find_pdf_on_disk hands the window-title name to `find -iname` as a glob, so "
-    "'[...]' in a PDF's name is a character class and the file is never found",
-)
 def test_a_pdf_whose_name_holds_brackets_is_found_on_disk(tmp_path, monkeypatch):
-    """Drives the real `find`."""
+    """Drives the real `find`. `find -iname` read the name as a glob, so
+    `[suppl]` was a character class and the file was never found. Found by
+    this audit, fixed on master by febda83."""
     monkeypatch.setattr(clipboard, "_win_userprofile", lambda: None)
     root = tmp_path / "Downloads"
     (root / "papers").mkdir(parents=True)
@@ -457,6 +481,7 @@ def _stub_launcher(tmp_path: Path) -> Path:
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="autostart.vbs_source puts the log path into the bash command unquoted, so a "
     "data folder with a space (a Windows folder under /mnt/c) splits the redirect",
 )
@@ -469,18 +494,19 @@ def test_the_autostart_command_logs_to_a_data_folder_whose_path_has_a_space(tmp_
     def run_with_log(log: Path) -> list[str]:
         log.parent.mkdir(parents=True)
         monkeypatch.setattr(autostart, "_log_path", lambda: log)
-        inner = _launcher_line(autostart.vbs_source(8))
-        r = subprocess.run(
-            ["bash", "-c", inner], cwd=tmp_path, capture_output=True, text=True, timeout=60
-        )
-        assert r.returncode == 0, r.stderr
+        with control():  # setup: the launcher parses and bash runs it
+            inner = _launcher_line(autostart.vbs_source(8))
+            r = subprocess.run(
+                ["bash", "-c", inner], cwd=tmp_path, capture_output=True, text=True, timeout=60
+            )
+            assert r.returncode == 0, r.stderr
         return json.loads((tmp_path / "argv.json").read_text(encoding="utf-8"))
 
-    # Positive control: no space anywhere in the path.
-    plain = tmp_path / "plain" / "watch.log"
-    assert run_with_log(plain) == ["watch", "--hours", "8"]
-    lines = plain.read_text(encoding="utf-8").splitlines()
-    assert lines[0].startswith("=== figcite watch session ") and lines[1] == "watcher ran"
+    with control():  # no space anywhere in the path
+        plain = tmp_path / "plain" / "watch.log"
+        assert run_with_log(plain) == ["watch", "--hours", "8"]
+        lines = plain.read_text(encoding="utf-8").splitlines()
+        assert lines[0].startswith("=== figcite watch session ") and lines[1] == "watcher ran"
 
     spaced = tmp_path / "Ada Lovelace" / "figcite" / "watch.log"
     assert run_with_log(spaced) == ["watch", "--hours", "8"]
@@ -558,13 +584,14 @@ def test_the_ps_standin_writes_oem_bytes_unless_told_otherwise(ps_standin, monke
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="_win_userprofile decodes powershell.exe's OEM-code-page stdout as UTF-8 and "
     "swallows the error, so a non-ASCII Windows user name reads as 'no interop'",
 )
 def test_a_windows_profile_with_a_non_ascii_user_name_is_read(ps_standin, monkeypatch):
-    # Positive control: an ASCII user name.
-    monkeypatch.setenv("FAKE_USERPROFILE", r"C:\Users\ada")
-    assert clipboard._win_userprofile() == r"C:\Users\ada"
+    with control():  # an ASCII user name
+        monkeypatch.setenv("FAKE_USERPROFILE", r"C:\Users\ada")
+        assert clipboard._win_userprofile() == r"C:\Users\ada"
 
     monkeypatch.setenv("FAKE_USERPROFILE", r"C:\Users\José")
     assert clipboard._win_userprofile() == r"C:\Users\José"
@@ -572,6 +599,7 @@ def test_a_windows_profile_with_a_non_ascii_user_name_is_read(ps_standin, monkey
 
 @pytest.mark.xfail(
     strict=True,
+    raises=UnicodeDecodeError,
     reason="watch() decodes the watcher's OEM-code-page stdout as UTF-8, so one non-ASCII "
     "line (a localized Windows error) raises UnicodeDecodeError and kills the watcher",
 )
@@ -581,13 +609,14 @@ def test_the_watcher_survives_a_line_of_localized_windows_text(
     monkeypatch.setenv("FIGCITE_STAGING_WIN", str(tmp_path / "staging"))
     monkeypatch.setattr(clipboard, "wsl_to_win", lambda p: str(p))
 
-    # Positive control: an English Windows.
-    monkeypatch.setenv(
-        "FAKE_PS_LINES", "WATCH_START C:\\staging\r\nCLIPBOARD_UNREADABLE :: Access denied.\r\n"
-    )
-    assert clipboard.watch(max_hours=0.01, resolve=False, handback=False) == 0
-    out = capsys.readouterr().out
-    assert "  WATCH_START C:\\staging\n  CLIPBOARD_UNREADABLE :: Access denied.\n" in out
+    with control():  # an English Windows
+        monkeypatch.setenv(
+            "FAKE_PS_LINES",
+            "WATCH_START C:\\staging\r\nCLIPBOARD_UNREADABLE :: Access denied.\r\n",
+        )
+        assert clipboard.watch(max_hours=0.01, resolve=False, handback=False) == 0
+        out = capsys.readouterr().out
+        assert "  WATCH_START C:\\staging\n  CLIPBOARD_UNREADABLE :: Access denied.\n" in out
 
     # A French one: "Accès refusé."
     monkeypatch.setenv(
