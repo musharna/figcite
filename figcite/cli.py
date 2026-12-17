@@ -7,7 +7,7 @@ import subprocess
 import sys
 import traceback
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, TypeVar
 
 from . import store
 from ._actions import finalize as _finalize_no_print
@@ -53,6 +53,33 @@ def _in_cli_words(msg: str) -> str:
     ):
         msg = msg.replace(kwarg, flag)
     return msg
+
+
+_T = TypeVar("_T")
+
+
+def _numbered(pool: list[_T], digits: str) -> Optional[_T]:
+    """The item `figcite pending` printed under this number, or None.
+
+    Only the digits `pending` prints name an item. This was `pool[int(n)]`,
+    and `int()` also reads "-1", "+1", " 1", "1_0" and other scripts' digits,
+    while a list index reads a negative from the END: `figcite dismiss -1`
+    dismissed the last capture, under a label no listing shows, and reported
+    success.
+    """
+    if not (digits.isascii() and digits.isdigit()):
+        return None
+    n = int(digits)
+    return pool[n] if n < len(pool) else None
+
+
+def _audit_label(rec: Record) -> str:
+    """How an audit row names the record behind a picture.
+
+    One rule for both routes. The .pptx route printed `short_cite or doi`,
+    so a capture filed with its context and no citation read `None`.
+    """
+    return rec.short_cite or rec.doi or rec.context_line()[:60] or "(context only)"
 
 
 def _finalize(src: Path, rec: Record, out: Optional[str]) -> Path:
@@ -106,7 +133,13 @@ def cmd_grab(a) -> int:
         return 2
     rect: Optional[tuple[float, float, float, float]] = None
     if a.rect:
-        parts = [float(x) for x in a.rect.replace(" ", "").split(",")]
+        # A part that is not a number is the same malformed flag as a missing
+        # part, so it gets the same answer: unchecked, float()'s ValueError
+        # reached main and exited 1, the code for "figcite broke".
+        try:
+            parts = [float(x) for x in a.rect.replace(" ", "").split(",")]
+        except ValueError:
+            parts = []
         if len(parts) != 4:
             print("--rect wants x0,y0,x1,y1", file=sys.stderr)
             return 2
@@ -181,10 +214,23 @@ def _corpus_dois() -> list[str]:
     that extractor and reads Zotero's raw `DOI` key, which a snapshot item
     does not have: run here, it dropped every paper whose DOI came from the
     DOI field.
+
+    Each DOI once, in the spelling first met. Zotero lets one paper be saved
+    twice, and DOIs are case-insensitive, so a library can hold the same DOI
+    on several items; handed over once per item, `corpus build` fetched that
+    paper's figures again for each, counted it again in the tally and against
+    `--limit`, and the "N DOI(s)" line counted items, not DOIs.
     """
     from . import zotero
 
-    return [item["doi"] for item in zotero.library(max_age_hours=None) if item.get("doi")]
+    seen: set[str] = set()
+    dois: list[str] = []
+    for item in zotero.library(max_age_hours=None):
+        doi = item.get("doi")
+        if doi and doi.lower() not in seen:
+            seen.add(doi.lower())
+            dois.append(doi)
+    return dois
 
 
 def cmd_corpus_build(a) -> int:
@@ -433,26 +479,22 @@ def cmd_dismiss(a) -> int:
 
     if a.undo:
         items = service.dismissed_items()
-        n = idx[1:] if idx.startswith("d") else idx
-        try:
-            ref = items[int(n)].ref
-        except (ValueError, IndexError):
+        hit = _numbered(items, idx[1:] if idx.startswith("d") else idx)
+        if hit is None:
             print(f"no dismissed item {a.index} (have {len(items)})", file=sys.stderr)
             return 2
-        service.undismiss(ref)
+        service.undismiss(hit.ref)
         print(f"restored {a.index} to the pending queue")
         return 0
 
     items = service.pending_items()
     pool = [i for i in items if i.kind == "filed"]
-    n = idx[1:] if idx.startswith("m") else idx
-    try:
-        ref = pool[int(n)].ref
-    except (ValueError, IndexError):
+    hit = _numbered(pool, idx[1:] if idx.startswith("m") else idx)
+    if hit is None:
         print(f"no pending item {a.index} (have {len(pool)})", file=sys.stderr)
         return 2
     try:
-        service.dismiss(ref, reason=a.reason)
+        service.dismiss(hit.ref, reason=a.reason)
     except ValueError as e:
         print(_in_cli_words(str(e)), file=sys.stderr)
         return 2
@@ -475,10 +517,16 @@ def cmd_confirm(a) -> int:
     else:
         pool = [i for i in items if i.kind == "staged"]
         n = idx
-    try:
-        ref = pool[int(n)].ref
-    except (ValueError, IndexError):
+    hit = _numbered(pool, n)
+    if hit is None:
         print(f"no pending item {a.index} (have {len(pool)})", file=sys.stderr)
+        return 2
+    ref = hit.ref
+    if a.pick is not None and a.pick < 0:
+        # `pending` numbers candidates from 0, and the service indexes its
+        # list with this, so -1 filed the LAST candidate as a confirmed
+        # citation. Refused in the words the service uses for one too high.
+        print(f"no candidate {a.pick} on {ref}", file=sys.stderr)
         return 2
 
     try:
@@ -781,8 +829,7 @@ def cmd_audit(a) -> int:
                 print(f"  page {r['page']:>3}  NO SOURCE   [{r['matched_by']}]")
             else:
                 mark = "ok " if rec.confirmed else "UNC"
-                label = rec.short_cite or rec.doi or rec.context_line()[:60] or "(context only)"
-                print(f"  page {r['page']:>3}  {mark} {label}  [{r['matched_by']}]")
+                print(f"  page {r['page']:>3}  {mark} {_audit_label(rec)}  [{r['matched_by']}]")
         return 0
     from .deck import audit
 
@@ -801,7 +848,7 @@ def cmd_audit(a) -> int:
         else:
             mark = "ok " if rec.confirmed else "UNC"
             print(
-                f"  slide {r['slide']:>3}  {r['shape'][:28]:28} {mark} {rec.short_cite or rec.doi} [{r['matched_by']}]"
+                f"  slide {r['slide']:>3}  {r['shape'][:28]:28} {mark} {_audit_label(rec)} [{r['matched_by']}]"
             )
     return 0
 
