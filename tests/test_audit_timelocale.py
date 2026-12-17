@@ -479,12 +479,6 @@ def _stub_launcher(tmp_path: Path) -> Path:
     return stub
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="autostart.vbs_source puts the log path into the bash command unquoted, so a "
-    "data folder with a space (a Windows folder under /mnt/c) splits the redirect",
-)
 def test_the_autostart_command_logs_to_a_data_folder_whose_path_has_a_space(tmp_path, monkeypatch):
     """Runs the generated command line in the real bash."""
     stub = _stub_launcher(tmp_path)
