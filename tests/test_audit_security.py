@@ -638,7 +638,7 @@ def test_an_entity_bomb_in_pmc_xml_fails_that_article_and_not_the_build(monkeypa
         ("10.1/good", "PMC2", "indexed"),
     ]
     assert got[0].detail.startswith("EntitiesForbidden(name='x'")
-    rows = corpus.all_rows(corpus.connect())
+    rows = corpus.read_all()
     assert [(r.pmcid, r.label, r.image_path, r.licence) for r in rows] == [
         ("PMC2", "Figure 1", "PMC2/f1.jpg", "CC BY")
     ]
