@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import time
 from datetime import datetime, timezone
 
@@ -554,12 +555,13 @@ def test_embed_image_stages_its_png_beside_the_destination_and_removes_it(tmp_pa
     """`dst + "XX.tmp.pngXX"` and `dst + ".TMP.PNG"` survived: nothing saw
     where the intermediate PNG went. It goes beside the destination, on the
     same disk and in a folder the caller chose (never the shared /tmp), and
-    is gone afterwards, whether or not embedding succeeds."""
+    is gone afterwards, whether or not embedding succeeds. The final image is
+    encoded in memory and replaces `dst` whole (tests/test_provenance_atomic_writes.py)."""
     saved = []
     real_save = Image.Image.save
 
     def spy(self, fp, format=None, **kw):
-        saved.append((str(fp), format))
+        saved.append((str(fp) if isinstance(fp, (str, os.PathLike)) else "<memory>", format))
         return real_save(self, fp, format, **kw)
 
     monkeypatch.setattr(Image.Image, "save", spy)
@@ -567,7 +569,7 @@ def test_embed_image_stages_its_png_beside_the_destination_and_removes_it(tmp_pa
 
     P.embed_image(Image.new("RGB", (12, 12)), dst, P.Record(citation="C"))
 
-    assert saved == [(dst + ".tmp.png", "PNG"), (dst, "PNG")]
+    assert saved == [(dst + ".tmp.png", "PNG"), ("<memory>", "PNG")]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["out.png", "out.png.figcite.json"]
 
     # A failing embed removes it too: the record cannot be written.

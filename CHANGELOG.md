@@ -21,6 +21,42 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   is now an error. An install whose log folder cannot be made no longer
   leaves a launcher behind, and `uninstall` still stops the watcher when
   the launcher was already gone.
+- **One damaged JPEG no longer ends a deck or PDF audit.** A JPEG whose
+  header carries an EXIF citation but whose image data is cut short read
+  its citation, then crashed computing the picture's hash, and the crash
+  ended `figcite audit` and `apply` for every picture. The damaged picture
+  now gets the "no match (image could not be hashed)" row that the others
+  already get, and the pictures around it are still matched.
+- **A JPEG's EXIF citation written by other software reads as text.** When
+  the ImageDescription tag was stored as raw bytes rather than ASCII, the
+  recovered citation was the Python literal `b'M\xc3\xbcller 2020'`, and
+  that is what the credits listed. It now reads `Müller 2020`. A tag
+  holding a number is no longer taken for a citation.
+- **A failed tag no longer empties the file it was writing.** Saving a
+  record beside an image (`<image>.figcite.json`) emptied the old sidecar
+  before the new one was ready, so a record that could not be written left
+  the image with none. Writing the image itself had the same flaw: tagging
+  a transparent figure to a `.jpg` name was refused only after the file at
+  that name, the source itself when `-o` named it, had been emptied. Both
+  are now written to a temporary file and moved into place, so a failure
+  leaves the old file as it was.
+- **Tagging to a `.png` or `.jpg` name converts what that format needs.**
+  `figcite tag fig.gif -o fig.jpg`, or a CMYK JPEG (common for print
+  figures) tagged to a `.png` name, crashed with "cannot write mode P as
+  JPEG". The image is now converted when the conversion keeps what it
+  shows: palette to RGB, CMYK to RGB, 32-bit integer values that fit in 16
+  bits to 16-bit PNG. Two conversions are refused with the reason instead,
+  because they change the figure: dropping transparency into a JPEG, and
+  clipping a 16-bit or floating-point image to 8 bits.
+- **figcite imports on a Python with no time zone database.** Every
+  command failed at startup with `ZoneInfoNotFoundError` on Windows Python,
+  which has no time zone data unless the `tzdata` package is installed.
+  Without that data, capture times are now written in the machine's own
+  time zone, with its UTC offset.
+- **A sidecar saved by a Windows editor is read.** A `.figcite.json`
+  edited in older Notepad, or written with PowerShell 5's `-Encoding UTF8`,
+  begins with a byte order mark, and figcite treated it as having no record.
+  It is now read like any other.
 - **A Zotero-style PDF name with whitespace before `.pdf` still yields its
   title.** The file-name pattern ended in `$`, which skips exactly one
   trailing newline, so `Harris - 2020 - Title\n.pdf` was cut to `Title` but
