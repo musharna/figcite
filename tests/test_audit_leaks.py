@@ -392,10 +392,6 @@ def firefox_profile(root: Path, name: str) -> Path:
     return profile
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="resolve_from_capture leaves its copy of the Firefox history in the temp dir on every call",
-)
 def test_resolving_a_capture_removes_its_copy_of_the_history(tmp_path, temp, monkeypatch):
     profile = firefox_profile(tmp_path, "abcd.default-release")
     monkeypatch.setattr(B, "firefox_profiles", lambda: [profile])
@@ -432,10 +428,6 @@ def test_resolving_a_capture_removes_its_copy_of_the_history(tmp_path, temp, mon
     assert sorted(p.name for p in temp.iterdir()) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="snapshot_history returns None after a failed copy but leaves the partial copy behind",
-)
 def test_a_failed_history_snapshot_leaves_no_folder(tmp_path, temp):
     # Positive control: a profile without a history makes nothing.
     empty = tmp_path / "empty.default"
@@ -454,10 +446,8 @@ def test_a_failed_history_snapshot_leaves_no_folder(tmp_path, temp):
 
 
 @needs_proc
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.audit opens the PDF before reading the manifest, outside its try/finally",
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck.audit opens the PDF before reading the
+# manifest, outside its try/finally
 def test_pdf_audit_closes_the_pdf_when_the_manifest_cannot_be_read(tmp_path, monkeypatch):
     pdf = blank_pdf(tmp_path / "deck.pdf")
     monkeypatch.setattr(store, "MANIFEST", tmp_path / "no-manifest.jsonl")
@@ -482,10 +472,8 @@ def test_pdf_audit_closes_the_pdf_when_the_manifest_cannot_be_read(tmp_path, mon
 
 
 @needs_proc
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.apply opens the PDF before reading the manifest, outside its try/finally",
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck.apply opens the PDF before reading the
+# manifest, outside its try/finally
 def test_pdf_apply_closes_the_pdf_when_the_manifest_cannot_be_read(tmp_path, monkeypatch):
     pdf = blank_pdf(tmp_path / "deck.pdf")
     out = tmp_path / "out" / "deck.pdf"

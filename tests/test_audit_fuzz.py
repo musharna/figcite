@@ -428,11 +428,6 @@ def test_normalize_doi_strips_one_known_wrapper_to_the_exact_doi(doi, wrapper, t
     assert crossref.normalize_doi(doi) == doi
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="normalize_doi leaves 'DOI: https://doi.org/<doi>' (as journals print it) a URL",
-)
 def test_a_labelled_doi_url_normalizes_to_the_doi_and_is_asked_for_as_one(monkeypatch, tmp_path):
     assert crossref.normalize_doi("doi: 10.1016/j.cell.2020.01.001") == "10.1016/j.cell.2020.01.001"
     assert (
@@ -452,11 +447,6 @@ def test_a_labelled_doi_url_normalizes_to_the_doi_and_is_asked_for_as_one(monkey
     assert asked == ["https://api.crossref.org/works/10.1016/j.cell.2020.01.001"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="find_dois yields '10.1234/' (empty suffix) for '10.1234/.', and discover_doi grounds it",
-)
 def test_a_bare_prefix_is_not_a_doi_and_does_not_hide_the_real_one(tmp_path):
     def pdf(text: str) -> Path:
         doc = pymupdf.open()
@@ -607,11 +597,6 @@ def test_search_bibliographic_answers_candidates_or_says_it_failed(monkeypatch, 
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=KeyError,
-    reason="fetch_work lets a 200 that is not a work escape as KeyError('message'), unlike a failed request",
-)
 def test_fetch_work_says_crossref_failed_when_a_200_holds_no_work(monkeypatch, tmp_path):
     monkeypatch.setattr(crossref, "CACHE", tmp_path)
     monkeypatch.setattr(
@@ -783,11 +768,6 @@ _PUBMED = "https://pubmed.ncbi.nlm.nih.gov/31234567/"
 _PII = "https://www.sciencedirect.com/science/article/pii/S0092867420301234"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="doi_from_ncbi_id iterates a null records/articleids; the TypeError escapes url_to_doi",
-)
 def test_an_ncbi_reply_without_an_answer_is_a_failed_lookup(monkeypatch):
     monkeypatch.setattr(browser, "fetch_work", lambda doi: {"DOI": doi})
     ok = {"result": {"31234567": {"articleids": [{"idtype": "doi", "value": "10.1/pm"}]}}}
@@ -806,11 +786,6 @@ def test_an_ncbi_reply_without_an_answer_is_a_failed_lookup(monkeypatch):
         assert doi is None and why.startswith("LOOKUP FAILED"), why
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="doi_from_alternative_id takes len() of a null items list; the TypeError escapes url_to_doi",
-)
 def test_an_alternative_id_reply_without_items_is_a_failed_lookup(monkeypatch):
     monkeypatch.setattr(browser, "fetch_work", lambda doi: {"DOI": doi})
     ok = {"message": {"items": [{"DOI": "10.1016/j.cell.2020.02.012"}]}}
@@ -1005,11 +980,6 @@ def test_doi_from_url_text_costs_a_few_passes_not_n_squared():
     assert cost < _LINEAR_BUDGET, f"{cost:.0f} passes"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="doi_from_page_meta's CITATION_DOI_META is quadratic in '<meta' tags left unclosed",
-)
 def test_reading_a_pages_citation_doi_costs_a_few_passes_not_n_squared(monkeypatch):
     page = '<html><head><meta name="citation_doi" content="10.1234/page.7"></head>'
     monkeypatch.setattr(browser.requests, "get", lambda url, **kw: _response(page))

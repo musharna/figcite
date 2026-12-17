@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import sqlite3
+import string
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -25,6 +26,8 @@ CORPUS_DIR = store.DATA_DIR / "corpus"
 DB_PATH = CORPUS_DIR / "figures.sqlite"
 IMAGE_DIR = CORPUS_DIR / "images"
 DESCRIPTOR_DIR = CORPUS_DIR / "descriptors"
+
+_HEX = frozenset(string.hexdigits)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS figures (
@@ -118,6 +121,42 @@ def _download(url: str) -> bytes:
     return pmc._get(url, headers={"User-Agent": pmc.USER_AGENT})
 
 
+def _plain_name(name: str, what: str) -> str:
+    """`name`, if it names one entry inside a folder on every platform figcite runs on.
+
+    The pmcid comes from Europe PMC's JSON and the file name from the
+    article's XML, and both are joined onto IMAGE_DIR (and DESCRIPTOR_DIR) to
+    say where a download is written. A "/" or ".." in either climbs out of the
+    folder; on Windows so does a "\\", and a ":" names a drive or an NTFS
+    stream. Raised as ValueError inside `build`'s per-paper boundary, so the
+    paper carrying it is reported failed and the rest of the build goes on.
+    """
+    if name in ("", ".", "..") or any(c in name for c in "/\\:\0"):
+        raise ValueError(f"refusing to store a figure under the {what} {name!r}: not a plain name")
+    return name
+
+
+def _row_label(fig: pmc.FigureRef, taken: dict[str, str]) -> str:
+    """The label a figure is stored under, unique within its paper.
+
+    The row key is (pmcid, label), but a label is not unique: `figures_of`
+    gives "" for every <fig> without a <label> (a graphical abstract, a figure
+    in a box), and two <fig>s can share one. Stored as given, each wrote the
+    same row and only the last image of them was indexed. The image's file name
+    is unique within a paper and the same on every run, so it names an
+    unlabelled figure and tells apart two that share a label, and a re-run
+    still overwrites rather than duplicates. The same image referenced twice is
+    one figure and keeps one row.
+
+    `taken` maps each label already stored for this paper to its file name.
+    """
+    label = fig.label or fig.filename
+    while taken.get(label, fig.filename) != fig.filename:
+        label = f"{label} ({fig.filename})"
+    taken[label] = fig.filename
+    return label
+
+
 def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
     """Index the open-access subset of `dois`.
 
@@ -171,32 +210,41 @@ def _build(conn: sqlite3.Connection, dois: list[str], limit: int | None) -> list
         if limit is not None and indexed_papers >= limit:
             break
         try:
+            _plain_name(rec.pmcid, "pmcid")
             figures = pmc.figures_of(rec.pmcid)
             urls = pmc.image_urls(rec.pmcid)
             licence = pmc.licence_of(rec.pmcid)
+            taken: dict[str, str] = {}
             for fig in figures:
                 url = urls.get(fig.filename)
                 if not url:
                     continue
+                rel = f"{rec.pmcid}/{_plain_name(fig.filename, 'file name')}"
                 blob = _download(url)
-                rel = f"{rec.pmcid}/{fig.filename}"
+                # Decoded and hashed BEFORE anything is written. Written first,
+                # bytes that are not an image (an error page served as 200, a
+                # download cut short) replaced a good figure already on disk,
+                # under a row that still described the old one, and were left
+                # behind for a new one. `dhash_bytes` reads every pixel, so it
+                # refuses a truncated image whose header alone would open.
+                img = Image.open(io.BytesIO(blob))
+                dh = dhash_bytes(blob)
                 dest = Path(IMAGE_DIR) / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(blob)
                 # Compute once here rather than on every query: a query would
                 # otherwise re-decode the whole corpus.
                 write_descriptors(rel, blob)
-                img = Image.open(io.BytesIO(blob))
                 upsert(
                     conn,
                     FigureRow(
                         pmcid=rec.pmcid,
                         doi=rec.doi,
-                        label=fig.label,
+                        label=_row_label(fig, taken),
                         caption=fig.caption,
                         licence=licence,
                         source_url=url,
-                        dhash=dhash_bytes(blob),
+                        dhash=dh,
                         width=img.width,
                         height=img.height,
                         image_path=rel,
@@ -269,14 +317,17 @@ def can_compare_dhash(dh: str) -> bool:
     predicate lives on the HASH rather than the bytes because that is what it
     was always really about, and because callers holding a stored hash (an
     audit row) must be able to apply the guard without re-reading the image.
+
+    Hex by character set, not by `int()` succeeding: `int(x, 16)` also reads
+    a sign, "0x", "_", surrounding whitespace and non-ASCII digits, none of
+    which `dhash_bytes` writes (`provenance.hamming` applies the same test).
+    And "all ones" means all ones FOR THIS WIDTH: a fixed 64 called a 256-bit
+    hash (`dhash_bytes(size=16)`) featureless once 64 of its bits were set.
     """
-    if not dh:
+    if not dh or not _HEX.issuperset(dh):
         return False
-    try:
-        bits = bin(int(dh, 16)).count("1")
-    except ValueError:
-        return False
-    return 0 < bits < 64
+    bits = bin(int(dh, 16)).count("1")
+    return 0 < bits < 4 * len(dh)
 
 
 def can_compare(image_bytes: bytes) -> bool:

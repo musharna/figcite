@@ -676,11 +676,6 @@ def test_resolve_from_capture_queries_history_at_most_twice(tmp_path, monkeypatc
     assert len(net["fetch_work"]) == 2  # one verification per resolve
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="browser.resolve_from_capture leaves a full copy of places.sqlite "
-    "(and its -wal) in a new figcite-hist-* temp dir on every call; nothing removes it",
-)
 def test_resolve_from_capture_leaves_no_history_copy_behind(tmp_path, monkeypatch):
     profile = tmp_path / "profile"
     _places(

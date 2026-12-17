@@ -623,11 +623,6 @@ def test_a_429_with_an_unreadable_wait_falls_back_to_two_seconds(monkeypatch):
     assert (r.status_code, len(sent), slept) == (200, 2, [2.0])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref.throttled_get: a 429 with `Retry-After: NaN` parses as float nan, "
-    "survives the 1..15 s clamp, and time.sleep(nan) raises ValueError instead of retrying",
-)
 def test_a_429_whose_wait_is_not_a_number_is_still_retried(monkeypatch):
     # Positive control: an ordinary wait is retried (the test above, inline).
     r, sent, slept = _drive_429(monkeypatch, "1")

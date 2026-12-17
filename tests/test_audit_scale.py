@@ -299,10 +299,8 @@ def test_pdf_credits_spill_onto_new_pages_without_losing_an_entry():
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck._credits_pages draws a missing-sources note taller than a page past the page bottom, so the warning is invisible",
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck._credits_pages draws a missing-sources
+# note taller than a page past the page bottom, so the warning is invisible
 def test_the_unsourced_warning_stays_on_the_page_for_a_large_pdf(tmp_path):
     def run(n_pages):
         doc = fitz.open()
@@ -376,10 +374,6 @@ class _Resp:
             raise requests.HTTPError(str(self.status_code))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref._cache_file truncates the sanitised DOI to 180 chars, so two long DOIs sharing that prefix share a cache file and the second is answered with the first's work",
-)
 def test_two_long_dois_never_share_a_cached_work(tmp_path, monkeypatch):
     monkeypatch.setattr(crossref, "CACHE", tmp_path / "cache")
     asked: list[str] = []

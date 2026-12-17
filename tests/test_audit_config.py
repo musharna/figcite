@@ -651,11 +651,6 @@ def run_launcher(monkeypatch, tmp_path: Path, data_name: str) -> tuple[Path, Pat
     return data_dir / "watch.log", cwd
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="autostart.py:139 the launcher leaves the log path unquoted, so a data dir with a space splits it and the watcher gets a stray argument",
-)
 def test_the_launcher_logs_into_a_data_dir_whose_path_has_a_space(monkeypatch, tmp_path):
     """On WSL a FIGCITE_HOME under /mnt/c/Users/<First Last>/ has a space in
     it. The generated command is run here by the real bash, with a stub in

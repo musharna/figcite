@@ -153,10 +153,6 @@ def test_a_twenty_seventh_author_year_collision_still_gets_a_letter_key():
 # ------------------------------------------------------------- crossref cache
 
 
-@known_bug(
-    "crossref._cache_file cuts the name at 180 chars, so two DOIs alike for 180 "
-    "chars share a cache file and fetch_work answers the second with the first's work"
-)
 def test_two_long_dois_alike_for_180_characters_are_cached_apart(crossref_wire):
     """A cache name is the DOI made safe and CUT at 180 characters.
 
@@ -182,10 +178,6 @@ def test_two_long_dois_alike_for_180_characters_are_cached_apart(crossref_wire):
     assert crossref_wire.asked[-1] == f"https://api.crossref.org/works/{second}"
 
 
-@known_bug(
-    "crossref._cache_file maps every character outside [A-Za-z0-9._-] to '_', so "
-    "DOIs differing only there (':' vs ';' vs '_') share a cache file"
-)
 def test_dois_differing_only_in_punctuation_are_cached_apart(crossref_wire):
     """SICI-style DOIs hold `:`, `;`, `<`, `>`, `(` and `)`; each becomes `_`.
 
@@ -243,10 +235,6 @@ def test_a_non_finite_retry_after_is_clamped_to_the_back_off_range(
     assert crossref_wire.asked == [f"https://api.crossref.org/works/{doi}"] * 2
 
 
-@known_bug(
-    "crossref.throttled_get: Retry-After 'nan' parses as float NaN, survives the "
-    "min/max clamp, and time.sleep(nan) raises, so the lookup fails instead of backing off"
-)
 def test_a_retry_after_of_nan_backs_off_like_any_other_unreadable_value(crossref_wire, clock):
     """`min(max(nan, 1.0), 15.0)` is nan: every comparison with NaN is False.
 
@@ -362,10 +350,9 @@ def _visible_credit_words(pdf: Path, after: int) -> list[str]:
         doc.close()
 
 
-@known_bug(
-    "pdfdeck._credits_pages: a credit taller than one page is drawn in a box "
-    "that runs off the bottom of the page, so most of it is invisible and apply reports success"
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck._credits_pages: a credit taller than
+# one page is drawn in a box that runs off the bottom of the page, so most of it is invisible and
+# apply reports success
 def test_a_credit_longer_than_a_page_is_shown_whole(tmp_path):
     """`_credits_pages` starts a new page when an entry does not fit the rest
     of this one, but an entry that does not fit a WHOLE page gets a box

@@ -403,14 +403,6 @@ def test_an_uninterrupted_confirm_files_the_capture_once_and_clears_staging(stag
 # ------------------------------------------------------------------ the browser history snapshot
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "browser.snapshot_history returns None when a copy fails part-way but "
-        "leaves its temp dir, holding a copy of the Firefox history, behind"
-    ),
-)
 def test_a_history_snapshot_cut_short_leaves_no_copy_of_the_history_behind(tmp_path, monkeypatch):
     """`snapshot_history` copies places.sqlite, then its -wal and -shm, into a
     fresh `mkdtemp`. Firefox checkpoints and deletes the WAL whenever it
@@ -473,14 +465,6 @@ class _Clock:
         self.now += seconds
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "crossref.throttled_get does not count a request that died on the wire "
-        "(reset, timeout), so the next request goes out with no spacing"
-    ),
-)
 def test_a_crossref_request_cut_off_mid_flight_still_counts_toward_the_throttle(monkeypatch):
     """CrossRef asks for at most one request a second, and `_last_call` is set
     only after `requests.get` RETURNS. A request that raised -- a connection
