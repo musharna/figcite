@@ -42,6 +42,7 @@ from dataclasses import asdict
 from xml.etree.ElementTree import ParseError
 
 import pytest
+import requests
 from PIL import Image
 
 from figcite import bibtex, cli, clipboard, corpus, crossref, deck, pdfdeck, service, store, web
@@ -330,7 +331,13 @@ def test_crossref_cache_round_trip_returns_the_fetched_work_unchanged(tmp_path, 
 
     monkeypatch.setattr(crossref, "throttled_get", fake_get)
     assert crossref.fetch_work("doi:10.1/Ü") == msg
+    # The DOI is normalised (prefix stripped) and handed to requests as is;
+    # requests percent-encodes the path when it prepares the request
+    # (`.../works/10.1/%C3%9C`), so the raw f-string target is not a defect.
     assert calls == ["https://api.crossref.org/works/10.1/Ü"]
+    assert requests.Request("GET", calls[0]).prepare().url == (
+        "https://api.crossref.org/works/10.1/%C3%9C"
+    )
 
     def no_network(url, **kw):
         raise AssertionError(f"cache miss: {url}")
@@ -396,6 +403,14 @@ def _rows_for_deck(rec: Record) -> list[dict]:
 
 
 def test_deck_manifest_csv_and_json_round_trip_and_feed_figcite_bib(tmp_path):
+    """The citation is `AWKWARD`, so a NUL goes through the CSV on purpose.
+
+    `csv` raised "line contains NUL" on read up to Python 3.10; since 3.11
+    the reader returns it as an ordinary character. figcite
+    requires Python >= 3.11 (pyproject `requires-python`), so on every
+    supported interpreter the field must come back whole; checked here on
+    3.11.18 and 3.13.18, while 3.10.20 raises `_csv.Error`.
+    """
     rec = _full_record()
     out = deck._write_manifest(tmp_path / "talk.manifest.json", _rows_for_deck(rec))
     assert out == {
@@ -405,6 +420,8 @@ def test_deck_manifest_csv_and_json_round_trip_and_feed_figcite_bib(tmp_path):
 
     with open(out["csv"], newline="", encoding="utf-8") as fh:
         got = list(csv.DictReader(fh))
+    # The NUL, the CR LF and U+2028 inside the quoted field all came back.
+    assert got[0]["citation"].count("\x00") == 1
     assert got == [
         {
             "n": "1",
@@ -682,15 +699,12 @@ def _author_field(text: str) -> str:
     return field
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bibtex.cite_key suffixes past 'z' with chr(ord('a') + n), so the 28th entry "
-    "sharing a base key gets '{', the 29th '|' and the 30th '}', which ends the entry",
-)
 def test_cite_keys_stay_valid_bibtex_keys_past_twenty_six_collisions():
     """Records with no author and no year all share the base key `anonnd`
-    (likewise any first author whose surname has no ASCII letter)."""
+    (likewise any first author whose surname has no ASCII letter).
+
+    Was a strict xfail on this PR: `chr(ord('a') + n)` ran past 'z' to '{',
+    '|' and '}'. Fixed on master (`bibtex._suffix`), so it now guards the fix."""
     recs = [Record(doi=f"10.1/x{i}", confirmed=True) for i in range(30)]
     keys = _bib_keys(bibtex.records_to_bibtex(recs)["bibtex"])
     # Positive control: the first 27 are the base and a..z, as documented.
@@ -700,18 +714,16 @@ def test_cite_keys_stay_valid_bibtex_keys_past_twenty_six_collisions():
     assert bad == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bibtex._authors_field writes an organisation author unbraced, so "
-    "'Centers for Disease Control and Prevention (CDC)' reads as two authors",
-)
 def test_an_organisation_author_with_and_in_its_name_stays_one_author():
     """CrossRef gives an organisation as `{"name": ...}` and `crossref._authors`
     keeps it whole; BibTeX splits an author field at a bare " and ", so the
     name must be braced to stay one author. Checked against pybtex 0.26.1 by
-    hand: it reads the unbraced field as ['for Disease Control, Centers',
-    '(CDC), Prevention']."""
+    hand: it read the unbraced field as ['for Disease Control, Centers',
+    '(CDC), Prevention'].
+
+    Was a strict xfail on this PR; fixed on master by bracing the word "and"
+    (`{and}`). How the fix braces the name is its choice, so the name is
+    compared with its braces taken out."""
     people = Record(
         doi="10.1/p",
         authors=["Harris, Charles R.", "Millman, K. Jarrod"],
@@ -731,7 +743,8 @@ def test_an_organisation_author_with_and_in_its_name_stays_one_author():
     ]
     names = _bibtex_names(_author_field(bibtex.records_to_bibtex([org])["bibtex"]))
     assert len(names) == 1
-    assert names[0].strip("{}") == "Centers for Disease Control and Prevention (CDC)"
+    unbraced = names[0].replace("{", "").replace("}", "")
+    assert unbraced == "Centers for Disease Control and Prevention (CDC)"
 
 
 def test_bibtex_escapes_awkward_titles_and_keeps_unicode_verbatim():
