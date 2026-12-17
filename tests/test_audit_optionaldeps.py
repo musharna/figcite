@@ -13,7 +13,10 @@ positive controls); each is a real executable the code under test runs.
 
 The tests marked `xfail(strict=True)` reproduce defects found by this audit.
 Each passes the moment its defect is fixed, and strict mode then fails the
-suite so the marker is removed with the fix.
+suite so the marker is removed with the fix. Each also names, in `raises=`,
+the one exception its defect check raises (`Reproduced`, or what the code
+under test leaks), so a positive control or setup step that breaks is a
+FAILED test, not one more "xfailed" credited to the defect.
 """
 
 from __future__ import annotations
@@ -37,6 +40,22 @@ from figcite.provenance import Record, dhash_bytes
 
 REPO = Path(__file__).resolve().parents[1]
 
+
+class Reproduced(Exception):
+    """Raised only by the check that pins a defect, never by a control.
+
+    Deliberately not an AssertionError: the positive controls in the same
+    tests fail with AssertionError, and `xfail(raises=Reproduced)` must not
+    count one of those as the defect.
+    """
+
+
+def _reproduces(fixed: bool, observed: str) -> None:
+    """The defect check: passes once fixed, raises `Reproduced` while not."""
+    if not fixed:
+        raise Reproduced(observed)
+
+
 # Run `figcite` in a fresh interpreter in which the top-level modules named in
 # argv[1] (comma-separated, may be empty) cannot be imported, exactly as if
 # they were not installed: the import fails with ModuleNotFoundError naming
@@ -59,12 +78,20 @@ class _Absent:
             raise ModuleNotFoundError(f"No module named {name!r}", name=name)
         return None
 
-sys.meta_path.insert(0, _Absent(sys.argv[1].split(",")))
+_absent = _Absent(sys.argv[1].split(","))
+sys.meta_path.insert(0, _absent)
 try:
     import figcite.clipboard as _clipboard
     _clipboard.PS_EXE = os.path.join(os.environ["FIGCITE_HOME"], "absent-ps.exe")
-except ImportError:
-    pass  # the command below meets the same import, and reports it its own way
+except ImportError as e:
+    # Only a module this run made absent (clipboard imports pdfgrab, so
+    # blocking PyMuPDF lands here). Any other import failure is a broken
+    # harness and must say so. With clipboard unimportable, nothing can reach
+    # the Windows shell: every route to it (browser, autostart) imports
+    # clipboard. (The harness text never names that program: conftest refuses
+    # to run any argv that does, and this whole string is one.)
+    if (e.name or "").split(".")[0] not in _absent.names:
+        raise
 
 from figcite import cli
 sys.exit(cli.main(sys.argv[2:]))
@@ -358,6 +385,7 @@ def test_bib_check_without_ghostcite_fails_naming_it_and_still_writes_the_bib(
     reason="bibtex.run_ghostcite: a ghostcite whose interpreter is gone (a pipx shim "
     "after a Python upgrade) escapes as FileNotFoundError saying the existing "
     "ghostcite file does not exist",
+    raises=Reproduced,
 )
 def test_a_ghostcite_that_cannot_start_is_an_error_naming_it(tmp_path, monkeypatch):
     """`run_ghostcite` answers every way the checker fails to give a verdict
@@ -377,9 +405,13 @@ def test_a_ghostcite_that_cannot_start_is_an_error_naming_it(tmp_path, monkeypat
     assert bibtex.ghostcite_available() == str(exe)
 
     # The defect: FileNotFoundError(2, ..., '<bin>/ghostcite'), i.e. "No such
-    # file or directory" for a file `ls` shows is there.
+    # file or directory" for a file `ls` shows is there. Only that exception,
+    # from only this call, is the defect; anything else fails the test.
     with pytest.raises(RuntimeError) as e:
-        bibtex.run_ghostcite(bib)
+        try:
+            bibtex.run_ghostcite(bib)
+        except FileNotFoundError as leaked:
+            _reproduces(False, f"FileNotFoundError: {leaked}")
     assert str(exe) in str(e.value)
 
 
@@ -432,6 +464,7 @@ def test_zotero_status_with_no_config_file_is_not_configured_and_with_one_is(
     reason="cli.cmd_zotero_status: zotero.configured() swallows NotConfigured, so a "
     "config file that is world-readable or unreadable is reported as NOT CONFIGURED "
     "with advice to set env vars, and the reason (e.g. 'chmod 600') is never shown",
+    raises=Reproduced,
 )
 @pytest.mark.parametrize("problem", ["mode-644", "truncated-json"])
 def test_zotero_status_says_why_an_existing_config_file_cannot_be_used(
@@ -463,7 +496,7 @@ def test_zotero_status_says_why_an_existing_config_file_cannot_be_used(
 
     assert rc == 1
     # The defect: out is the no-file text, telling the user to export env vars.
-    assert reason in out + err, out + err
+    _reproduces(reason in out + err, out + err)
 
 
 # ------------------------------------------------------------- PyMuPDF absent
@@ -492,6 +525,7 @@ for mod in ("figcite.pdfgrab", "figcite.pdfdeck"):
     reason="pdfgrab/pdfdeck: with PyMuPDF absent, the `import fitz` fallback reports "
     "\"No module named 'fitz'\" for every command, and `pip install fitz` is an "
     "unrelated package",
+    raises=Reproduced,
 )
 def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
     pdf = tmp_path / "paper.pdf"
@@ -509,8 +543,8 @@ def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
     rc, out, err = _figcite(tmp_path, ["pymupdf", "fitz"], "images", str(pdf), "--page", "1")
     assert (rc, out) == (1, "")
     first = err.splitlines()[0]
-    assert "'fitz'" not in first, first  # the defect: "error: No module named 'fitz'"
-    assert "pymupdf" in first.lower(), first
+    # The defect: "error: No module named 'fitz'".
+    _reproduces("'fitz'" not in first and "pymupdf" in first.lower(), first)
 
     run = subprocess.run(
         [sys.executable, "-c", IMPORT_PDF_MODULES],
@@ -519,10 +553,14 @@ def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
         text=True,
         timeout=60,
     )
-    assert run.stdout.splitlines() == [
-        "figcite.pdfgrab ModuleNotFoundError pymupdf",
-        "figcite.pdfdeck ModuleNotFoundError pymupdf",
-    ], run.stdout + run.stderr
+    _reproduces(
+        run.stdout.splitlines()
+        == [
+            "figcite.pdfgrab ModuleNotFoundError pymupdf",
+            "figcite.pdfdeck ModuleNotFoundError pymupdf",
+        ],
+        run.stdout + run.stderr,
+    )
 
 
 # ---------------------------------------------------- an image that is not there
@@ -533,6 +571,7 @@ def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
     reason="cli.cmd_whereis/service.whereis: a path that does not exist is "
     "reported as `error: \"unrecognized ref 'x.png'\"` (a KeyError repr), never "
     "as a missing file",
+    raises=Reproduced,
 )
 def test_whereis_on_an_image_that_does_not_exist_says_so(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
@@ -546,10 +585,15 @@ def test_whereis_on_an_image_that_does_not_exist_says_so(tmp_path, monkeypatch, 
     rc = cli.main(["whereis", "missing.png"])
     out, err = capsys.readouterr()
     assert out == ""
-    assert err.splitlines()[0] in {
-        "no such image: missing.png",
-        "error: no such image: missing.png",
-        "error: no such file: missing.png",
-        "error: no such file: 'missing.png'",
-    }, err
+    # The defect: `error: "unrecognized ref 'missing.png'"`.
+    _reproduces(
+        err.splitlines()[0]
+        in {
+            "no such image: missing.png",
+            "error: no such image: missing.png",
+            "error: no such file: missing.png",
+            "error: no such file: 'missing.png'",
+        },
+        err,
+    )
     assert rc in (1, 2)
