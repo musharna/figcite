@@ -529,9 +529,14 @@ def _replace_with(path: str, data: bytes) -> None:
 
     Written to a fresh file in the same directory, then renamed over `path`,
     which is atomic on one filesystem; a failure at any step removes the
-    temporary file and leaves `path` untouched. A file being replaced keeps
-    its permission bits, and a symlink keeps being a symlink with its target
-    rewritten, as truncating the file in place did.
+    temporary file and leaves `path` untouched.
+
+    Truncating in place kept the file's inode, so a retag left its owner,
+    group and permission bits alone, and wrote through a symlink. A rename
+    gives the path a new inode, so all of that is carried across: the link
+    is resolved first, and the owner, group and bits are copied from the
+    file being replaced (`_keep_owner` says what happens when the owner
+    cannot be kept).
     """
     path = os.path.realpath(path)
     tmp = os.path.join(
@@ -539,14 +544,16 @@ def _replace_with(path: str, data: bytes) -> None:
         f".{os.path.basename(path)}.{secrets.token_hex(6)}.tmp",
     )
     try:
-        keep_mode: Optional[int] = stat.S_IMODE(os.stat(path).st_mode)
+        old: Optional[os.stat_result] = os.stat(path)
     except FileNotFoundError:
-        keep_mode = None
+        old = None
     try:
         with open(tmp, "xb") as fh:
             fh.write(data)
-        if keep_mode is not None:
-            os.chmod(tmp, keep_mode)
+        if old is not None:
+            # Owner first: chown can clear the set-id bits that chmod restores.
+            _keep_owner(tmp, old)
+            os.chmod(tmp, stat.S_IMODE(old.st_mode))
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -554,6 +561,27 @@ def _replace_with(path: str, data: bytes) -> None:
         except FileNotFoundError:
             pass
         raise
+
+
+def _keep_owner(tmp: str, old: os.stat_result) -> None:
+    """Give `tmp` the owner and group of the file it is about to replace, where allowed.
+
+    Setting another user's owner needs root (CAP_CHOWN); without it the
+    group alone is kept if the writer belongs to it, and otherwise the file
+    is the writer's, as every new file is. That last case is a deliberate
+    choice, not a failure: refusing the write would make a file someone else
+    created impossible to retag, and the content is what the retag is for.
+    Windows has no POSIX owner to carry (`os.chown` does not exist there).
+    """
+    chown = getattr(os, "chown", None)
+    if chown is None:
+        return
+    for uid, gid in ((old.st_uid, old.st_gid), (-1, old.st_gid)):
+        try:
+            chown(tmp, uid, gid)
+            return
+        except OSError:  # EPERM, or a filesystem with no owners (WSL's drvfs)
+            continue
 
 
 def read_sidecar(image_path: str | os.PathLike) -> Optional[Record]:
