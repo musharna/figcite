@@ -248,11 +248,6 @@ def test_resolve_when_crossref_is_unreachable_says_so_and_names_the_doi(iso, cap
     assert crossref.fetch_work("10.1234/good")["DOI"] == "10.1234/good"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref.fetch_work lets a 200 reply with no `message` escape as a bare "
-    "KeyError, so `figcite resolve` prints \"error: 'message'\" and never names the DOI",
-)
 def test_a_crossref_reply_with_no_work_in_it_is_reported_as_a_failed_lookup(
     iso, capsys, crossref_stub
 ):

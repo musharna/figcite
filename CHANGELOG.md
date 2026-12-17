@@ -8,6 +8,62 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A CrossRef reply asking figcite to wait "nan" seconds no longer fails
+  the lookup.** A `Retry-After: nan` header on a rate-limited reply made
+  every lookup behind it fail with "Invalid value NaN (not a number)". It
+  is now read as a header that is not a number, and figcite waits the
+  usual 2 seconds before asking again.
+- **Lookups made at the same moment are spaced like any others.** Two
+  confirms clicked together in `figcite ui` reached CrossRef in the same
+  instant, past the one-a-second spacing that keeps CrossRef from refusing
+  them; and a lookup that timed out did not count, so the next one went out
+  at once. Every CrossRef request now waits its turn.
+- **A DOI holding `#`, `?` or `%` is looked up, and linked, as itself.**
+  Such a DOI (Wiley's older SICI DOIs can end in `#`) went into the CrossRef
+  address as it was, so CrossRef was asked for a shorter, different DOI, and
+  the record's doi.org link opened that one too. These characters are now
+  escaped, for a DOI typed with `--doi` or read from a page's citation_doi
+  tag. A SICI DOI ending in `#` is also read out of a PDF whole; before, the
+  PDF reader stopped at the `#`. A `?` or `%` in a PDF's text is still read
+  as the punctuation it nearly always is. A DOI with a `.` or `..` path
+  segment, which no URL can ask for and none is registered with, is
+  reported as not found instead of being looked up as another DOI or
+  another CrossRef page.
+- **The CrossRef cache no longer answers one DOI with another's work.** Its
+  file names keep only letters, digits, `.`, `_` and `-`, and stop at 180
+  characters, so `10.5555/a:b` and `10.5555/a;b` shared a file, and the
+  second was given the first's title, authors and licence with nothing
+  asked. A cached work is now used only for the DOI it names, and a cache
+  file holding no work (an earlier version could write `null`, which then
+  read as "no such DOI" for good) is asked for again.
+- **A CrossRef reply that holds no work is reported as a failed lookup.** A
+  proxy's HTML error page sent with status 200 made `figcite tag --doi`
+  print a JSON parser's message, a reply with no work in it printed
+  "error: 'message'", and a reply whose work was `null` was taken to mean
+  the DOI does not exist, and remembered that way. Each now says "CrossRef's
+  reply for <DOI> is not a work" with the reason, and nothing is cached, so
+  trying again asks again.
+- **A DOI prefix followed by punctuation is no longer read out of a PDF as
+  its DOI.** Text such as "10.1234/." gave the DOI `10.1234/`, which names
+  no paper, and since `figcite` takes the first DOI a PDF holds, it stood in
+  front of the paper's real one. A `10.` followed by Arabic-Indic or
+  full-width digits was taken for a DOI the same way. Neither is read as a
+  DOI now.
+- **An author CrossRef lists by a single given name is credited.** Such an
+  author was left out of the citation, so a three-author paper was cited as
+  "A & C", and a paper by that author alone was credited to its publisher.
+- **A public-domain mark no longer outranks a stricter licence on the same
+  paper.** A paper whose CrossRef record listed CC0 beside, say, CC BY-NC-ND
+  was labelled "public-domain", though figcite gives a paper with several
+  licences the verdict of the strictest. It is now labelled by the
+  strictest (here "restricted-no-derivatives"). A paper whose only licence
+  is CC0, or CC0 beside a publisher's own terms, is public domain as before.
+- **A DOI pasted the way journals print it is understood.** "DOI:
+  https://doi.org/10...." (or Springer's "DOI https://doi.org/...") lost its
+  label but kept its link, so `figcite tag --doi` asked CrossRef for the
+  link, and reported that the DOI does not exist. Every leading label and
+  doi.org link (including `www.doi.org`) is now removed, as are full stops
+  and brackets after the DOI however they are spaced.
 - **`figcite autostart install` writes a launcher that starts the watcher,
   or says why it cannot.** With FIGCITE_HOME or HOME holding a space (a
   data dir under `/mnt/c/Users/Jane Doe`, say), the launcher sent the log

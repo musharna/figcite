@@ -428,11 +428,6 @@ def test_normalize_doi_strips_one_known_wrapper_to_the_exact_doi(doi, wrapper, t
     assert crossref.normalize_doi(doi) == doi
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="normalize_doi leaves 'DOI: https://doi.org/<doi>' (as journals print it) a URL",
-)
 def test_a_labelled_doi_url_normalizes_to_the_doi_and_is_asked_for_as_one(monkeypatch, tmp_path):
     assert crossref.normalize_doi("doi: 10.1016/j.cell.2020.01.001") == "10.1016/j.cell.2020.01.001"
     assert (
@@ -452,11 +447,6 @@ def test_a_labelled_doi_url_normalizes_to_the_doi_and_is_asked_for_as_one(monkey
     assert asked == ["https://api.crossref.org/works/10.1016/j.cell.2020.01.001"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="find_dois yields '10.1234/' (empty suffix) for '10.1234/.', and discover_doi grounds it",
-)
 def test_a_bare_prefix_is_not_a_doi_and_does_not_hide_the_real_one(tmp_path):
     def pdf(text: str) -> Path:
         doc = pymupdf.open()
@@ -607,11 +597,6 @@ def test_search_bibliographic_answers_candidates_or_says_it_failed(monkeypatch, 
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=KeyError,
-    reason="fetch_work lets a 200 that is not a work escape as KeyError('message'), unlike a failed request",
-)
 def test_fetch_work_says_crossref_failed_when_a_200_holds_no_work(monkeypatch, tmp_path):
     monkeypatch.setattr(crossref, "CACHE", tmp_path)
     monkeypatch.setattr(

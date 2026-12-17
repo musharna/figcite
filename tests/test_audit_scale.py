@@ -374,10 +374,6 @@ class _Resp:
             raise requests.HTTPError(str(self.status_code))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref._cache_file truncates the sanitised DOI to 180 chars, so two long DOIs sharing that prefix share a cache file and the second is answered with the first's work",
-)
 def test_two_long_dois_never_share_a_cached_work(tmp_path, monkeypatch):
     monkeypatch.setattr(crossref, "CACHE", tmp_path / "cache")
     asked: list[str] = []

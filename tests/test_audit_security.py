@@ -90,11 +90,6 @@ def _crossref_work(routes, doi: str, work: dict) -> None:
 # ------------------------------------------------------- crossref: the URL
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref.fetch_work puts the DOI into the URL path unencoded, so a "
-    "DOI holding '#' or '/../' is answered with a different DOI's work",
-)
 def test_fetch_work_asks_crossref_about_the_doi_it_was_given(transport):
     """`fetch_work` is the check behind every "verified in CrossRef" in
     figcite. The DOI goes into `https://api.crossref.org/works/{doi}` as is,
@@ -114,11 +109,6 @@ def test_fetch_work_asks_crossref_about_the_doi_it_was_given(transport):
         assert crossref.fetch_work(not_registered, use_cache=False) is None, not_registered
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="browser.url_to_doi reports a page's citation_doi '10.9999/x/../../<real doi>' "
-    "as verified in CrossRef because fetch_work asked about <real doi>",
-)
 def test_a_citation_doi_that_crossref_does_not_hold_is_not_verified(transport):
     """The same defect where it reaches a record: a web page declares its own
     DOI in a meta tag, `url_to_doi` checks it against CrossRef, and a
@@ -151,11 +141,6 @@ def test_a_citation_doi_that_crossref_does_not_hold_is_not_verified(transport):
 # ------------------------------------------------------ crossref: the cache
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref._cache_file maps '10.5555/a/b' and '10.5555/a_b' to one file, so "
-    "the second DOI is answered from the first one's cached work",
-)
 def test_two_dois_never_share_a_cache_file(transport):
     """`_cache_file` folds every character outside [A-Za-z0-9._-] to "_".
     That keeps a DOI from naming a path outside the cache (the control

@@ -465,14 +465,6 @@ class _Clock:
         self.now += seconds
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "crossref.throttled_get does not count a request that died on the wire "
-        "(reset, timeout), so the next request goes out with no spacing"
-    ),
-)
 def test_a_crossref_request_cut_off_mid_flight_still_counts_toward_the_throttle(monkeypatch):
     """CrossRef asks for at most one request a second, and `_last_call` is set
     only after `requests.get` RETURNS. A request that raised -- a connection
