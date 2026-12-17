@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -106,8 +107,8 @@ def pending_items() -> list[PendingItem]:
         if rec.confirmed or rec.dismissed or rec.source_kind != "clipboard":
             continue
         detail = rec.source_detail or {}
-        cap = detail.get("clipboard_capture") or {}
-        evidence = detail.get("doi_evidence", "") or ""
+        cap = _obj(detail.get("clipboard_capture"))
+        evidence = _text(detail.get("doi_evidence"))
         # An auto-filed capture stores the same sentence in both `note` and
         # `doi_evidence`, so surfacing the evidence made the card print its own
         # failure reason twice, verbatim, one line apart. Nothing asserted on
@@ -125,10 +126,10 @@ def pending_items() -> list[PendingItem]:
                 # evidence string is the user's only account of why nothing
                 # resolved -- an inference improvement upstream is inert until
                 # these are read back.
-                width=cap.get("width"),
-                height=cap.get("height"),
+                width=_int(cap.get("width")),
+                height=_int(cap.get("height")),
                 doi_evidence=evidence,
-                candidates=list(detail.get("candidates") or []),
+                candidates=_candidates(detail.get("candidates")),
                 # `doi` and `grounded` are deliberately NOT read back. A filed
                 # record is in this list precisely because no human accepted
                 # it, so a stored grounded=True must not be able to become an
@@ -140,20 +141,21 @@ def pending_items() -> list[PendingItem]:
 
     for it in clipboard.list_pending():
         png = Path(it["png"])
-        cap = it.get("capture", {}) or {}
-        inf = it.get("inference", {}) or {}
+        cap = _obj(it.get("capture"))
+        inf = _obj(it.get("inference"))
+        error = inf.get("error")
         out.append(
             PendingItem(
                 ref=f"staged:{png.name}",
                 kind="staged",
                 context=_context_of(cap),
-                width=cap.get("width"),
-                height=cap.get("height"),
-                doi=inf.get("doi"),
-                doi_evidence=inf.get("doi_evidence", "") or "",
-                grounded=bool(inf.get("grounded")),
-                candidates=list(inf.get("candidates") or []),
-                error=inf.get("error"),
+                width=_int(cap.get("width")),
+                height=_int(cap.get("height")),
+                doi=_text(inf.get("doi")) or None,
+                doi_evidence=_text(inf.get("doi_evidence")),
+                grounded=_grounded(inf),
+                candidates=_candidates(inf.get("candidates")),
+                error=error if isinstance(error, str) else None,
             )
         )
     out.sort(key=lambda i: i.ref in _skipped)
@@ -168,6 +170,34 @@ def pending_items() -> list[PendingItem]:
             it.cli_ref = str(staged_n)
             staged_n += 1
     return out
+
+
+# A record's `source_detail` is free-form and a pending.json is JSON, so the
+# values `pending_items` and `confirm` read can be of any type. A value of the
+# wrong type reads as absent -- the rule `Record.context_line` follows -- so one
+# malformed capture costs only itself, not the whole queue (and with it every
+# confirm, which finds its ref through that queue).
+def _obj(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _int(value) -> Optional[int]:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _candidates(value) -> list[dict]:
+    """The candidates an item shows, and so the list `pick` counts in."""
+    return [c for c in value if isinstance(c, dict)] if isinstance(value, list) else []
+
+
+def _grounded(inf: dict) -> bool:
+    """Only a JSON true makes a DOI evidence: it licenses a confirm of a DOI
+    nobody typed, and `bool("false")` is True."""
+    return inf.get("grounded") is True
 
 
 def _context_of(cap: dict[str, Any]) -> str:
@@ -210,15 +240,19 @@ def dismiss(ref: str, *, reason: str) -> Record:
         # Optional would make the empty reason the path of least resistance,
         # and an unexplained dismissal is indistinguishable from a misfire.
         raise ValueError("a dismissal needs a reason: say why this is not attributable")
-    target = _filed_record(ref)
-    if target.confirmed:
-        raise ValueError(
-            f"{ref} is already confirmed as {target.citation or target.doi!r}; "
-            "dismissing it would discard a citation someone accepted"
-        )
-    rec = Record.from_dict(asdict(target))
-    rec.dismissed = reason.strip()
+    # Read, check and write under one hold of the lock. Checked before it and
+    # written inside it, a confirm another thread landed in between was
+    # overwritten by this stale, unconfirmed copy: the very "citation someone
+    # accepted" the check is there to keep. Nothing here is slow.
     with _WRITE_LOCK:
+        target = _filed_record(ref)
+        if target.confirmed:
+            raise ValueError(
+                f"{ref} is already confirmed as {target.citation or target.doi!r}; "
+                "dismissing it would discard a citation someone accepted"
+            )
+        rec = Record.from_dict(asdict(target))
+        rec.dismissed = reason.strip()
         store.put(rec)
     return rec
 
@@ -231,26 +265,30 @@ def dismissed_items() -> list[PendingItem]:
     than no reason. `pending` reports the count and these are addressable as
     `d0, d1, ...` for `--undo`.
     """
-    out = [
+    # By capture time, the ref breaking a tie: `--undo dN` numbers into this
+    # list, and sorting by the ref alone (a sha256) put captures in no order
+    # a person could predict.
+    recs = sorted(
+        (r for r in store.all_records().values() if r.dismissed and not r.confirmed),
+        key=lambda r: (r.captured_utc or "", r.sha256),
+    )
+    return [
         PendingItem(
             ref=f"filed:{rec.sha256}",
             kind="dismissed",
             context=rec.context_line(),
             note=rec.dismissed,
         )
-        for rec in store.all_records().values()
-        if rec.dismissed and not rec.confirmed
+        for rec in recs
     ]
-    out.sort(key=lambda i: i.ref)
-    return out
 
 
 def undismiss(ref: str) -> Record:
     """Return a dismissed capture to the queue. Dismissal is recoverable."""
-    target = _filed_record(ref)
-    rec = Record.from_dict(asdict(target))
-    rec.dismissed = ""
-    with _WRITE_LOCK:
+    with _WRITE_LOCK:  # one hold for read and write, as in `dismiss`
+        target = _filed_record(ref)
+        rec = Record.from_dict(asdict(target))
+        rec.dismissed = ""
         store.put(rec)
     return rec
 
@@ -293,18 +331,20 @@ def confirm(
         )
 
     raw = _raw_staged(ref)
-    inf = raw.get("inference", {}) or {}
+    inf = _obj(raw.get("inference"))
 
     if pick is not None:
         try:
-            doi = inf["candidates"][pick]["doi"]
+            # The list the item shows (`pending_items` reads it the same way),
+            # so a pick counts in the numbering the user was shown.
+            doi = _candidates(inf.get("candidates"))[pick]["doi"]
         except (KeyError, IndexError, TypeError):
             raise KeyError(f"no candidate {pick} on {ref}")
     elif own_work:
         cite = "This work"
     elif doi is None and cite is None:
-        doi = inf.get("doi")
-        if doi and not inf.get("grounded"):
+        doi = _text(inf.get("doi")) or None
+        if doi and not _grounded(inf):
             raise NotGrounded("that DOI was only guessed; name it explicitly to accept it")
 
     # Controller Ruling 4. cmd_confirm has TWO guards; Ruling 1 removed only the
@@ -313,13 +353,16 @@ def confirm(
     # grounded) and falls through to record_for(None, None, None) -- filing an
     # uncited record while _clear_staged deletes the pending.json holding the
     # candidates, the inference kind, and the error field. Irreversible.
-    if doi is None and cite is None:
+    # Tested for TEXT, not for None: an empty or blank string (`--doi ""`, a
+    # picked candidate whose DOI is "", an inference that wrote "") is no more
+    # a citation than None is, and `is None` let every one of them through.
+    if not _said(doi) and not _said(cite):
         raise ValueError("nothing to confirm with: pass doi=, pick=, cite=, or own_work=True")
 
     detail = {
-        "clipboard_capture": raw.get("capture", {}),
-        "inference_kind": inf.get("kind", ""),
-        "doi_evidence": inf.get("doi_evidence", ""),
+        "clipboard_capture": _obj(raw.get("capture")),
+        "inference_kind": _text(inf.get("kind")),
+        "doi_evidence": _text(inf.get("doi_evidence")),
     }
     # I1: this is the slow part -- `record_for` reaches CrossRef for anything
     # with a DOI. It reads no shared state and writes none, so it runs before
@@ -349,6 +392,11 @@ def confirm(
     return ConfirmResult(record=rec, path=dest)
 
 
+def _said(value) -> bool:
+    """True when a selector carries text: None, "" and blanks do not."""
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _item_for(ref: str):
     for it in pending_items():
         if it.ref == ref:
@@ -371,8 +419,23 @@ def _clear_staged(png: Path, dest: Path) -> None:
         p = Path(str(png)[:-4] + suffix)
         if p.exists():
             p.unlink()
-    if png.exists() and png != dest:
+    if png.exists() and not _same_file(png, dest):
         png.unlink()
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Whether two names are one file, as the filesystem sees it.
+
+    Comparing the spellings missed a relative `out` naming the staged PNG,
+    which `_clear_staged` then deleted just after filing it; `resolve()`
+    misses a hard link, or another case on a case-insensitive disk (WSL's
+    /mnt/c). Either name missing: they are one file only if they resolve
+    to one path.
+    """
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return Path(a).resolve() == Path(b).resolve()
 
 
 def _confirm_filed(item, *, doi, pick=None, cite=None, own_work=False, adapted_from, note):
@@ -393,7 +456,7 @@ def _confirm_filed(item, *, doi, pick=None, cite=None, own_work=False, adapted_f
             raise KeyError(f"no candidate {pick} on {item.ref}")
     elif own_work:
         cite = "This work"
-    if not doi and not cite:
+    if not _said(doi) and not _said(cite):
         raise ValueError("a filed capture needs doi=, pick=, cite=, or own_work=True")
     target = store.get(item.ref.split(":", 1)[1])
     if target is None:
@@ -430,11 +493,28 @@ def thumbnail(ref: str, max_px: int = 480) -> tuple[bytes, str]:
     backing it is gone from the library.
     """
     src = _resolve_ref_to_path(ref)
-    im = Image.open(src)
-    im.thumbnail((max_px, max_px))
-    buf = io.BytesIO()
-    im.convert("RGB").save(buf, format="PNG")
+    # Closed on the way out: Pillow keeps a multi-frame file (an animated
+    # GIF, a TIFF stack) open after loading, once per preview request.
+    with Image.open(src) as im:
+        im.thumbnail((max_px, max_px))
+        buf = io.BytesIO()
+        _on_white(im).save(buf, format="PNG")
     return buf.getvalue(), "image/png"
+
+
+def _on_white(im: Image.Image) -> Image.Image:
+    """The image as RGB, its transparent pixels laid over white.
+
+    `convert("RGB")` alone drops alpha and keeps the colour under it, which
+    for a transparent background is usually black: a black-on-clear plot
+    (matplotlib's `transparent=True`) previewed as a black square.
+    """
+    if im.mode not in ("RGBA", "LA", "PA") and "transparency" not in im.info:
+        return im.convert("RGB")
+    rgba = im.convert("RGBA")
+    flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+    flat.alpha_composite(rgba)
+    return flat.convert("RGB")
 
 
 def _resolve_ref_to_path(ref: str) -> Path:
@@ -478,7 +558,10 @@ def _resolve_ref_to_path(ref: str) -> Path:
             #
             # The path comes from our own manifest, not from the request: the
             # caller supplies only a sha256, so this cannot be steered.
-            original = (rec.source_detail or {}).get("original_file")
+            # `_text`: `source_detail` is free-form, and `Path()` of a list or
+            # a number raised TypeError out of this handler, in place of the
+            # LibraryFileMissing a caller is promised.
+            original = _text((rec.source_detail or {}).get("original_file"))
             if original and Path(original).is_file():
                 return Path(original)
             raise
@@ -505,10 +588,21 @@ def _library_path_for(sha: str) -> Path:
         for sidecar in sorted(store.LIBRARY.glob("*" + suffix)):
             try:
                 data = json.loads(sidecar.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
+                # RecursionError: JSON nested deeper than the C stack holds is
+                # as unreadable as JSON that does not parse; how deep that is
+                # depends on the stack rlimit, so it is not a size to check.
                 continue
-            if data.get("sha256") == sha:
-                return Path(str(sidecar)[: -len(suffix)])
+            # A sidecar is an answer only if it is a record (JSON that parses
+            # to something else is as unreadable as JSON that does not) of a
+            # file that is still there: one left behind by a deleted image
+            # named a path Image.open() then failed on, and hid any other
+            # copy of the same figure further down the library.
+            if not isinstance(data, dict) or data.get("sha256") != sha:
+                continue
+            image = Path(str(sidecar)[: -len(suffix)])
+            if image.is_file():
+                return image
     raise LibraryFileMissing(
         f"manifest has a record for sha256={sha!r} but no library file carries it"
     )
@@ -660,7 +754,7 @@ def apply(path, out=None, force: bool = False, **opts) -> dict:
     opts.pop("allow_unconfirmed", None)  # no UI path to it, ever
     out = out or _default_out(path)
     out_path, in_path = Path(out), Path(path)
-    if out_path.resolve() == in_path.resolve():
+    if _same_file(out_path, in_path):
         raise ValueError("apply refuses to overwrite its input")
     if out_path.suffix.lower() != in_path.suffix.lower():
         raise ValueError(

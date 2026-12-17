@@ -630,13 +630,9 @@ def test_enrich_pending_json_round_trips_through_list_pending(tmp_path, monkeypa
 # ------------------------------------------------------------ manifest -> pending queue
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AttributeError,
-    reason="service.pending_items calls .get/.strip on source_detail values that "
-    "Record.from_dict accepts unchecked, so one manifest line whose clipboard_capture "
-    "is not an object raises AttributeError and hides every pending capture",
-)
+# Was a strict xfail until the fix landed: service.pending_items called .get/.strip on
+# source_detail values that Record.from_dict accepts unchecked, so one manifest line whose
+# clipboard_capture is not an object raised AttributeError and hid every pending capture
 def test_pending_items_survives_a_manifest_record_with_a_non_object_capture(home):
     """`Record.context_line` was fixed for exactly this shape (issue #11:
     `source_detail` is free-form, so its values are only what each reader

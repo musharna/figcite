@@ -8,6 +8,88 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **An empty DOI or citation no longer files a capture uncited.**
+  `figcite confirm` (and the web UI's Confirm) refuses a capture it has
+  nothing to cite with, because filing it deletes the capture's list of
+  candidate DOIs. An empty or blank `--doi ""` or `--cite ""`, a picked
+  candidate whose DOI was empty, or an inferred DOI recorded as empty got
+  past that check: the capture was filed with no citation and its
+  candidates were lost. These are now refused with the same message, and
+  a citation of only spaces no longer marks a filed capture as confirmed.
+- **One malformed capture no longer empties the pending queue.** A filed
+  record or staged capture holding a value of the wrong type where figcite
+  expected a capture size, a list of candidate DOIs or an evidence string
+  made `figcite pending`, `figcite confirm` and the web UI's queue fail for
+  every capture. Such a value now reads as missing for that capture alone.
+  A staged capture whose `grounded` flag is anything but JSON `true` (the
+  string `"false"`, say) is treated as a guess, as it should be, instead of
+  as evidence that `figcite confirm N` would accept without a DOI.
+- **A stray file in the library no longer breaks figure previews.** A
+  `.figcite.json` file in the library that held a JSON list, number or
+  `null` made the web UI's preview, `figcite whereis` and `figcite
+  duplicates` fail for every filed figure whose file name sorts after it.
+  And a `.figcite.json` left behind after its image was deleted was taken
+  as the figure's file: its preview failed with a server error instead of
+  "this figure's file is gone", and another copy of the same figure in the
+  library, or a registered figure's original file, was never found.
+  A registered figure whose recorded original file name was not text
+  (a list or a number) failed its preview the same way, and so did a
+  `.figcite.json` nested tens of thousands of brackets deep.
+- **`figcite ui` no longer holds files open after answering.** Each preview
+  of an animated GIF or multi-page TIFF left that file open, and each
+  "Where is this from?" lookup left the corpus index open, until Python's
+  garbage collector happened to close them. Both are now closed when the
+  request is answered.
+- **A figure with a transparent background previews on white.** The web
+  UI's previews dropped transparency and kept the colour underneath, which
+  is usually black, so a black plot saved with a transparent background
+  (matplotlib's `transparent=True`) showed as a solid black square.
+- **Dismissed captures are listed oldest first.** `figcite pending` listed
+  captures dismissed as not attributable (`d0`, `d1`, ...) in an order set
+  by their content hash, so the one just dismissed could be anywhere in the
+  list. They are now in capture order, newest last, as documented. The
+  `dN` numbers of existing dismissals change once; run `figcite pending`
+  before `figcite dismiss --undo dN`.
+- **`apply` and `confirm` recognise one file under two names.**
+  `figcite apply talk.pptx -o TALK.pptx --force` on a Windows drive under
+  WSL (where file names ignore case), or with `-o` naming a hard link to
+  the input, rewrote the input, which `apply` promises never to do; it is
+  now refused. And `figcite confirm N -o clip-....png`, given a relative
+  name for the capture's own file, deleted the image it had just filed.
+- **A browser tab whose title holds a spaced dash no longer grounds on a
+  different paper.** For "Deep learning – a primer - Nature Methods" the
+  Zotero lookup cut at the first dash, so the paper's own title was never
+  tried and "Deep learning", a different paper's exact title, was. The site
+  name is now cut at the last separator.
+- **An entry in Zotero's DOI field that is not a DOI is no longer cited as
+  one.** "n/a", "PMID: 123" or "doi.org/10.1038/x" became the item's DOI,
+  and an exact title match grounded on it. Only a DOI is taken from the
+  field now (the one inside "doi.org/..." or "DOI 10..."); a field with
+  none falls back to the item's URL, as an empty one did. A snapshot synced
+  before this keeps the old values until its next refresh
+  (`figcite zotero sync` forces one).
+- **A title in capitals matches the same title in your Zotero library.**
+  "GRÖSSE DER DACHSE" did not match "Größe der Dachse", nor "KIRMIZI"
+  "Kırmızı", because the comparison lowered case rather than folding it.
+- **`figcite zotero sync` no longer fails on one odd title, and no longer
+  damages the last good snapshot when it does fail.** A title holding a
+  lone surrogate made every sync fail and left the snapshot empty; a sync
+  that failed while writing (a full disk) left it cut short. The snapshot is
+  now written whole or not at all.
+- **A network that answers the Zotero API with its own page is reported as
+  unreachable.** A proxy's HTML block page raised an error out of the
+  Zotero lookup, and an empty JSON object was saved as an empty library,
+  replacing the last good snapshot; both now read "Zotero unreachable" and
+  keep the snapshot.
+- **A hand-edited Zotero config of the wrong shape reads as "not
+  configured".** A config holding a list, or a number where the library
+  type belongs, raised an AttributeError from `figcite zotero status` and
+  the clipboard lookup; it now names the field. A numeric `library_id` is
+  still read. And `figcite zotero configure` writes the new key into a new
+  private file and swaps it in, so the key is never in a world-readable file
+  (over an existing loose config it was, until the write finished), and a
+  save that fails partway (a full disk) leaves the working config in place
+  rather than one that no longer parses.
 - **A CrossRef reply asking figcite to wait "nan" seconds no longer fails
   the lookup.** A `Retry-After: nan` header on a rate-limited reply made
   every lookup behind it fail with "Invalid value NaN (not a number)". It

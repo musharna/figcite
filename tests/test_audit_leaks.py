@@ -224,10 +224,8 @@ def test_mplhook_savefig_closes_the_figure_it_hashes(tmp_path, monkeypatch):
     assert naming(leaked, out) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.thumbnail never closes the Image it opens; an animated GIF stays open",
-)
+# Was a strict xfail until the fix landed: service.thumbnail never closes the Image it opens; an
+# animated GIF stays open
 def test_thumbnail_closes_the_image_on_success(tmp_path, monkeypatch):
     still = png(tmp_path / "still.png")
     anim = gif(tmp_path / "anim.gif")
@@ -251,10 +249,8 @@ def test_thumbnail_closes_the_image_on_success(tmp_path, monkeypatch):
 
 
 @needs_proc
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.thumbnail leaves a truncated image's file open while its OSError is held",
-)
+# Was a strict xfail until the fix landed: service.thumbnail leaves a truncated image's file open
+# while its OSError is held
 def test_thumbnail_of_a_truncated_image_does_not_hold_the_file(tmp_path, monkeypatch):
     good = png(tmp_path / "good.png")
     whole = good.read_bytes()
