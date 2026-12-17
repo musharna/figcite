@@ -360,11 +360,6 @@ def _assert_logged(log: Path) -> None:
     assert lines[1] == "stub ran: watch --hours 2"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="autostart.vbs_source writes the log path and launcher path into a "
-    "bash -lc command unquoted, so a data dir with a space never starts the watcher",
-)
 def test_the_launcher_command_survives_a_path_with_a_space(monkeypatch, tmp_path):
     """`FIGCITE_HOME=/mnt/c/Users/Jane Doe/figcite` is the ordinary way to
     keep the library beside a Windows profile, and Windows user names hold
