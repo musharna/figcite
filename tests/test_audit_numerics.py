@@ -483,12 +483,6 @@ def _after_one_429(monkeypatch, retry_after: str) -> tuple[int, list[float], int
     return r.status_code, clock.naps, len(sent)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="crossref.throttled_get: float('nan') parses, min(max(nan, 1.0), 15.0) is "
-    "nan, and time.sleep(nan) raises; fetch_work reports a failed lookup instead of retrying",
-)
 def test_retry_after_is_clamped_to_one_to_fifteen_seconds_whatever_it_says(monkeypatch):
     # Positive controls: in range, above, below, and not a number of seconds at all.
     assert _after_one_429(monkeypatch, "3") == (200, [3.0], 2)

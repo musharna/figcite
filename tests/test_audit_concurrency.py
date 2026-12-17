@@ -483,14 +483,6 @@ def test_a_filed_capture_confirmed_twice_at_once_is_confirmed_once(world, monkey
 # ------------------------------------------------- CrossRef, shared by threads
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "crossref.throttled_get reads and writes _last_call without a lock, so "
-        "concurrent callers all see the same last call and fire together, "
-        "breaking the one-request-per-interval limit"
-    ),
-)
 def test_concurrent_crossref_requests_are_spaced_by_the_interval(monkeypatch):
     """CrossRef allows one request per second; `throttled_get` spaces them.
 

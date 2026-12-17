@@ -103,14 +103,6 @@ class _Clock:
         self.now += seconds
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "crossref.throttled_get advances the module-global _last_call only "
-        "when requests.get returns, so a request that raises leaves the "
-        "throttle at the call before it and the next request goes out at once"
-    ),
-)
 def test_a_request_that_raises_still_sets_the_next_requests_distance(monkeypatch):
     clock = _Clock()
     monkeypatch.setattr(C, "time", clock)
@@ -143,14 +135,6 @@ def test_a_request_that_raises_still_sets_the_next_requests_distance(monkeypatch
     assert clock.naps == [1.05, 1.05]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "crossref.throttled_get reads and writes the module-global _last_call "
-        "with no lock, so two threads (two /api/confirm requests on the "
-        "threaded web server) both see the old time and request at once"
-    ),
-)
 def test_two_threads_do_not_both_pass_the_crossref_throttle_at_once(monkeypatch):
     monkeypatch.setattr(C, "_last_call", 0.0)
     monkeypatch.setattr(C, "_MIN_INTERVAL", 1.05)
