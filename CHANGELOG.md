@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A Zotero-style PDF name with whitespace before `.pdf` still yields its
+  title.** The file-name pattern ended in `$`, which skips exactly one
+  trailing newline, so `Harris - 2020 - Title\n.pdf` was cut to `Title` but
+  `Harris - 2020 - Title\n\n.pdf` was searched whole. The stem is now
+  stripped after the extension is removed and the pattern ends in `\Z`. The
+  tab-title tail pattern also ends in `\Z`; its input is always stripped, so
+  its results do not change.
 - **`figcite confirm` and `dismiss` act only on a label `figcite pending`
   printed.** A label was read as any integer and used as a list index, so
   `figcite dismiss -1` (or `m-1`, or `confirm -1`) acted on the last capture
