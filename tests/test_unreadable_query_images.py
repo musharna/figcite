@@ -155,6 +155,7 @@ def one_figure_corpus(tmp_path, monkeypatch):
     corpus.upsert(conn, _row(dhash=provenance.dhash_bytes(blob)))
     conn.commit()
     assert corpus.all_rows(conn), "the fixture must leave a non-empty corpus"
+    conn.close()
 
     # Open tabs are a garnish on the answer and reading them shells out to
     # PowerShell, which conftest blocks in a non-live test. Stubbed so the
