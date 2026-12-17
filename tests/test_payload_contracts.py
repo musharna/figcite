@@ -21,6 +21,7 @@ or stops reading a field, this file changes with it and no one edits it.
 from __future__ import annotations
 
 import re
+import sqlite3
 
 import pytest
 from PIL import Image
@@ -52,7 +53,7 @@ def test_the_derivation_still_matches_the_page():
 
 
 def _whereis(monkeypatch, tmp_path, verdict, rows=()):
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: list(rows) or [object()])
     monkeypatch.setattr(match, "by_dhash", lambda b, r: verdict)
     monkeypatch.setattr(match, "by_orb", lambda b, r, root, descriptor_dir=None: verdict)
@@ -135,7 +136,7 @@ def test_an_empty_corpus_returns_the_same_shape_as_every_other_verdict(tmp_path,
     nothing at all, on the one route where the user most needs to be told
     what to do next (`run figcite corpus build`).
     """
-    monkeypatch.setattr(corpus, "connect", lambda: None)
+    monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [])
     monkeypatch.setattr(session_tabs, "tab_candidates", lambda path=None: [])
     q = tmp_path / "empty.png"
