@@ -16,8 +16,9 @@ exception the bug raises (`raises=`). So a positive control that stops
 holding, or setup that breaks, is a hard failure, never the expected one.
 
 Two bugs this audit found were fixed on master while it was in review (the
-fall-back library name, 291682f; a PDF name holding `[`, febda83). Their
-tests stay here as regression tests, with no marker.
+fall-back library name, 291682f; a PDF name holding `[`, febda83), and a
+third by #123 (the autostart log path with a space, e2896dd). Their tests
+stay here as regression tests, with no marker.
 
 Nothing here touches the network, PowerShell or any GUI. Where figcite talks
 to another process (`find`, `bash`, `powershell.exe`, a Python interpreter
@@ -479,14 +480,11 @@ def _stub_launcher(tmp_path: Path) -> Path:
     return stub
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="autostart.vbs_source puts the log path into the bash command unquoted, so a "
-    "data folder with a space (a Windows folder under /mnt/c) splits the redirect",
-)
 def test_the_autostart_command_logs_to_a_data_folder_whose_path_has_a_space(tmp_path, monkeypatch):
-    """Runs the generated command line in the real bash."""
+    """Runs the generated command line in the real bash. autostart.vbs_source
+    put the log path into the bash command unquoted, so a data folder with a
+    space (a Windows folder under /mnt/c) split the redirect. Found by this
+    audit, fixed by #123 (e2896dd)."""
     stub = _stub_launcher(tmp_path)
     monkeypatch.setattr(autostart, "_launcher", lambda: str(stub))
     monkeypatch.setattr(autostart, "wsl_to_win", lambda p: str(p))
