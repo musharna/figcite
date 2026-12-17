@@ -8,6 +8,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A Zotero-style PDF name with whitespace before `.pdf` still yields its
+  title.** The file-name pattern ended in `$`, which skips exactly one
+  trailing newline, so `Harris - 2020 - Title\n.pdf` was cut to `Title` but
+  `Harris - 2020 - Title\n\n.pdf` was searched whole. The stem is now
+  stripped after the extension is removed and the pattern ends in `\Z`. The
+  tab-title tail pattern also ends in `\Z`; its input is always stripped, so
+  its results do not change.
 - **Filing a figure never replaces one already in the library.** A library
   file is named by DOI or citation and the capture time to the second, so
   two figures from one paper filed within the same second (a `figcite tag`
