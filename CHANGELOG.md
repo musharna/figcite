@@ -21,6 +21,216 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   is now an error. An install whose log folder cannot be made no longer
   leaves a launcher behind, and `uninstall` still stops the watcher when
   the launcher was already gone.
+- **A Zotero-style PDF name with whitespace before `.pdf` still yields its
+  title.** The file-name pattern ended in `$`, which skips exactly one
+  trailing newline, so `Harris - 2020 - Title\n.pdf` was cut to `Title` but
+  `Harris - 2020 - Title\n\n.pdf` was searched whole. The stem is now
+  stripped after the extension is removed and the pattern ends in `\Z`. The
+  tab-title tail pattern also ends in `\Z`; its input is always stripped, so
+  its results do not change.
+- **Filing a figure never replaces one already in the library.** A library
+  file is named by DOI or citation and the capture time to the second, so
+  two figures from one paper filed within the same second (a `figcite tag`
+  loop, two quick Confirms in `figcite ui`), or an hour apart across a
+  daylight-saving fall-back, got the same name, and the second was written
+  over the first while the manifest kept both records. A name already taken
+  now gets `-2`, `-3`, ... before the extension; a lone filing keeps the name
+  it always had. And a `tag`, `grab` or `confirm` that failed after writing
+  the image (the manifest could not be written) no longer leaves that image
+  and its sidecar in the library with no record behind them. `-o` still
+  writes exactly where it is told.
+- **A figure filed after an unfinished manifest line is no longer lost.**
+  The manifest holds one record per line. When its last line had no
+  newline (a write cut short by a crash, a full disk or a killed process,
+  or a hand edit saved by an editor that drops the final newline), the next
+  figure filed was written onto the end of that line, where neither could
+  be read back: the figure was reported filed and then never found by
+  `figcite audit`, `apply` or the UI, and the record before it went with
+  it. figcite now ends such a line before it adds the next record, so at
+  most the unfinished half of a record is lost.
+- **`figcite bib` keeps every entry when 27 or more works share a cite
+  key.** Keys are first author plus year, with a, b, c ... added to tell
+  works apart, and the 27th suffix after `z` was `{`. BibTeX counts that
+  brace, so the entry ran on into the next one and the file lost an entry
+  while looking whole. It bit most often on works CrossRef lists with no
+  author and no year (all `anonnd`). Suffixes now go on `aa`, `ab`, ...; the
+  first 26 are unchanged.
+- **One record's stray brace no longer costs `figcite bib` another entry.**
+  BibTeX finds where an entry ends by counting braces, and counts `\{` too,
+  so a title, journal or author with a `{` or `}` that has no partner (or a
+  DOI or url with one, which were written as they are) ended its entry on
+  the next one, or ran it to the end of the file: ghostcite then checked a
+  merged entry carrying one work's key with another's DOI. A lone brace is
+  now written as `\textbraceleft{}` / `\textbraceright{}` in text and as
+  `%7B` / `%7D` in a DOI or url; braces that pair are written as before.
+- **A group author whose name holds the word "and" stays one author in
+  `figcite bib`.** BibTeX splits an author list at every free-standing
+  `and`, so a name CrossRef gives as one group author, such as Tabula Muris's
+  "Logistical coordination and management", became two authors, and when it
+  was the first author ghostcite compared the wrong surname. That word is now
+  braced (`{and}`); no other name is changed.
+- **A work several figures came from carries a retraction any of them
+  recorded.** `figcite bib` writes one entry per work, and wrote it from
+  whichever figure came first, so if that figure was captured before
+  CrossRef flagged the work and a later one after, the RETRACTED note was
+  left out, or not, depending on the order of the slides. Likewise, with
+  `--include-unconfirmed`, a work one figure had been confirmed for was
+  labelled "UNCONFIRMED figure-to-DOI link" when an unconfirmed figure of it
+  came first. Both are now decided by all of the work's figures.
+- **One odd tab in Firefox's session store no longer hides every open tab.**
+  The open-tab reader trusted the shape of each window, tab and entry, so a
+  single tab that was not an object, had an `index` that was not a number,
+  or held a `url` that was not text (or one Python's URL parser refuses,
+  such as an unbalanced `[` in the host) made the whole read fail: "Where
+  is" showed no open tabs at all, and a snip taken with a screenshot tool
+  reported the session store as unreadable. That tab is now skipped and the
+  rest are offered. A paper open in two tabs whose addresses spell its DOI
+  in different case is offered once, as one paper. And a session store cut
+  off inside its header or a compressed sequence is refused with a
+  ValueError naming where it ends, as every other corrupt store already
+  was, instead of a raw IndexError or struct.error.
+- **`figcite grab --image-index` on a rotated page crops the image.** On a
+  page set sideways (`/Rotate` 90, 180 or 270, as a landscape figure or
+  table in a portrait paper often is), the crop rendered whatever lay at the
+  image's unrotated coordinates, usually blank page, and filed it under the
+  paper's DOI as the figure. The image's position is now turned with the
+  page, and the `rect_points` recorded with the crop are the ones `--rect`
+  would need to reproduce it.
+- **`figcite grab --image-index` names an image that lies off the page.**
+  Cropping an image drawn wholly outside the visible page (some producers
+  leave them there, and `figcite images` lists them) failed with MuPDF's
+  "Invalid bandwriter header dimensions/setup". It now says "image N at
+  [...] lies outside page P", as an off-page `--rect` already did. An image
+  that only overhangs the page still crops to the part on it.
+- **A DOI in a PDF's `/doi` Info entry is found.** `figcite grab` and a
+  snip from a PDF reader looked for a `doi` metadata field first, but
+  PyMuPDF shows only the standard Info fields, so a `/doi` entry (Elsevier
+  writes one) was never read: such a paper's DOI came from the XMP packet or
+  page text, or, when the first page cites another paper's DOI, was that
+  paper's. It is now read, and reported as found in "pdf metadata field
+  'doi'".
+- **`fig.savefig("panel_a")` is filed under the name matplotlib wrote.**
+  matplotlib saves a name with no suffix in its default format and appends
+  it (`panel_a.png`), and an explicit `format=` wins over the suffix.
+  `figcite.mplhook` judged by the suffix of the name it was given, so with
+  `install()` active `fig.savefig("panel_a")` and
+  `fig.savefig("raw", format="png")` wrote a PNG that was never filed, with
+  no warning; `fig.savefig("a.png", format="pdf")` wrote a correct PDF and
+  then raised RegistrationError; and `mplhook.savefig(fig, "out")` wrote
+  `out.png` and then failed with FileNotFoundError. Each now files (or, for
+  a vector format, passes through) the file matplotlib actually wrote.
+- **`figcite.mplhook.install()` is safe to call from several threads.** Two
+  installs racing could store the patch as "the original" savefig, after
+  which every `fig.savefig` recursed until RecursionError; and a save
+  running while another thread called `uninstall()` raised and wrote
+  nothing. Both now save normally. The `savefig()` helper also closes the
+  figure it hashes instead of leaving the handle open until garbage
+  collection.
+- **`figcite ui --port 80` serves its own page.** A browser leaves the
+  default port out of the address it sends, and figcite took a request for
+  `127.0.0.1` with no port for a forged one: the page and every button
+  answered 403 "unrecognized Host". On port 80 the name without a port is
+  now accepted, from the browser's address bar and from the page's own
+  requests; on every other port it is refused as before.
+- **`figcite ui` checks the type of every field a request sends.** A flag
+  sent as text was read by whether it was empty: `"force": "false"` to the
+  apply route overwrote an existing output file, and `"own_work": "false"`
+  to the confirm route filed someone else's figure as your own work.
+  `"pick": true` filed the second candidate. A flag must now be `true` or
+  `false`, `pick` a whole number and every other field a string (or `null`
+  where a field is optional); anything else is refused, naming the field.
+  The web page always sent the right types, so it works as before.
+- **One malformed pending file no longer breaks `figcite pending` and the
+  UI.** A staged `.pending.json` holding valid JSON of the wrong shape (a
+  list, `null`, a record without its `png`) made `figcite pending` and every
+  card in `figcite ui` fail, for every capture. It is now read as the
+  unreadable file it is, and its capture is listed as unenriched beside the
+  others.
+- **One odd sidecar in the library no longer stops the clipboard watcher.**
+  Copying an already-filed figure again makes `figcite watch` search the
+  library's sidecars for it. A sidecar whose `clipboard_capture` was null or
+  not an object, or a figure deleted while the search ran, raised out of the
+  watcher and ended it, so nothing copied afterwards was filed. Such a
+  sidecar is now passed over and the search goes on.
+- **A browser tab title with a long run of blanks no longer stalls the
+  watcher.** Trimming the browser's name off a tab title took time growing
+  with the square of the longest run of spaces in it: about 4 s for 20,000
+  no-break spaces, on every snip taken from that tab. It is now linear and
+  gives the same result.
+- **A PDF whose file name holds square brackets is found on disk.** When a
+  snip's window title named a PDF such as "Smith [2019] review.pdf", the
+  search for that file read the brackets as a pattern, so the file was never
+  found, its DOI was never read, and the capture was filed as "no such file
+  was found on disk". A name holding a Unicode line or paragraph separator
+  was missed the same way. Both are now found.
+- **`figcite confirm` and `dismiss` act only on a label `figcite pending`
+  printed.** A label was read as any integer and used as a list index, so
+  `figcite dismiss -1` (or `m-1`, or `confirm -1`) acted on the last capture
+  in the queue and reported success, and `+1`, ` 1` or `1_0` named a capture
+  under a label no listing shows. Those are now refused as "no pending item",
+  exit 2, as a number past the end of the queue already was. `m01` still
+  names `m1`.
+- **`figcite confirm --pick -1` no longer files the last candidate.** The
+  candidate number went to the service unchecked and indexed its list from
+  the end, so a negative pick filed a confirmed citation to a candidate the
+  user had not chosen. It is now refused as "no candidate -1 on ...", exit 2.
+- **`figcite grab --rect` with a part that is not a number says what it
+  wants.** `--rect 1,2,3,x` exited 1 with Python's "could not convert string
+  to float", where `--rect 1,2,3` exits 2 with "--rect wants x0,y0,x1,y1".
+  Both now get the second answer.
+- **`figcite audit deck.pptx` no longer labels a picture `None`.** A
+  picture whose record has no short citation and no DOI (a clipboard capture
+  filed with its context only) printed `UNC None`. The row now names the
+  capture's context, or "(context only)", as the PDF route already did.
+- **`figcite corpus build` asks about each paper once.** A DOI held by
+  several Zotero items (one paper saved twice, or its DOI written in another
+  case) was handed to the build once per item, so the paper's figures were
+  downloaded again for each, it was counted again in the tally and against
+  `--limit`, and "N DOI(s) in your library" counted items.
+- **A caption for a figure inside a moved or resized group sits under the
+  figure.** A picture in a PowerPoint group stores its position in the
+  group's own coordinates, and moving or resizing the group changes only
+  the group's. `apply` read the picture's own numbers as slide positions,
+  so its caption went where the figure had been before the group was moved,
+  at the figure's unscaled width; and `audit` reported the unscaled size,
+  so a figure shrunk below `--min-inches` inside a group was still counted
+  as substantive (and a figure enlarged past it, as decorative). Both now
+  use the position and size the figure is shown at.
+- **Re-running `apply` replaces a caption you grouped with its figure.**
+  `apply` removes the captions an earlier run wrote, so a re-run does not
+  stack a second copy, but it looked for them only at the top of each
+  slide. A caption grouped with its figure (select both, Ctrl+G) survived,
+  and the figure carried two captions, the old one still saying whatever
+  the record said last time.
+- **A source you confirmed is credited whichever slide comes first.** When
+  a deck showed two figures from one paper, one confirmed and one matched
+  only perceptually (a recompressed copy is always reported unconfirmed),
+  the credits entry was written from whichever came first. With the
+  unconfirmed one first, the entry read "SOURCE UNCONFIRMED" while the
+  confirmed figure's caption printed the citation under the same number.
+  The entry now prints the citation once any figure of that source is
+  confirmed; each figure's own caption still says what is known of it.
+- **One DOI spelled in two letter cases is one credits entry.** DOIs are
+  case-insensitive, and CrossRef returns some in upper case while a DOI
+  typed into `figcite tag --doi` is often lower case, so two figures of one
+  paper got two numbered entries on the credits slide. `figcite bib`
+  already treated them as one work; `apply` now does too.
+- **`figcite apply --manifest` creates the manifest's directory.** The
+  cited deck's directory was created if missing, but the manifest's was
+  not, so `--manifest build/credits/talk` on a fresh checkout failed with
+  "No such file or directory" after the deck had already been written.
+- **The credits slide of a very small deck is a valid file.** On a slide
+  narrower than 1.2 in or shorter than 2.1 in, the credits slide's title
+  and body were written with a negative width or height, which the
+  PowerPoint file format does not allow. They are now never smaller than
+  zero.
+- **One picture with unwritable text no longer fails `apply`'s manifest.**
+  A record read from a picture's embedded metadata can hold a character
+  UTF-8 cannot encode (a lone surrogate, which is also how Python spells a
+  file name that is not UTF-8). The cited deck was saved, then writing the
+  manifest failed with a UnicodeEncodeError and left the `.json` cut off.
+  Such a character is now written as a `\udcff`-style escape, which the
+  JSON reads back as the same character.
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
