@@ -163,7 +163,7 @@ _PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
 _WS = re.compile(r"\s+")
 # Zotero's own attachment naming: "Harris et al. - 2020 - Array programming.pdf"
 _ZOTERO_FILENAME = re.compile(
-    r"^(?P<who>.{2,80}?)\s+-\s+(?P<year>(19|20)\d{2})\s+-\s+(?P<title>.+)$"
+    r"^(?P<who>.{2,80}?)\s+-\s+(?P<year>(19|20)\d{2})\s+-\s+(?P<title>.+)\Z"
 )
 
 
@@ -192,7 +192,7 @@ def normalize_title(s: str) -> str:
 # A colon is deliberately NOT a separator here: journal titles use ":" for
 # subtitles far more often than browsers use it for site names, so splitting on
 # it would trim real title text. Browsers use the pipe and dash family.
-_TAB_TAIL = re.compile(r"^(?P<head>.+?)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})$")
+_TAB_TAIL = re.compile(r"^(?P<head>.+?)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})\Z")
 # Long enough for the real journal names -- "Proceedings of the National Academy
 # of Sciences" is seven words, and a five-word cap silently dropped it. The
 # exact-and-unique requirement is what keeps the bar high, not this number: a
@@ -255,7 +255,9 @@ def title_from_pdf_name(name: str) -> str:
     whole filename matches nothing, because no title contains its own author
     list; the title alone is what the library can be searched by.
     """
-    stem = re.sub(r"\.pdf$", "", (name or "").strip(), flags=re.I)
+    # Stripped again after the extension goes: whitespace before ".pdf" (a
+    # newline included) is not part of the title, and `\Z` does not skip it.
+    stem = re.sub(r"\.pdf$", "", (name or "").strip(), flags=re.I).strip()
     m = _ZOTERO_FILENAME.match(stem)
     return (m.group("title") if m else stem).strip()
 

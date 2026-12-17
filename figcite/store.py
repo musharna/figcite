@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Iterator, Optional
 
-from .provenance import Record, embed, hamming
+from .provenance import Record, hamming
 
 DATA_DIR = Path(os.environ.get("FIGCITE_HOME", Path.home() / ".local" / "share" / "figcite"))
 MANIFEST = DATA_DIR / "manifest.jsonl"
@@ -21,12 +21,33 @@ def _ensure() -> None:
     LIBRARY.mkdir(parents=True, exist_ok=True)
 
 
+def _ends_mid_line() -> bool:
+    """Whether the manifest's last line has no newline yet.
+
+    A write cut short (a crash, a full disk, a killed process) or a hand edit
+    saved without a final newline leaves one, and appending straight after
+    it glued the next record onto that line, where `iter_records` could not
+    parse either, so the record just filed was dropped without a word.
+    """
+    try:
+        with open(MANIFEST, "rb") as fh:
+            if fh.seek(0, os.SEEK_END) == 0:
+                return False
+            fh.seek(-1, os.SEEK_END)
+            return fh.read(1) != b"\n"
+    except FileNotFoundError:
+        return False
+
+
 def put(rec: Record) -> None:
     if not rec.sha256:
         raise ValueError("refusing to store a record with no sha256")
     _ensure()
+    # Ending an unfinished last line costs only that line, which was never
+    # a whole record unless it parses on its own, and then it still does.
+    line = ("\n" if _ends_mid_line() else "") + rec.to_json() + "\n"
     with open(MANIFEST, "a", encoding="utf-8") as fh:
-        fh.write(rec.to_json() + "\n")
+        fh.write(line)
 
 
 def iter_records() -> Iterator[Record]:
@@ -90,24 +111,16 @@ def finalize_into_library(src, rec: Record, out=None) -> Path:
     """Embed the record into the image and register it. Returns the final path.
 
     Shared by `figcite tag/grab/confirm` and by the watcher's auto-confirm path
-    so there is exactly one definition of "tagged and filed".
+    so there is exactly one definition of "tagged and filed": that definition
+    is `_actions.finalize`, and this is it. This function used to hold its
+    own copy of the naming and filing code, and the copy kept a bug the
+    original had been fixed for: it returned the name it asked `embed` for,
+    while `embed` writes a WebP, GIF, TIFF or BMP as a PNG beside that name.
     """
-    import re as _re
-    from pathlib import Path as _P
+    # Imported here: `_actions` imports this module at its top.
+    from ._actions import finalize
 
-    src = _P(src)
-    _ensure()
-    if out:
-        dest = _P(out)
-    else:
-        base = _re.sub(r"[^A-Za-z0-9._-]+", "-", rec.doi or rec.short_cite or src.stem).strip("-")[
-            :60
-        ]
-        stamp = (rec.captured_local or "")[:19].replace(":", "").replace("-", "")
-        dest = LIBRARY / f"{base or 'image'}--{stamp or 'na'}{src.suffix.lower() or '.png'}"
-    rec2 = embed(src, dest, rec)
-    put(rec2)
-    return dest
+    return finalize(Path(src), rec, out)
 
 
 def register_existing(path, rec: Record) -> Record:

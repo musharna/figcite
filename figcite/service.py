@@ -702,8 +702,7 @@ def whereis(ref_or_path) -> dict:
         path = _resolve_ref_to_path(str(ref_or_path))
     blob = path.read_bytes()
 
-    conn = corpus.connect()
-    rows = corpus.all_rows(conn)
+    rows = corpus.read_all()
 
     verdict = match.by_dhash(blob, rows)
     # With nothing indexed there is no second opinion to seek, and running ORB

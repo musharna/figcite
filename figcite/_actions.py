@@ -16,18 +16,47 @@ from PIL import Image
 
 from . import store
 from .crossref import normalize_doi, record_from_doi
-from .provenance import Record, embed, now_stamps
+from .provenance import Record, embed, now_stamps, sidecar_path
 
 
 def slug(s: str, n: int = 60) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", s or "").strip("-")[:n] or "image"
 
 
-def library_dest(rec: Record, src: Path) -> Path:
+def library_dest(rec: Record, src: Path, n: int = 1) -> Path:
+    """The `n`th library name for `rec`: `n` above 1 is appended as `-<n>`.
+
+    The name alone is not unique (see `_claim_library_name`).
+    """
     store._ensure()
     base = slug(rec.doi or rec.short_cite or src.stem)
     stamp = (rec.captured_local or "")[:19].replace(":", "").replace("-", "")
-    return store.LIBRARY / f"{base}--{stamp or 'na'}{src.suffix.lower() or '.png'}"
+    again = f"-{n}" if n > 1 else ""
+    return store.LIBRARY / f"{base}--{stamp or 'na'}{again}{src.suffix.lower() or '.png'}"
+
+
+def _claim_library_name(rec: Record, src: Path) -> tuple[Path, Path]:
+    """A library name no file holds yet, claimed by creating it empty.
+
+    Returns `(dest, written)`: the name to hand `embed`, and the file embed
+    writes for it (the claimed one). `library_dest` names a file by DOI or
+    citation and the local clock to the second, so two figures from one paper
+    filed in the same second, or an hour apart across a daylight-saving
+    fall-back (the stamp drops the UTC offset), share a name, and the second
+    used to be written over the first while the manifest kept both records.
+    The claim is `O_CREAT | O_EXCL`, so two processes filing at once cannot
+    both get the same name; a name that is taken is skipped for `-2`, `-3`...
+    """
+    n = 1
+    while True:
+        dest = library_dest(rec, src, n)
+        written = _written_path(src, dest)
+        try:
+            os.close(os.open(written, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
+        except FileExistsError:
+            n += 1
+            continue
+        return dest, written
 
 
 def _written_path(src: Path, dest: Path) -> Path:
@@ -51,11 +80,28 @@ def _written_path(src: Path, dest: Path) -> Path:
 
 
 def finalize(src: Path, rec: Record, out: Optional[str]) -> Path:
-    dest = Path(out) if out else library_dest(rec, src)
-    # Read before `embed` runs: with `-o` naming the source, embed rewrites it.
-    written = _written_path(src, dest)
-    rec = embed(src, dest, rec)
-    store.put(rec)
+    """Write `src` with `rec` embedded, file `rec`, and return the written path.
+
+    With `out` the file goes exactly there, replacing what is there. Without
+    it the file goes into the library under a name no other file holds; if
+    writing or filing fails, the library file and sidecar this call made are
+    removed, so the library never holds an image the manifest has no record of.
+    """
+    if out:
+        dest = Path(out)
+        # Read before `embed` runs: with `-o` naming the source, embed rewrites it.
+        written = _written_path(src, dest)
+        rec = embed(src, dest, rec)
+        store.put(rec)
+        return written
+    dest, written = _claim_library_name(rec, src)
+    try:
+        rec = embed(src, dest, rec)
+        store.put(rec)
+    except BaseException:
+        written.unlink(missing_ok=True)
+        Path(sidecar_path(written)).unlink(missing_ok=True)
+        raise
     return written
 
 
