@@ -75,9 +75,6 @@ def test_a_config_that_is_not_an_object_is_not_configured(config, obj, kind):
 @pytest.mark.parametrize(
     "field, value, kind",
     [
-        ("library_type", 1, "int"),
-        ("library_type", ["group"], "list"),
-        ("library_type", True, "bool"),
         ("api_key", ["k"], "list"),
         ("api_key", {"k": 1}, "dict"),
         ("library_id", 1.5, "float"),
@@ -91,6 +88,22 @@ def test_a_field_of_the_wrong_type_is_not_configured_by_name(config, field, valu
     with pytest.raises(zotero.NotConfigured) as e:
         zotero.credentials()
     assert str(e.value) == f"{config}: {field} must be a string, not a JSON {kind}"
+    assert zotero.configured() is False
+
+    write(config, good)
+    assert zotero.credentials() == ("k", "1", "group")
+
+
+@pytest.mark.parametrize("value", [1, ["group"], True, {"type": "group"}])
+def test_a_library_type_that_is_not_a_string_is_refused_as_a_type(config, value):
+    """Refused in the words `credentials()` uses for a type string Zotero has
+    no library for: a number or a list is one more value that is neither."""
+    good = {"api_key": "k", "library_id": "1", "library_type": "group"}
+    write(config, {**good, "library_type": value})
+
+    with pytest.raises(zotero.NotConfigured) as e:
+        zotero.credentials()
+    assert str(e.value) == f"library type must be 'user' or 'group', got {value!r}"
     assert zotero.configured() is False
 
     write(config, good)

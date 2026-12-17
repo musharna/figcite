@@ -141,6 +141,10 @@ def _from_file() -> tuple[Optional[str], Optional[str], Optional[str]]:
         if field == "library_id" and type(v) is int:
             v = str(v)
         if v is not None and not isinstance(v, str):
+            if field == "library_type":
+                # The same refusal `credentials()` gives a type it has no
+                # library for: a number is one more value that is not either.
+                raise NotConfigured(f"library type must be 'user' or 'group', got {v!r}")
             raise NotConfigured(
                 f"{CONFIG_FILE}: {field} must be a string, not a JSON {type(v).__name__}"
             )
