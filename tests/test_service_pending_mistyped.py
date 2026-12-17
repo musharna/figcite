@@ -127,13 +127,17 @@ def test_a_candidate_is_picked_by_the_number_it_is_shown_under(monkeypatch):
 
 
 def test_a_staged_capture_with_a_mistyped_field_costs_only_itself(tmp_path, monkeypatch):
+    """Fields of the wrong type inside a well-formed pending.json read as
+    absent here. A `capture` or `inference` that is not an object at all is
+    refused one layer down, by `clipboard.list_pending`, which lists that
+    capture as unenriched; clip-3 checks it is still listed, not lost."""
     _stage(tmp_path, monkeypatch, {"doi": "10.1/good", "grounded": True}, name="clip-1")
     _stage(
         tmp_path,
         monkeypatch,
         {"candidates": 5, "doi_evidence": 3, "error": ["x"], "doi": 9},
         name="clip-2",
-        capture=1,
+        capture={"width": "wide", "height": True},
     )
     _stage(tmp_path, monkeypatch, "not an object", name="clip-3", capture={"title": "T"})
 
@@ -141,14 +145,16 @@ def test_a_staged_capture_with_a_mistyped_field_costs_only_itself(tmp_path, monk
 
     assert set(items) == {"staged:clip-1.png", "staged:clip-2.png", "staged:clip-3.png"}
     two = items["staged:clip-2.png"]
-    assert (two.context, two.doi, two.doi_evidence, two.candidates, two.error) == (
-        "",
+    assert (two.width, two.height, two.doi, two.doi_evidence, two.candidates, two.error) == (
+        None,
+        None,
         None,
         "",
         [],
         None,
     )
-    assert items["staged:clip-3.png"].context == "T"
+    three = items["staged:clip-3.png"]
+    assert (three.context, three.candidates, three.doi) == ("", [], None)
     one = items["staged:clip-1.png"]
     assert (one.context, one.doi, one.grounded) == ("firefox", "10.1/good", True)
 
@@ -161,13 +167,40 @@ def test_a_staged_capture_with_mistyped_fields_still_confirms(tmp_path, monkeypa
         tmp_path,
         monkeypatch,
         {"candidates": ["junk", {"doi": "10.1/c"}], "kind": 4, "doi_evidence": None},
-        capture=["not", "a", "dict"],
+        capture={"process": "firefox"},
     )
 
     res = service.confirm("staged:clip-1.png", pick=0)
 
     assert res.record.doi == "10.1/c" and not png.exists()
-    assert calls[0][2] == {"clipboard_capture": {}, "inference_kind": "", "doi_evidence": ""}
+    assert calls[0][2] == {
+        "clipboard_capture": {"process": "firefox"},
+        "inference_kind": "",
+        "doi_evidence": "",
+    }
+
+
+def test_a_null_capture_or_inference_reads_as_empty(tmp_path, monkeypatch):
+    """`clipboard.list_pending` admits null for both (read as empty); here is
+    where that reading happens."""
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    Image.new("RGB", (4, 4)).save(staging / "clip-1.png")
+    (staging / "clip-1.pending.json").write_text(
+        json.dumps({"png": str(staging / "clip-1.png"), "capture": None, "inference": None}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(service.clipboard, "staging_dirs", lambda: (None, staging))
+
+    (item,) = service.pending_items()
+    assert (item.ref, item.context, item.doi, item.candidates) == (
+        "staged:clip-1.png",
+        "",
+        None,
+        [],
+    )
+    with pytest.raises(ValueError):
+        service.confirm("staged:clip-1.png")
 
 
 def test_only_a_json_true_grounds_a_staged_doi(tmp_path, monkeypatch):
