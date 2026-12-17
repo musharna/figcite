@@ -370,14 +370,9 @@ def test_one_capture_confirmed_from_two_tabs_is_filed_once(world, monkeypatch):
 # ------------------------------------------ read-check-write in the service
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "service.dismiss checks `confirmed` before, not under, the write, so a "
-        "confirm landing in between is overwritten by the dismissal and the "
-        "accepted citation is lost"
-    ),
-)
+# Was a strict xfail until the fix landed: service.dismiss checks `confirmed` before, not under, the
+# write, so a confirm landing in between is overwritten by the dismissal and the accepted citation
+# is lost
 def test_a_dismissal_racing_a_confirm_never_discards_the_citation(world, monkeypatch):
     """`dismiss` refuses a confirmed capture: "dismissing it would discard a
     citation someone accepted". It reads the record, checks, then appends a

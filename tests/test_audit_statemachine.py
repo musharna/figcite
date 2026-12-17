@@ -295,12 +295,9 @@ def test_a_second_confirm_racing_the_first_on_a_filed_capture_is_refused(staging
 # --------------------------------------------- the empty selector is refused
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.confirm on a staged ref treats doi='' / cite='' as a selector, "
-    "files an uncited unconfirmed record and deletes the pending.json with its "
-    "candidates (the Ruling-4 guard checks `is None` only)",
-)
+# Was a strict xfail until the fix landed: service.confirm on a staged ref treats doi='' / cite=''
+# as a selector, files an uncited unconfirmed record and deletes the pending.json with its
+# candidates (the Ruling-4 guard checks `is None` only)
 @pytest.mark.parametrize("empty", [{"doi": ""}, {"cite": ""}], ids=["doi", "cite"])
 def test_an_empty_doi_or_citation_does_not_consume_a_staged_capture(staging, empty):
     candidates = [{"doi": "10.5555/badger", "title": "Badger setts", "score": 61.0}]
@@ -337,11 +334,8 @@ def test_an_empty_doi_on_a_filed_capture_is_refused(staging):
     assert refs() == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`figcite confirm 0 --doi ''` exits 0 and prints 'tagged -> ... [UNCONFIRMED]', "
-    "having deleted the capture's pending.json and candidates",
-)
+# Was a strict xfail until the fix landed: `figcite confirm 0 --doi ''` exits 0 and prints 'tagged
+# -> ... [UNCONFIRMED]', having deleted the capture's pending.json and candidates
 def test_the_cli_refuses_an_empty_doi_and_keeps_the_capture(staging, capsys):
     candidates = [{"doi": "10.5555/badger", "title": "Badger setts", "score": 61.0}]
 
@@ -449,11 +443,8 @@ def test_a_dismissal_needs_a_reason_and_a_ref_that_names_a_record(staging):
     assert refs() == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.dismissed_items sorts by ref (the sha256), not 'newest capture "
-    "last' as its docstring says, so `dismiss --undo dN` numbers follow hash order",
-)
+# Was a strict xfail until the fix landed: service.dismissed_items sorts by ref (the sha256), not
+# 'newest capture last' as its docstring says, so `dismiss --undo dN` numbers follow hash order
 def test_dismissed_captures_are_listed_newest_capture_last(staging):
     # The older capture has the larger sha, so sha order and capture order disagree.
     filed(A, utc="2026-12-02T09:00:00+00:00", title="Newer")

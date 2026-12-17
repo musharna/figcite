@@ -57,6 +57,13 @@ class _Exploding:
         raise RuntimeError("the candidate store is broken")
 
 
+class _ExplodingCandidate(dict):
+    """A candidate whose lookup raises something the guard must not catch."""
+
+    def __getitem__(self, key):
+        raise RuntimeError("the candidate store is broken")
+
+
 # ------------------------------------------------------- the staged path
 
 
@@ -118,7 +125,10 @@ def test_a_broken_candidate_store_is_not_reported_as_a_bad_pick(monkeypatch):
     Under it a RuntimeError from the lookup is answered with "no candidate 0",
     telling the user their selection was wrong when their selection was fine.
     """
-    _staged(monkeypatch, {"candidates": _Exploding()})
+    # A candidate, not the list: `confirm` reads a `candidates` value that is
+    # not a list as absent (tests/test_service_pending_mistyped.py), so the
+    # fault has to sit where the lookup still reaches it.
+    _staged(monkeypatch, {"candidates": [_ExplodingCandidate()]})
 
     with pytest.raises(RuntimeError, match="candidate store is broken"):
         service.confirm("staged:q.png", pick=0)
