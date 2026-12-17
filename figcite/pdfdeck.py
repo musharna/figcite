@@ -353,17 +353,27 @@ def _font_for(page, text: str, fontname: str) -> tuple[str, str]:
     which it drew as a NUL); each is drawn as its compatibility form (NFKC:
     µ -> μ) when the fallback has that.
     """
-    if all(ord(c) <= 0xFF for c in text):
-        return fontname, text
+    name, font, text = _face(text, fontname)
+    if name != fontname:
+        page.insert_font(fontname=name, fontbuffer=font.buffer)
+    return name, text
+
+
+def _face(text: str, fontname: str) -> tuple[str, Any, str]:
+    """(name, font, text) `_font_for` draws `text` with, without touching a page.
+
+    `_measure` sizes text with this same font: a credit drawn in the CJK
+    fallback but measured in Helvetica, whose Latin letters are narrower,
+    got a box too short for it and was drawn stepped down below 9pt.
+    """
     font = _font(fontname)
+    if all(ord(c) <= 0xFF for c in text):
+        return fontname, font, text
     missing = [c for c in text if not font.has_glyph(ord(c))]
     if not (missing and any(_font("cjk").has_glyph(ord(c)) for c in missing)):
-        name = f"figcite-{fontname}"
-        page.insert_font(fontname=name, fontbuffer=font.buffer)
-        return name, text
+        return f"figcite-{fontname}", font, text
     cjk = _font("cjk")
-    page.insert_font(fontname="figcite-cjk", fontbuffer=cjk.buffer)
-    return "figcite-cjk", "".join(_drawable(c, cjk) for c in text)
+    return "figcite-cjk", cjk, "".join(_drawable(c, cjk) for c in text)
 
 
 def _drawable(c: str, font) -> str:
@@ -476,10 +486,11 @@ def _split_to_fit(text: str, width: float, fontsize: float, room: float) -> tupl
 
 
 def _measure(text: str, width: float, fontsize: float, fontname: str = "helv") -> float:
-    """Height one entry needs, from real glyph widths rather than a guess."""
-    font = fitz.Font(fontname=fontname)
+    """Height one entry needs, from real glyph widths rather than a guess:
+    those of the font `_fit_textbox` will draw it with (see `_face`)."""
+    _, font, text = _face(" ".join((text or "").split()), fontname)
     lines, cur = 1, 0.0
-    for word in (text or "").split():
+    for word in text.split():
         # PyMuPDF's stub says int; the C call takes a float and layout is in points.
         w = font.text_length(word + " ", fontsize=fontsize)  # pyright: ignore[reportArgumentType]
         if cur + w > width:

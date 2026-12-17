@@ -90,3 +90,28 @@ def test_a_character_the_cjk_fallback_lacks_is_drawn_as_its_compatibility_form()
     # within Latin-1 nothing is substituted.
     assert _drawn("5 µm β") == "5 µm β"
     assert _drawn("5 µm") == "5 µm"
+
+
+def _body_sizes(entry: str, size=(720, 405)) -> set[float]:
+    doc = fitz.open()
+    doc.new_page(width=size[0], height=size[1])
+    pdfdeck._credits_pages(doc, [entry], "")
+    return {
+        round(span["size"], 1)
+        for page in doc.pages(1)
+        for block in page.get_text("dict")["blocks"]
+        for line in block.get("lines", [])
+        for span in line["spans"]
+        if not span["text"].startswith("Image credits")
+    }
+
+
+def test_a_credit_drawn_in_the_cjk_fallback_is_measured_in_it():
+    """`_measure` read Helvetica's widths while `_fit_textbox` drew the whole
+    credit in the CJK fallback, whose Latin letters are wider ("Author," is
+    30.2pt there and 29.0pt in Helvetica). The box was sized for fewer lines
+    than the credit takes, so it was drawn stepped down to 8.5pt."""
+    authors = " ".join(["Author,"] * 19)
+    assert _body_sizes(f"[1] 王 {authors}") == {9.0}
+    # Positive control: the same credit in Helvetica alone is drawn at 9pt.
+    assert _body_sizes(f"[1] Wang {authors}") == {9.0}

@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pymupdf as fitz
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from PIL import Image, ImageDraw
 
@@ -100,6 +100,9 @@ SIZES = [(720, 405), (960, 540), (612, 792), (300, 300), (842, 595)]
 
 
 @_fast(30)
+# Drawn in the CJK fallback, whose Latin is wider than Helvetica's: measured
+# in Helvetica it was stepped down to 8.5pt (review of PR #121).
+@example(SIZES[0], ["[1] 王 " + " ".join(["Author,"] * 19)], 0, "")
 @given(
     st.sampled_from(SIZES),
     st.lists(entry, max_size=8),
@@ -126,6 +129,15 @@ def test_every_word_of_every_credit_is_on_a_credits_page_in_order(size, entries,
         # Nothing drawn below the page: everything on it is what is extracted.
         everything = page.get_text("words", clip=fitz.INFINITE_RECT())
         assert len(everything) == len(words)
+        # Measured in the font that draws it, so no credit is stepped down.
+        sizes = {
+            round(span["size"], 1)
+            for block in page.get_text("dict")["blocks"]
+            for line in block.get("lines", [])
+            for span in line["spans"]
+            if "Bold" not in span["font"]  # the heading
+        }
+        assert sizes <= {pdfdeck.CREDITS_BODY_PT}, sizes
     expected = [w for e in entries for w in _mu(e).split()]
     if note.split():
         expected += ["!"] + _mu(note).split()
