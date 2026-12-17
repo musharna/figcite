@@ -95,6 +95,18 @@ def test_the_title_is_cut_from_a_zotero_file_name_in_any_case(name):
     assert zotero.title_from_pdf_name(name) == "Array programming with NumPy"
 
 
+@pytest.mark.parametrize("gap", ["", "\n", "\n\n", " \n \n", "\r\n"])
+def test_whitespace_before_the_extension_does_not_stop_the_title_being_cut(gap):
+    """The window title the name comes from is whatever a page or a file says,
+    so whitespace can sit between the title and ".pdf". The file-name pattern
+    used to end in `$`, which skips exactly ONE trailing newline: one newline
+    there was cut, two were not, and the whole name was searched instead. With
+    `\\Z` neither would be cut unless the stem is stripped first.
+    `gap=""` is the plain name, the positive control."""
+    name = f"Harris et al. - 2020 - Array programming with NumPy{gap}.pdf"
+    assert zotero.title_from_pdf_name(name) == "Array programming with NumPy"
+
+
 @pytest.mark.parametrize("nothing", ["", None, "  ", ".pdf"])
 def test_no_file_name_gives_no_title(nothing):
     assert zotero.title_from_pdf_name(nothing) == ""

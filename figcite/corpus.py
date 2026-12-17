@@ -13,7 +13,6 @@ from __future__ import annotations
 import io
 import sqlite3
 import string
-from contextlib import closing
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -66,8 +65,27 @@ def connect() -> sqlite3.Connection:
     Path(CORPUS_DIR).mkdir(parents=True, exist_ok=True)
     Path(IMAGE_DIR).mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
-    conn.executescript(SCHEMA)
+    try:
+        conn.executescript(SCHEMA)
+    except BaseException:
+        conn.close()
+        raise
     return conn
+
+
+def read_all() -> list[FigureRow]:
+    """Every indexed row, with the index opened and closed around the read.
+
+    `with sqlite3.connect(...)` commits but does NOT close, and an unclosed
+    connection sits in a reference cycle (its statement cache points back at
+    it) until some later garbage collection, which then warns "unclosed
+    database" from wherever it happens to run.
+    """
+    conn = connect()
+    try:
+        return all_rows(conn)
+    finally:
+        conn.close()
 
 
 _COLS = [f.name for f in fields(FigureRow)]
@@ -149,14 +167,14 @@ def build(dois: list[str], limit: int | None = None) -> list[BuildOutcome]:
     One article's failure never stops the rest -- a build that aborts on the
     first bad article is not resumable in any useful sense.
     """
-    # Closed on every way out. Left to the garbage collector, each call held
-    # the index open (a ResourceWarning on Python 3.13, and on Windows a file
-    # that cannot be moved or deleted while the process lives).
-    with closing(connect()) as conn:
-        return _build_into(conn, dois, limit)
+    conn = connect()
+    try:
+        return _build(conn, dois, limit)
+    finally:
+        conn.close()
 
 
-def _build_into(conn: sqlite3.Connection, dois: list[str], limit: int | None) -> list[BuildOutcome]:
+def _build(conn: sqlite3.Connection, dois: list[str], limit: int | None) -> list[BuildOutcome]:
     try:
         result = pmc.lookup_dois(dois)
     except Exception as e:
@@ -241,8 +259,7 @@ def _build_into(conn: sqlite3.Connection, dois: list[str], limit: int | None) ->
 
 
 def status() -> dict:
-    with closing(connect()) as conn:
-        rows = all_rows(conn)
+    rows = read_all()
     return {
         "figures": len(rows),
         "papers": len({r.pmcid for r in rows}),
@@ -336,10 +353,8 @@ def duplicates_of_dhash(dh: str, credited_doi: str = "") -> list[FigureRow]:
     if not can_compare_dhash(dh):
         return []
     credited = (credited_doi or "").strip().lower()
-    with closing(connect()) as conn:
-        rows = all_rows(conn)
     out = []
-    for row in rows:
+    for row in read_all():
         if credited and row.doi.strip().lower() == credited:
             continue
         if can_compare_dhash(row.dhash) and hamming(dh, row.dhash) <= DHASH_THRESHOLD:

@@ -308,6 +308,7 @@ def test_the_real_matcher_finds_a_real_indexed_figure(tmp_path, no_tabs):
         conn, _row("PMC5", "Figure 2", "Root hairs at day 5.", doi="10.1/real", blob=blob)
     )
     corpus.upsert(conn, _row("PMC6", "Figure 1", "Unrelated.", doi="10.1/other", blob=_textured(6)))
+    conn.close()
 
     got = service.whereis(str(_query(tmp_path, blob)))
 
@@ -356,6 +357,7 @@ def _index_shared_figure(blob):
     conn = corpus.connect()
     for pmcid, doi, lic in (("PMC1", "10.1/credited", "CC BY"), ("PMC2", "10.1/elsewhere", "CC0")):
         corpus.upsert(conn, _row(pmcid, "Figure 1", "", doi=doi, blob=blob, licence=lic))
+    conn.close()
 
 
 def test_a_figure_in_another_paper_is_reported_whole(tmp_path, dup_calls):

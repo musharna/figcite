@@ -300,8 +300,6 @@ def test_a_duplicate_exactly_at_the_dhash_threshold_counts(monkeypatch):
     base = format(base_int, "016x")
     at_edge = format(base_int ^ (((1 << corpus.DHASH_THRESHOLD) - 1) << 8), "016x")
     assert corpus.can_compare_dhash(base) and corpus.can_compare_dhash(at_edge)
-    # A real connection, not None: `duplicates_of_dhash` closes what `connect`
-    # gives it, and the rows come from the stub below either way.
     monkeypatch.setattr(corpus, "connect", lambda: sqlite3.connect(":memory:"))
     monkeypatch.setattr(corpus, "all_rows", lambda conn: [_Row(at_edge)])
 
