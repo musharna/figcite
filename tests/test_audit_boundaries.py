@@ -362,10 +362,9 @@ def _visible_credit_words(pdf: Path, after: int) -> list[str]:
         doc.close()
 
 
-@known_bug(
-    "pdfdeck._credits_pages: a credit taller than one page is drawn in a box "
-    "that runs off the bottom of the page, so most of it is invisible and apply reports success"
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck._credits_pages: a credit taller than
+# one page is drawn in a box that runs off the bottom of the page, so most of it is invisible and
+# apply reports success
 def test_a_credit_longer_than_a_page_is_shown_whole(tmp_path):
     """`_credits_pages` starts a new page when an entry does not fit the rest
     of this one, but an entry that does not fit a WHOLE page gets a box
