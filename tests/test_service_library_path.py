@@ -77,3 +77,26 @@ def test_a_thumbnail_of_a_record_whose_library_image_is_gone(tmp_path):
     )
     blob, _ = service.thumbnail(f"filed:{SHA}")
     assert Image.open(io.BytesIO(blob)).size == (20, 10)
+
+
+@pytest.mark.parametrize("original", [["fig.png"], {"path": "fig.png"}, 7, True])
+def test_a_mistyped_original_file_reads_as_absent(tmp_path, original):
+    """`source_detail` is free-form; `_resolve_ref_to_path` fell back to its
+    `original_file` with `Path(original)`, which raises TypeError on a list,
+    a dict or a number -- inside the `except LibraryFileMissing` handler, so
+    it escaped `thumbnail` and `whereis` in place of LibraryFileMissing
+    (raised in PR #120's review). A value that is not text is no path."""
+    store.put(
+        Record(sha256=SHA, source_kind="generated", source_detail={"original_file": original})
+    )
+    with pytest.raises(service.LibraryFileMissing):
+        service.thumbnail(f"filed:{SHA}")
+
+    # Positive control: a real path in the same field is still the fallback.
+    real = tmp_path / "fig.png"
+    Image.new("RGB", (6, 3), (1, 2, 3)).save(real)
+    store.put(
+        Record(sha256=SHA, source_kind="generated", source_detail={"original_file": str(real)})
+    )
+    blob, _ = service.thumbnail(f"filed:{SHA}")
+    assert Image.open(io.BytesIO(blob)).size == (6, 3)

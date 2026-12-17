@@ -558,7 +558,10 @@ def _resolve_ref_to_path(ref: str) -> Path:
             #
             # The path comes from our own manifest, not from the request: the
             # caller supplies only a sha256, so this cannot be steered.
-            original = (rec.source_detail or {}).get("original_file")
+            # `_text`: `source_detail` is free-form, and `Path()` of a list or
+            # a number raised TypeError out of this handler, in place of the
+            # LibraryFileMissing a caller is promised.
+            original = _text((rec.source_detail or {}).get("original_file"))
             if original and Path(original).is_file():
                 return Path(original)
             raise
