@@ -127,8 +127,12 @@ def umask_022():
 
 
 def test_saving_over_a_loose_file_never_holds_the_key_in_it(config, umask_022, monkeypatch):
-    # The old file is LONGER than what replaces it, so a save that wrote over
-    # it without truncating would leave its tail behind and fail to parse.
+    # What this guards: the key is only ever written into a 0600 file, and the
+    # config ends up holding exactly the new JSON. `save_credentials` writes a
+    # new file and renames it over this one, so there is no truncate step
+    # today; the old file is kept LONGER than its replacement so that a change
+    # back to writing in place, without truncating, leaves a tail and fails the
+    # byte-for-byte check below.
     old = json.dumps({"api_key": "an-old-key-" + "x" * 80, "library_id": "123456789"})
     config.write_text(old, encoding="utf-8")
     config.chmod(0o644)
