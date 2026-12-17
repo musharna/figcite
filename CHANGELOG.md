@@ -332,6 +332,39 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   manifest failed with a UnicodeEncodeError and left the `.json` cut off.
   Such a character is now written as a `\udcff`-style escape, which the
   JSON reads back as the same character.
+- **The figure index is closed after each use.** `figcite corpus build`,
+  `corpus status` and the duplicate check run by `audit` and `duplicates`
+  opened the index and never closed it, which on Windows holds the file open
+  for as long as the process runs (so it cannot be moved or deleted), and on
+  Python 3.13 prints a `ResourceWarning`.
+- **A rebuild served something that is not an image keeps the figure it
+  had.** `figcite corpus build` wrote each download to disk before reading
+  it, so an error page served in place of an image, or a download cut short,
+  replaced a figure already indexed (whose row still described the old
+  image, so `whereis` searched a file it could not read) and was left on
+  disk for a new one. The bytes are now decoded first; the paper is reported
+  `failed` as before, and nothing of the bad download is written.
+- **`figcite corpus build` writes only inside its image folder.** The paper
+  id from Europe PMC and the image file name from the article were joined
+  onto the image folder as they came, so one holding `..` or `/` (or, on
+  Windows, `\` or a drive's `:`) wrote the download elsewhere on disk. Such a
+  paper is now reported `failed`, naming the value refused, and the build
+  goes on to the next.
+- **`figcite corpus build` indexes every unlabelled figure of a paper.** A
+  figure with no label in the article's XML (a graphical abstract, a figure
+  in a box) was stored under the label "", and so was every other one in the
+  same paper, so only the last of them stayed in the index; two figures that
+  shared a label lost one the same way. Such a figure is now stored under its
+  image's file name, and the second of two sharing a label as
+  "Figure 2 (file name)". An index built before this keeps one row labelled
+  "" per such paper beside the new rows until it is rebuilt from empty.
+- **A perceptual hash that is not hex no longer counts as comparable.** The
+  guard that keeps featureless images out of `whereis`, `duplicates` and the
+  manifest's perceptual fallback read a hash with Python's `int(x, 16)`, so a
+  hand-edited `dhash` such as `-1`, `0x1` or one with a stray space passed it;
+  it now accepts hex digits only, and judges "all bits set" by the hash's own
+  width rather than a fixed 64 bits.
+
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture
