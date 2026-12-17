@@ -513,11 +513,8 @@ def test_confirm_a_candidate_that_is_not_there_names_it_without_repr_quotes(
     assert seen == [("10.1234/a", None)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.confirm (staged) guards with `is None`, so --pick of a Zotero "
-    "candidate with doi '' files an uncited record, deletes the pending.json and exits 0",
-)
+# Was a strict xfail until the fix landed: service.confirm (staged) guards with `is None`, so --pick
+# of a Zotero candidate with doi '' files an uncited record, deletes the pending.json and exits 0
 def test_picking_a_candidate_with_no_doi_is_refused_not_filed_uncited(
     iso, staging, capsys, monkeypatch
 ):
@@ -549,11 +546,8 @@ def test_picking_a_candidate_with_no_doi_is_refused_not_filed_uncited(
     assert len(store.all_records()) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.confirm (staged) accepts doi='' and cite='': it files a record "
-    "with no citation and deletes the capture's pending.json instead of refusing",
-)
+# Was a strict xfail until the fix landed: service.confirm (staged) accepts doi='' and cite='': it
+# files a record with no citation and deletes the capture's pending.json instead of refusing
 @pytest.mark.parametrize("kwargs", [{"doi": ""}, {"cite": ""}])
 def test_an_empty_doi_or_cite_on_a_staged_capture_is_refused(iso, staging, monkeypatch, kwargs):
     seen: list = []

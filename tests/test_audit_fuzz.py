@@ -835,11 +835,8 @@ def test_an_alternative_id_reply_without_items_is_a_failed_lookup(monkeypatch):
 # ============================================================ library files
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AttributeError,
-    reason="_library_path_for calls .get on a sidecar that holds a JSON array (/api/thumb answers 500)",
-)
+# Was a strict xfail until the fix landed: _library_path_for calls .get on a sidecar that holds a
+# JSON array (/api/thumb answers 500)
 def test_a_sidecar_that_is_not_an_object_is_skipped_like_one_that_does_not_parse(
     monkeypatch, tmp_path
 ):
