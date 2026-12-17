@@ -39,10 +39,18 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
     continue in 255-chunks. The match is copied **byte at a time on purpose**:
     an LZ4 match may overlap its own output (offset 1, length 40 = "repeat this
     byte 40 times"), which a slice copy silently gets wrong.
+
+    Corrupt input raises ValueError: a back-offset that points before the
+    output, or a block that ends inside a length escape or an offset. A block
+    that ends inside its literals returns the bytes that survived.
     """
     out = bytearray()
     pos = 0
     n = len(src)
+
+    def truncated(part: str) -> ValueError:
+        return ValueError(f"truncated LZ4 block: {part} at byte {pos} runs past its {n} bytes")
+
     while pos < n:
         token = src[pos]
         pos += 1
@@ -50,6 +58,8 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
         lit_len = token >> 4
         if lit_len == 15:
             while True:
+                if pos >= n:
+                    raise truncated("literal length")
                 b = src[pos]
                 pos += 1
                 lit_len += b
@@ -62,6 +72,8 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
         if pos >= n:
             break
 
+        if pos + 1 >= n:
+            raise truncated("back-offset")
         offset = src[pos] | (src[pos + 1] << 8)
         pos += 2
         if offset == 0 or offset > len(out):
@@ -70,6 +82,8 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
         match_len = token & 0x0F
         if match_len == 15:
             while True:
+                if pos >= n:
+                    raise truncated("match length")
                 b = src[pos]
                 pos += 1
                 match_len += b
@@ -89,6 +103,10 @@ def read_mozlz4(path) -> bytes:
     raw = Path(path).read_bytes()
     if raw[:8] != MAGIC:
         raise ValueError(f"{path} is not a mozLz4 file (magic was {raw[:8]!r}, expected {MAGIC!r})")
+    if len(raw) < 12:
+        raise ValueError(
+            f"{path} is cut short: a mozLz4 header is 12 bytes, the file has {len(raw)}"
+        )
     (size,) = struct.unpack("<I", raw[8:12])
     return lz4_block_decompress(raw[12:], size)
 
@@ -100,6 +118,40 @@ def session_store_path() -> Optional[Path]:
         if p.exists():
             return p
     return None
+
+
+def _list_at(obj: Any, key: str) -> list:
+    """`obj[key]` when `obj` is an object and that is an array, else []."""
+    value = obj.get(key) if isinstance(obj, dict) else None
+    return value if isinstance(value, list) else []
+
+
+def _shown_entry(tab: Any) -> Optional[dict[str, str]]:
+    """{'url', 'title'} of the entry a tab is showing, or None if it shows none.
+
+    Each tab is judged on its own: one whose shape is not Firefox's (a string,
+    a non-numeric `index`, a `url` that is not text) shows nothing, and the
+    tabs around it are still read.
+    """
+    if not isinstance(tab, dict):
+        return None
+    entries = _list_at(tab, "entries")
+    # `index` is 1-based into the tab's back/forward list. A tab sent Back is
+    # showing an EARLIER entry, so entries[-1] would report a page the user
+    # navigated away from. With no `index`, the tab shows its last entry.
+    try:
+        i = int(tab.get("index", len(entries))) - 1
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not 0 <= i < len(entries):
+        return None
+    entry = entries[i]
+    if not isinstance(entry, dict):
+        return None
+    url, title = entry.get("url"), entry.get("title")
+    if not isinstance(url, str) or not url:
+        return None
+    return {"url": url, "title": title if isinstance(title, str) else ""}
 
 
 def open_tabs(path=None) -> list[dict[str, str]]:
@@ -114,18 +166,11 @@ def open_tabs(path=None) -> list[dict[str, str]]:
         return []
 
     tabs: list[dict[str, str]] = []
-    for window in session.get("windows", []) or []:
-        for tab in window.get("tabs", []) or []:
-            entries = tab.get("entries") or []
-            # `index` is 1-based into the tab's back/forward list. A tab sent
-            # Back is showing an EARLIER entry, so entries[-1] would report a
-            # page the user navigated away from.
-            i = int(tab.get("index", len(entries))) - 1
-            if 0 <= i < len(entries):
-                entry = entries[i]
-                url = entry.get("url") or ""
-                if url:
-                    tabs.append({"url": url, "title": entry.get("title") or ""})
+    for window in _list_at(session, "windows"):
+        for tab in _list_at(window, "tabs"):
+            shown = _shown_entry(tab)
+            if shown is not None:
+                tabs.append(shown)
     return tabs
 
 
@@ -158,22 +203,31 @@ def tab_candidates(path=None) -> list[dict[str, Any]]:
     one and `record_for` looks it up.
     """
     out: list[dict[str, Any]] = []
+    # A DOI is case-insensitive; the first tab's spelling is the one offered.
     seen: set[str] = set()
     for tab in open_tabs(path):
         url = tab["url"]
-        if not url.startswith(("http://", "https://")) or _is_loopback(url):
+        if not url.startswith(("http://", "https://")):
+            continue
+        try:
+            host = urlsplit(url).hostname
+        except ValueError:
+            # Python refuses some addresses a browser kept (an unbalanced '['
+            # in the host). That tab has no host to name, and only that tab.
+            continue
+        if _is_loopback(url):
             continue
         doi = doi_from_url_text(url) or doi_from_publisher_pattern(url)
-        if not doi or doi in seen:
+        if not doi or doi.lower() in seen:
             continue
-        seen.add(doi)
+        seen.add(doi.lower())
         out.append(
             {
                 "source": "open-tab",
                 "score": "",
                 "doi": doi,
                 "title": tab["title"],
-                "container": urlsplit(url).hostname or "",
+                "container": host or "",
                 "year": "",
                 "type": "",
                 "url": url,

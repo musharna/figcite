@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -47,11 +48,45 @@ _TEX_ESCAPES = {
 }
 
 
+# A brace with no partner in the value. BibTeX finds where a field, and the
+# entry around it, ends by counting braces, ALL of them: it does not read `\{`
+# as an escape. So `\{` and `\}` are safe only in pairs; a lone one moved the
+# end of its entry onto the next and the file lost an entry while looking
+# whole. A lone brace is written as the text command LaTeX prints as that same
+# brace, which holds no brace of its own that BibTeX could miscount.
+_LONE_BRACE = {"{": r"\textbraceleft{}", "}": r"\textbraceright{}"}
+# In a DOI or URL, which are written as they are, the same brace percent-encoded.
+_LONE_BRACE_IN_LINK = {"{": "%7B", "}": "%7D"}
+
+
+def _lone_braces(s: str) -> set[int]:
+    """Positions of the braces in `s` that have no partner."""
+    opened: list[int] = []
+    lone: set[int] = set()
+    for i, ch in enumerate(s):
+        if ch == "{":
+            opened.append(i)
+        elif ch == "}":
+            if opened:
+                opened.pop()
+            else:
+                lone.add(i)
+    return lone | set(opened)
+
+
 def escape(s: str) -> str:
+    s = s or ""
+    lone = _lone_braces(s)
     out = []
-    for ch in s or "":
-        out.append(_TEX_ESCAPES.get(ch, ch))
+    for i, ch in enumerate(s):
+        out.append(_LONE_BRACE[ch] if i in lone else _TEX_ESCAPES.get(ch, ch))
     return "".join(out)
+
+
+def _link(s: str) -> str:
+    """A DOI or URL as it is, but for a lone brace, which is percent-encoded."""
+    lone = _lone_braces(s)
+    return "".join(_LONE_BRACE_IN_LINK[ch] if i in lone else ch for i, ch in enumerate(s))
 
 
 def cite_key(rec: Record, taken: Optional[set[str]] = None) -> str:
@@ -70,10 +105,26 @@ def cite_key(rec: Record, taken: Optional[set[str]] = None) -> str:
         return base
     key, n = base, 0
     while key in taken:
-        key = f"{base}{chr(ord('a') + n)}"
+        key = f"{base}{_suffix(n)}"
         n += 1
     taken.add(key)
     return key
+
+
+def _suffix(n: int) -> str:
+    """The n-th disambiguating suffix: a..z, then aa, ab, .. az, ba, ..
+
+    Letters only, the way spreadsheet columns count. `chr(ord('a') + n)` ran
+    past `z` into `{`, a brace BibTeX counts, so a 27th work by one author in
+    one year (or a 27th with no author and no year, all `anonnd`) wrote a key
+    that ended its entry on the next one.
+    """
+    out = ""
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(ord("a") + r) + out
+    return out
 
 
 def _authors_field(rec: Record) -> str:
@@ -83,7 +134,19 @@ def _authors_field(rec: Record) -> str:
     first author's surname, and every reformat is a chance to corrupt exactly
     the field being checked.
     """
-    return " and ".join(escape(a) for a in rec.authors) if rec.authors else ""
+    return " and ".join(_one_name(escape(a)) for a in rec.authors) if rec.authors else ""
+
+
+# BibTeX splits a name list at the word `and`, in any letter case, wherever it
+# stands between spaces outside braces. CrossRef credits group authors by name
+# alone ("Logistical coordination and management", Tabula Muris), so one such
+# author became two. Braced, the word stays inside its name and nothing else
+# about the name changes.
+_AND_WORD = re.compile(r"(?<!\S)(and)(?!\S)", re.IGNORECASE)
+
+
+def _one_name(name: str) -> str:
+    return _AND_WORD.sub(r"{\1}", name)
 
 
 def entry(rec: Record, key: str) -> str:
@@ -98,9 +161,9 @@ def entry(rec: Record, key: str) -> str:
     if rec.container:
         fields.append(("journal", escape(rec.container)))
     if rec.doi:
-        fields.append(("doi", rec.doi))
+        fields.append(("doi", _link(rec.doi)))
     if rec.url:
-        fields.append(("url", rec.url))
+        fields.append(("url", _link(rec.url)))
     # Carried so a human reading the .bib can see what the machine believed.
     notes = []
     if not rec.confirmed:
@@ -129,9 +192,17 @@ def records_to_bibtex(records: Iterable[Record], *, include_unconfirmed: bool = 
     unconfirmed = 0
     own_work = 0
 
+    records = [r for r in records if r is not None]
+    # Whether CrossRef flags a work as retracted, and whether a human tied ANY
+    # figure to it, are facts about the work, so its one entry carries them
+    # whichever of its figures comes first. Written from the first alone, the
+    # RETRACTED note (looked up when that figure was captured) and the
+    # UNCONFIRMED label changed with the order of the slides.
+    cited = [(r.doi.lower(), r) for r in records if r.doi and r.source_kind != "generated"]
+    retracted = {doi for doi, r in cited if r.retracted}
+    confirmed = {doi for doi, r in cited if r.confirmed}
+
     for rec in records:
-        if rec is None:
-            continue
         if rec.source_kind == "generated":
             own_work += 1
             continue
@@ -141,9 +212,11 @@ def records_to_bibtex(records: Iterable[Record], *, include_unconfirmed: bool = 
         if not rec.confirmed and not include_unconfirmed:
             unconfirmed += 1
             continue
-        if rec.doi.lower() in seen_doi:
+        doi = rec.doi.lower()
+        if doi in seen_doi:
             continue  # one entry per work, however many figures came from it
-        seen_doi.add(rec.doi.lower())
+        seen_doi.add(doi)
+        rec = replace(rec, confirmed=doi in confirmed, retracted=doi in retracted)
         entries.append(entry(rec, cite_key(rec, taken)))
 
     header = (

@@ -151,24 +151,35 @@ def pdf_name_from_title(title: str) -> Optional[str]:
     return None
 
 
+# Each strip pattern opens with `(?<!\s)`: a match may start only where a run
+# of blanks starts. Without it, a run of blanks with no suffix after it was
+# re-scanned from every offset inside it -- O(n^2), ~4 s for 20,000 no-break
+# spaces, the cost issue #11 removed from `pdf_name_from_title`. The answer is
+# unchanged: a match starting inside a run also matches from the run's start,
+# which is further left, so it was never the match `re.sub` took.
+_BROWSER_TAIL = re.compile(
+    r"(?<!\s)\s+[-—|]\s+(Google Chrome|Microsoft\s*Edge|Mozilla Firefox|Brave|Opera|Vivaldi)\s*$",
+    re.I,
+)
+_MORE_PAGES_TAIL = re.compile(r"(?<!\s)\s+and \d+ more pages?.*$", re.I)
+_UNREAD_COUNT = re.compile(r"^\(\d+\)\s*")
+_SITE_TAIL = re.compile(
+    r"(?<!\s)\s*[-—|]\s*(ScienceDirect|PubMed|Nature|bioRxiv|PMC|Wiley Online Library|SpringerLink)\s*$",
+    re.I,
+)
+
+
 def clean_browser_title(title: str) -> str:
     """Strip the browser chrome off a tab title so it can be searched."""
     t = title or ""
-    t = re.sub(
-        r"\s+[-—|]\s+(Google Chrome|Microsoft\s*Edge|Mozilla Firefox|Brave|Opera|Vivaldi)\s*$",
-        "",
-        t,
-        flags=re.I,
-    )
-    t = re.sub(r"\s+and \d+ more pages?.*$", "", t, flags=re.I)
-    t = re.sub(r"^\(\d+\)\s*", "", t)  # unread-count prefix
-    t = re.sub(
-        r"\s*[-—|]\s*(ScienceDirect|PubMed|Nature|bioRxiv|PMC|Wiley Online Library|SpringerLink)\s*$",
-        "",
-        t,
-        flags=re.I,
-    )
+    t = _BROWSER_TAIL.sub("", t)
+    t = _MORE_PAGES_TAIL.sub("", t)
+    t = _UNREAD_COUNT.sub("", t)
+    t = _SITE_TAIL.sub("", t)
     return t.strip()
+
+
+_GLOB_SPECIAL = re.compile(r"[\\*?\[\]]")
 
 
 def find_pdf_on_disk(
@@ -188,17 +199,23 @@ def find_pdf_on_disk(
         ]
     roots += list(extra or [])
     target = name.lower()
+    # `-iname` takes a glob, so a name's own "[", "]", "*", "?" and "\" are
+    # escaped to stand for themselves: "Smith [2019].pdf" unescaped matched
+    # "Smith 2.pdf" and never itself.
+    pattern = _GLOB_SPECIAL.sub(r"\\\g<0>", name)
     for root in roots:
         if not root.exists():
             continue
         try:
             r = subprocess.run(
-                ["find", str(root), "-maxdepth", "4", "-type", "f", "-iname", name],
+                ["find", str(root), "-maxdepth", "4", "-type", "f", "-iname", pattern],
                 capture_output=True,
                 text=True,
                 timeout=45,
             )
-            for line in r.stdout.splitlines():
+            # `find` ends each path with "\n" alone. `splitlines()` also broke
+            # at U+2028, U+0085 and the like, which a file name can hold.
+            for line in r.stdout.split("\n"):
                 if line.strip() and Path(line).name.lower() == target:
                     return line.strip()
         except Exception:
@@ -537,7 +554,18 @@ def watch(
     except KeyboardInterrupt:
         print("stopping watcher", flush=True)
     finally:
-        _stop(proc)
+        try:
+            _stop(proc)
+        finally:
+            # `_stop` closes the watcher's stdin; its stdout, the pipe read
+            # above, was left to the garbage collector. Held in a traceback's
+            # reference cycle (Ctrl-C), it stayed open until some later
+            # collection, and surfaced there as an unclosed-file warning.
+            # Read as defensively as `_stop` reads stdin: all the loop above
+            # needs of stdout is that it iterates.
+            close = getattr(getattr(proc, "stdout", None), "close", None)
+            if close is not None:
+                close()
     return 1 if failed else 0
 
 
@@ -579,14 +607,24 @@ def _filed_copy_of(md5: str, width: str, height: str) -> Optional[Path]:
             cap = json.loads(side.read_text(encoding="utf-8"))["source_detail"]["clipboard_capture"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
+        # A sidecar is a file in the user's library, and `clipboard_capture`
+        # is optional wherever else it is read (`provenance`, `service`): a
+        # null or a number there is one sidecar that is not a match, not an
+        # AttributeError out of the RECOPIED branch and so out of `watch`.
+        if not isinstance(cap, dict):
+            continue
         if tag not in PureWindowsPath(str(cap.get("png", ""))).name.upper():
             continue
         if (str(cap.get("width")), str(cap.get("height"))) != (width, height):
             continue
         img = side.with_name(side.name[: -len(".figcite.json")])
-        if img.exists():
-            hits.append(img)
-    return max(hits, key=lambda p: p.stat().st_mtime) if hits else None
+        # One stat, not exists() and a later stat(): a figure deleted between
+        # the two raised FileNotFoundError out of the watcher.
+        try:
+            hits.append((img.stat().st_mtime, img))
+        except OSError:
+            continue
+    return max(hits, key=lambda h: h[0])[1] if hits else None
 
 
 def _paste_caption(dest: Path) -> Optional[str]:
@@ -661,6 +699,16 @@ def enrich(png: str | os.PathLike) -> dict:
     return pending
 
 
+def _is_pending_record(doc) -> bool:
+    """The shape `enrich` writes and every consumer reads: a str `png`, and a
+    `capture` and `inference` that are objects, or null (read as empty)."""
+    return (
+        isinstance(doc, dict)
+        and isinstance(doc.get("png"), str)
+        and all(isinstance(doc.get(k), (dict, type(None))) for k in ("capture", "inference"))
+    )
+
+
 def list_pending() -> list[dict]:
     _, wsl_dir = staging_dirs()
     if not wsl_dir.exists():
@@ -668,9 +716,16 @@ def list_pending() -> list[dict]:
     out = []
     for p in sorted(wsl_dir.glob("*.pending.json")):
         try:
-            out.append(json.loads(p.read_text(encoding="utf-8")))
+            doc = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             continue
+        # JSON that is not a pending record is as unreadable as JSON that is
+        # not JSON. Kept, a list or a record without its `png` raised out of
+        # this loop -- or out of every consumer's -- and took every other
+        # capture's listing with it. Its capture, if staged, is listed below
+        # as unenriched, like any capture without a readable pending file.
+        if _is_pending_record(doc):
+            out.append(doc)
     # Captures the watcher saw but never enriched (e.g. watcher died mid-run).
     known = {Path(d["png"]).name for d in out}
     for p in sorted(wsl_dir.glob("clip-*.png")):
