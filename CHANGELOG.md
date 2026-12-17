@@ -22,9 +22,13 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   Such a DOI (Wiley's older SICI DOIs can end in `#`) went into the CrossRef
   address as it was, so CrossRef was asked for a shorter, different DOI, and
   the record's doi.org link opened that one too. These characters are now
-  escaped. A DOI with a `.` or `..` path segment, which no URL can ask for
-  and none is registered with, is reported as not found instead of being
-  looked up as another DOI or another CrossRef page.
+  escaped, for a DOI typed with `--doi` or read from a page's citation_doi
+  tag. A SICI DOI ending in `#` is also read out of a PDF whole; before, the
+  PDF reader stopped at the `#`. A `?` or `%` in a PDF's text is still read
+  as the punctuation it nearly always is. A DOI with a `.` or `..` path
+  segment, which no URL can ask for and none is registered with, is
+  reported as not found instead of being looked up as another DOI or
+  another CrossRef page.
 - **The CrossRef cache no longer answers one DOI with another's work.** Its
   file names keep only letters, digits, `.`, `_` and `-`, and stop at 180
   characters, so `10.5555/a:b` and `10.5555/a;b` shared a file, and the

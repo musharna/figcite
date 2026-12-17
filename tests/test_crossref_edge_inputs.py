@@ -524,3 +524,39 @@ def test_a_retraction_is_found_after_other_updates_and_only_a_retraction_counts(
     assert C.is_retracted({"update-to": [corrected, corrected]}) is False
     assert C.is_retracted({"update-to": None, "type": "Retraction"}) is True
     assert C.is_retracted({"type": "journal-article"}) is False
+
+
+# ------------------------------------- find_dois: a SICI DOI's `#` check character
+
+
+def test_a_sici_doi_ending_in_hash_is_read_out_of_a_pdf_whole_and_asked_for_whole(wire, tmp_path):
+    """The `#`/`?`/`%` fix to `fetch_work` helped only a DOI that reached it
+    whole, and `find_dois`, which `pdfgrab.discover_doi` runs over a PDF's
+    metadata, XMP and page text, stopped every match before `#`: a SICI DOI
+    whose check character is `#` (ANSI/NISO Z39.56 gives it the value 36)
+    came out of the PDF as `...;2-`, a different DOI, before any escaping
+    could run (review of PR #127).
+
+    A real PDF, through the real `discover_doi`, then `fetch_work`. Positive
+    control in the same test: a `#` after any other DOI is still a URL
+    fragment or prose, not part of the DOI, and a SICI DOI with a letter
+    check character is found as before.
+    """
+    import pymupdf
+
+    from figcite import pdfgrab
+
+    pdf = tmp_path / "sici.pdf"
+    doc = pymupdf.open()
+    doc.new_page().insert_text((36, 90), f"doi:{SICI}.", fontsize=8)
+    doc.save(pdf)
+    doc.close()
+
+    found, where = pdfgrab.discover_doi(pdf)
+    assert (found, where) == (SICI, "text of page 1")
+    wire.replies = [(200, envelope(work(SICI)), {})]
+    assert C.fetch_work(found) == work(SICI)
+    assert wire.sent == [SICI_SENT]
+
+    assert C.find_dois("see https://doi.org/10.5555/abc#methods and #2") == ["10.5555/abc"]
+    assert C.find_dois(f"{SICI[:-1]}X, then {SICI[:-1]}") == [f"{SICI[:-1]}X", SICI[:-1]]

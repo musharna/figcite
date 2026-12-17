@@ -110,8 +110,16 @@ def normalize_doi(s: str) -> str:
 def find_dois(text: str) -> list[str]:
     """All DOIs in a blob of text, de-duped, order preserved."""
     out, seen = [], set()
-    for m in DOI_RE.finditer(text or ""):
-        d = normalize_doi(m.group(0))
+    text = text or ""
+    for m in DOI_RE.finditer(text):
+        raw = m.group(0)
+        # A SICI DOI ends `;2-` and a check character, which can be `#`
+        # (ANSI/NISO Z39.56: value 36). `#` stays out of DOI_RE itself, where
+        # zotero's doi.org URL pattern reads it as a fragment; here, only
+        # straight after `;2-`, it is the DOI's last character.
+        if raw.endswith(";2-") and text[m.end() : m.end() + 1] == "#":
+            raw += "#"
+        d = normalize_doi(raw)
         # A trailing ')' is far more often prose punctuation than part of the DOI.
         while d and d[-1] in ".,;:":
             d = d[:-1]
