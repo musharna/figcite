@@ -587,9 +587,8 @@ def test_stopping_a_hung_watcher_reaps_it():
         hung.stdout.close()
 
 
-@pytest.mark.xfail(
-    strict=True, reason="clipboard.watch never closes the pipe it reads the watcher's output from"
-)
+# Was a strict xfail until the fix landed: clipboard.watch never closes the pipe it reads the
+# watcher's output from
 def test_watch_closes_the_watchers_output_pipe(tmp_path, monkeypatch, capsys):
     script = tmp_path / "watcher.py"
     script.write_text('print("WATCH_START C:\\\\stage", flush=True)\n', encoding="utf-8")

@@ -554,7 +554,18 @@ def watch(
     except KeyboardInterrupt:
         print("stopping watcher", flush=True)
     finally:
-        _stop(proc)
+        try:
+            _stop(proc)
+        finally:
+            # `_stop` closes the watcher's stdin; its stdout, the pipe read
+            # above, was left to the garbage collector. Held in a traceback's
+            # reference cycle (Ctrl-C), it stayed open until some later
+            # collection, and surfaced there as an unclosed-file warning.
+            # Read as defensively as `_stop` reads stdin: all the loop above
+            # needs of stdout is that it iterates.
+            close = getattr(getattr(proc, "stdout", None), "close", None)
+            if close is not None:
+                close()
     return 1 if failed else 0
 
 
