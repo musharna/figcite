@@ -382,11 +382,8 @@ def _python_for_powershell(monkeypatch, script: str) -> list:
     return started
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="clipboard.watch never closes the watcher's stdout pipe after the child exits",
-)
+# Was a strict xfail until the fix landed: clipboard.watch never closes the watcher's stdout pipe
+# after the child exits
 def test_watch_closes_the_watcher_pipe(monkeypatch, capsys):
     """`figcite watch` -> clipboard.watch (figcite/clipboard.py:443, _stop at 544).
 
