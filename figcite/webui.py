@@ -142,7 +142,7 @@ async function loadPending() {
     if (!r.ok) throw new Error(await errMsg(r));
     const { items } = await r.json();
     el.innerHTML = (items && items.length)
-      ? items.map(card).join("")
+      ? items.map(cardOrFailure).join("")
       : "<p>nothing pending. Run <code>figcite watch</code>, then snip something.</p>";
   } catch (e) {
     // Rule 2's failure mode again, one level up: a broken loader must not
@@ -184,7 +184,7 @@ function card(item) {
   } else if (item.candidates.length) {
     body = item.candidates.map((c, i) => `
       <label><input type="radio" name="pick" class="pick" value="${i}">
-        <span class="src">${esc(c.source || "")}</span> ${esc(c.score || "")} &mdash;
+        <span class="src">${esc(c.source || "")}</span> ${esc(c.score ?? "")} &mdash;
         ${esc(c.title)} (${esc(c.container || "")} ${esc(c.year || "")})
       </label>`).join("");
   } else {
@@ -225,6 +225,27 @@ function card(item) {
     </div></form>`;
 }
 
+// One item card() cannot render -- a null among its candidates, say, which
+// pending_items passes through from a capture's .pending.json like any list
+// -- used to throw out of loadPending()'s map, and its catch replaced EVERY
+// card with "COULD NOT LOAD PENDING ITEMS": one bad capture hid all the good
+// ones and the buttons that confirm them. The failure now costs that item's
+// card alone, which says what went wrong, under the name `figcite pending`
+// prints for it, and keeps the item's ref so Skip can move it out of the way.
+function cardOrFailure(item) {
+  try {
+    return card(item);
+  } catch (e) {
+    const it = item || {};
+    const skip = it.ref
+      ? `<p><button class="skip-btn" type="button">Skip</button></p>`
+      : "";
+    return `<div class="card" data-ref="${esc(it.ref)}"><div class="info">
+      <p class="fail">COULD NOT SHOW ITEM ${esc(it.cli_ref || it.ref || "")}: ${
+        esc(e.message || String(e))}</p>${skip}</div></div>`;
+  }
+}
+
 function updateConfirm(cardEl) {
   const typed = cardEl.querySelector(".doi-input").value.trim();
   const picked = cardEl.querySelector(".pick:checked");
@@ -238,10 +259,51 @@ async function post(url, payload) {
   if (!r.ok) {
     const msg = await errMsg(r);
     alert(msg);
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.shown = true; // so oneAtATime() does not alert it a second time
+    throw err;
   }
   return r.json();
 }
+
+// One write per item at a time. A confirm reaches CrossRef and can take a
+// minute, and nothing on the card changed while it did, so a second click --
+// the natural answer to a button that seems dead -- sent a second confirm: the
+// first filed the capture and the second was told "no pending item", which
+// was put up as an alert saying a confirm that had worked had failed. Apply
+// with "overwrite" ticked ran two writers at one output file. Keyed by the
+// item's ref (or "apply"), not by the element: loadPending() can rebuild a
+// card while its request is still out, and the rebuilt card must not be a
+// way round this.
+const inFlight = new Set();
+async function oneAtATime(key, buttons, action) {
+  if (inFlight.has(key)) return;
+  inFlight.add(key);
+  const was = buttons.map((b) => b.disabled);
+  for (const b of buttons) b.disabled = true;
+  try {
+    await action();
+  } catch (e) {
+    // post() has alerted an HTTP error already. A request that never reached
+    // the server has not, and used to end as an unhandled rejection in the
+    // console, which nobody reads.
+    if (!e.shown) alert(e.message || String(e));
+  } finally {
+    buttons.forEach((b, i) => { b.disabled = was[i]; });
+    inFlight.delete(key);
+  }
+}
+
+// The Where-is and Deck screens each paint one answer into one box, and two
+// clicks put two requests in flight: search a crop (ORB, ~9s), change your
+// mind, search the whole figure (dhash, instant), and the crop's answer
+// arrived second and was painted under the figure's path -- a "found in your
+// corpus" for a figure the corpus does not hold. Each request takes a ticket
+// when it is sent, and only the holder of the latest ticket for its screen may
+// paint; an older answer, success or failure, is dropped on arrival.
+const latestTicket = {};
+const takeTicket = (screen) => (latestTicket[screen] = (latestTicket[screen] || 0) + 1);
+const isLatest = (screen, ticket) => latestTicket[screen] === ticket;
 
 // I5. Everything `figcite confirm` prints, on the screen where the decision
 // was actually made. `/api/confirm` used to answer {ok, citation} and this
@@ -303,7 +365,7 @@ async function confirmRef(cardEl) {
   else if (grounded) body = {ref};
   else return; // Confirm should not be reachable in this state.
   renderConfirmed(await post("/api/confirm", body));
-  loadPending();
+  await loadPending();
 }
 
 // Delegated on the section, not per-card: card() rebuilds #pending's
@@ -336,15 +398,25 @@ pendingSection.addEventListener("click", async (e) => {
   const cardEl = e.target.closest("[data-ref]");
   if (!cardEl) return;
   const ref = cardEl.dataset.ref;
+  let action;
   if (e.target.classList.contains("ok-btn")) {
-    await confirmRef(cardEl);
+    action = () => confirmRef(cardEl);
   } else if (e.target.classList.contains("own-work-btn")) {
-    renderConfirmed(await post("/api/confirm", {ref, own_work: true}));
-    loadPending();
+    action = async () => {
+      renderConfirmed(await post("/api/confirm", {ref, own_work: true}));
+      await loadPending();
+    };
   } else if (e.target.classList.contains("skip-btn")) {
-    await post("/api/skip", {ref});
-    loadPending();
+    action = async () => {
+      await post("/api/skip", {ref});
+      await loadPending();
+    };
+  } else {
+    return;
   }
+  // Held until the list has been rebuilt, so the card the write retired is
+  // gone before its buttons come back.
+  await oneAtATime(ref, [...cardEl.querySelectorAll("button")], action);
 });
 
 loadPending();
@@ -448,12 +520,14 @@ $("#deckrows").addEventListener(
 
 async function auditDeck() {
   const path = $("#deckpath").value.trim();
+  const ticket = takeTicket("audit");
   $("#decksummary").textContent = "auditing…";
   $("#deckrows").innerHTML = "";
   let rep;
   try {
     rep = await post("/api/audit", { path });
   } catch (e) {
+    if (!isLatest("audit", ticket)) return;
     // post() already alerted; a stale or blank summary after a failed
     // audit would be indistinguishable from "0 pictures, none unsourced"
     // -- the same lie loadPending()'s catch exists to prevent, here for
@@ -462,6 +536,7 @@ async function auditDeck() {
       `<span class="fail">COULD NOT AUDIT: ${esc(e.message || String(e))}</span>`;
     return;
   }
+  if (!isLatest("audit", ticket)) return;
   $("#decksummary").textContent =
     `${rep.pictures} picture(s), ${rep.tagged} with provenance, ` +
     `${rep.unconfirmed} unconfirmed, ${rep.untagged_substantive} substantive but unsourced`;
@@ -474,21 +549,18 @@ async function applyDeck() {
   const path = $("#deckpath").value.trim();
   const out = $("#deckout").value.trim();
   const force = $("#deckforce").checked;
-  let result;
-  try {
-    // `out` empty string -> service.apply()'s own `out or _default_out(path)`
-    // fallback picks "<name>.cited.<ext>", same as leaving the field out
-    // entirely -- sending it unconditionally keeps this payload static
-    // rather than conditionally shaped.
-    result = await post("/api/apply", { path, out, force });
-  } catch (e) {
-    // post() already alerted with the server's real reason (an existing
-    // out without force=, a mismatched suffix); returning here is what
-    // stops that rejection from also surfacing as an unhandled one in the
-    // delegated click listener below -- auditDeck() has the equivalent
-    // try/catch above, this one was missing it.
-    return;
-  }
+  // `out` empty string -> service.apply()'s own `out or _default_out(path)`
+  // fallback picks "<name>.cited.<ext>", same as leaving the field out
+  // entirely -- sending it unconditionally keeps this payload static rather
+  // than conditionally shaped.
+  //
+  // No try/catch of its own: the Apply button runs this through
+  // oneAtATime(), which is what stops a rejection here from going unhandled,
+  // and which alerts a request that never reached the server. A catch that
+  // returned here (as this function once had) swallowed that case too, since
+  // post() alerts only an answer it got, so a dropped connection read as an
+  // Apply that silently did nothing.
+  const result = await post("/api/apply", { path, out, force });
   alert("wrote " + (result.out || result.path || "the cited deck"));
 }
 
@@ -561,6 +633,7 @@ function whereisHtml(res) {
 
 async function lookupWhereis() {
   const ref = $("#whereisref").value.trim();
+  const ticket = takeTicket("whereis");
   // ORB over the whole corpus takes ~9s when dhash cannot answer (a crop),
   // so silence here would read as a dead button.
   $("#whereisresult").innerHTML = `<p class="ctx">searching…</p>`;
@@ -568,6 +641,7 @@ async function lookupWhereis() {
   try {
     res = await post("/api/whereis", { ref });
   } catch (e) {
+    if (!isLatest("whereis", ticket)) return;
     // post() already alerted. A blank result box after a failed search is
     // indistinguishable from "nothing found" -- the same lie loadPending()'s
     // catch exists to prevent, on the screen where it matters most.
@@ -575,6 +649,7 @@ async function lookupWhereis() {
       `<p class="fail">COULD NOT SEARCH: ${esc(e.message || String(e))}</p>`;
     return;
   }
+  if (!isLatest("whereis", ticket)) return;
   $("#whereisresult").innerHTML = whereisHtml(res);
 }
 
@@ -590,7 +665,9 @@ $("#whereis").addEventListener("click", async (e) => {
 // to interpolate a ref has nowhere on this screen to reach for it.
 $("#deck").addEventListener("click", async (e) => {
   if (e.target.id === "deck-audit-btn") await auditDeck();
-  else if (e.target.id === "deck-apply-btn") await applyDeck();
+  else if (e.target.id === "deck-apply-btn") {
+    await oneAtATime("apply", [$("#deck-apply-btn")], applyDeck);
+  }
 });
 </script>
 """
