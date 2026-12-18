@@ -189,15 +189,15 @@ def check_card(page, it):
     else:
         state = "nothing"
     seen = {
-        "by-hand": "Enter a DOI by hand" in out,
+        "by-hand": "<p>Enter a DOI by hand below.</p>" in out,
         "grounded": 'data-grounded="1"' in out,
-        "unconfirmed": "(unconfirmed)" in out,
+        "unconfirmed": '<span class="fail">(unconfirmed)</span>' in out,
         "candidates": 'class="pick"' in out,
-        "nothing": "no source inferred" in out,
+        "nothing": '<p class="nosrc">no source inferred</p>' in out,
     }
     assert [k for k, v in seen.items() if v] == [state], (state, out)
 
-    assert ("LOOKUP FAILED" in out) == bool(error)
+    assert ('<p class="fail">LOOKUP FAILED: ' in out) == bool(error)
     assert out.count('class="pick"') == (len(cands) if state == "candidates" else 0)
     assert not re.search(r"<input[^>]*\bchecked\b", out), "a candidate was pre-selected"
     confirm = re.search(r'<button class="ok-btn"[^>]*>', out).group(0)
@@ -274,26 +274,30 @@ def check_whereis(page, verdict, reason, ms):
     _unmarked(out)
 
     heads = {
-        "match": "found in your corpus" in out,
-        "no-match": "this figure is not in your corpus" in out,
-        "could-not-decide": "COULD NOT DECIDE" in out,
+        "match": '<p class="nosrc">found in your corpus</p>' in out,
+        "no-match": '<p class="nosrc">searched: this figure is not in your corpus</p>' in out,
+        "could-not-decide": '<p class="fail">COULD NOT DECIDE: ' in out,
     }
     expected = verdict if verdict in ("match", "no-match") else "could-not-decide"
     assert [k for k, v in heads.items() if v] == [expected], out
     if expected == "could-not-decide":
-        assert f"COULD NOT DECIDE: {_esc(reason)}</p>" in out, out
+        assert f'<p class="fail">COULD NOT DECIDE: {_esc(reason)}</p>' in out, out
 
     evidence = [m for m in ms if m["evidence"]]
     leads = [m for m in ms if not m["evidence"]]
-    assert ("figcite confirm" in out) == bool(evidence), f"accept-one line vs evidence: {out}"
-    heading = "leads from your open tabs"
+    accept = "<code>figcite confirm &lt;ref&gt;"
+    assert (accept in out) == bool(evidence), f"accept-one line vs evidence: {out}"
+    heading = '<p class="note">leads from your open tabs'
     assert (heading in out) == bool(leads)
+    # Where each DOI sits in the markup, so a title that says "E0/doi" is not it.
+    shown = {m["doi"]: f"<strong>{m['doi']}</strong>" for m in evidence}
+    shown |= {m["doi"]: f'</span>{m["doi"]} <span class="ctx">' for m in leads}
     for m in ms:
-        assert m["doi"] in out
+        assert shown[m["doi"]] in out, (m, out)
     if leads:
         cut = out.index(heading)
-        assert all(out.index(m["doi"]) < cut for m in evidence), out
-        assert all(out.index(m["doi"]) > cut for m in leads), out
+        assert all(out.index(shown[m["doi"]]) < cut for m in evidence), out
+        assert all(out.index(shown[m["doi"]]) > cut for m in leads), out
     for m in evidence:
         if not m.get("score_label") and isinstance(m.get("score"), int):
             assert f'<span class="ev">{m["score"]}</span>' in out, (m, out)
@@ -324,14 +328,15 @@ def check_confirmed(page, res):
     _unmarked(out)
     assert ('role="alert"' in out) == res["retracted"], f"retraction banner vs flag: {out}"
     if res["retracted"]:
-        assert out.index("RETRACTED") < out.index("confirmed:")
-    assert ("the image file itself is unchanged" in out) == (not res["path"])
-    assert ("not stated by publisher" in out) == (not res["license_url"])
+        assert out.index('role="alert"') < out.index("<strong>confirmed:</strong>")
+    unchanged = '<p class="ctx">the image file itself is unchanged'
+    assert (unchanged in out) == (not res["path"])
+    assert ("<p>licence: not stated by publisher (" in out) == (not res["license_url"])
     assert "<a " not in out, "a licence URL became a link"
     if res["sha256"]:
-        assert f"<code>{res['sha256'][:16]}…</code>" in out
+        assert f"<p>sha256: <code>{res['sha256'][:16]}…</code>" in out
     else:
-        assert "sha256" not in out
+        assert "<p>sha256: " not in out, out
 
 
 # ---------------------------------------------------------------- deckRow
@@ -370,7 +375,7 @@ def check_deck_row(page, r):
     assert ('<img src="/api/thumb?ref=' in out) == bool(r["ref"])
     assert ('class="dup"' in out) == bool(r["duplicate_of"])
     assert ('class="retracted"' in out) == r["retracted"]
-    assert ("(decorative)" in out) == r["decorative"]
+    assert ('<span class="ctx">(decorative)</span>' in out) == r["decorative"]
 
 
 # ---------------------------------------------------------------- controls
@@ -450,6 +455,172 @@ MUTANTS = [
         "blank badge",
     ),
 ]
+
+
+# ------------------------------------------- a field holding the page's words
+
+# Every field the page shows goes through esc(), so a field's text can never
+# hold `<` or `"`; the page's own words can. A property that looks for a bare
+# phrase over the whole output ("sha256", "found in your corpus") also finds it
+# in a citation or a title that happens to say it, and Hypothesis does feed
+# such text: st.text() draws from the string constants of every local module
+# imported (`figcite.*`), and "sha256" is one. That failed
+# test_confirmed_puts_a_retraction_first_and_only_then once in the equivalence
+# registry's runs on CI for a page that was right. So each needle a property
+# reads carries markup, and these feed every phrase the page prints, and every
+# constant Hypothesis would, into every text field of a valid input.
+PAGE_WORDS = [
+    "sha256",
+    "sha256: ",
+    "RETRACTED",
+    "confirmed:",
+    "the image file itself is unchanged",
+    "not stated by publisher",
+    "Enter a DOI by hand below.",
+    "(unconfirmed)",
+    "no source inferred",
+    "LOOKUP FAILED: x",
+    "found in your corpus",
+    "searched: this figure is not in your corpus",
+    "COULD NOT DECIDE: ",
+    "figcite confirm",
+    "leads from your open tabs",
+    "(decorative)",
+    "E0/doi",
+    "L1/doi",
+]
+_CAND = {"title": "t", "source": "s", "score": 0, "container": "c", "year": 2001, "doi": "d"}
+_MATCH_E = {"evidence": True, "source": "s", "title": "t", "score": 3, "score_label": ""}
+_MATCH_L = {"evidence": False, "source": "s", "title": "t"}
+_RES = {"citation": "c", "license_url": "", "reuse": "", "path": "", "sha256": ""}
+# (checker, inputs it accepts, keys outside a text strategy's domain).
+VALID = [
+    (
+        check_card,
+        [
+            ({**ITEM, "candidates": [], "doi": None, "error": None},),
+            ({**ITEM, "candidates": [_CAND]},),
+            ({**ITEM, "candidates": [], "doi": "10.1/x"},),
+            ({**ITEM, "candidates": [], "doi": "10.1/x", "grounded": True},),
+            ({**ITEM, "candidates": [], "doi": None, "error": "e"},),
+        ],
+        (),
+    ),
+    (check_card_or_failure, [({"ref": "r", "cli_ref": "0", "candidates": [None]},)], ()),
+    (
+        check_whereis,
+        [
+            (v, "r", [dict(_MATCH_E), dict(_MATCH_L)])
+            for v in ("match", "no-match", "could-not-decide")
+        ],
+        (),
+    ),
+    (
+        check_confirmed,
+        [
+            ({**_RES, "retracted": False},),
+            ({**_RES, "retracted": True, "license_url": "l", "path": "p", "sha256": "ab" * 10},),
+        ],
+        ("sha256",),
+    ),
+    (
+        check_deck_row,
+        [
+            (ROW,),
+            ({**ROW, "ref": "r", "retracted": True, "decorative": True, "duplicate_of": ["x"]},),
+        ],
+        ("source_kind",),
+    ),
+]
+
+
+def _with_text(value, word, skip, only=None, at=()):
+    """`value` with its string leaves set to `word`: every leaf, or only the
+    one at path `only`. Keys in `skip` keep their value."""
+    if isinstance(value, str):
+        return word if only is None or only == at else value
+    if isinstance(value, dict):
+        return {
+            k: v if k in skip else _with_text(v, word, skip, only, (*at, k))
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        out = [_with_text(v, word, skip, only, (*at, i)) for i, v in enumerate(value)]
+        return type(value)(out)
+    return value
+
+
+def _leaves(value, skip, at=()):
+    if isinstance(value, str):
+        yield at
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if k not in skip:
+                yield from _leaves(v, skip, (*at, k))
+    elif isinstance(value, (list, tuple)):
+        for i, v in enumerate(value):
+            yield from _leaves(v, skip, (*at, i))
+
+
+def _copy(args):
+    return json.loads(json.dumps(args))
+
+
+@pytest.mark.parametrize("checker,inputs,skip", VALID, ids=[v[0].__name__ for v in VALID])
+def test_a_field_holding_the_pages_own_words_is_not_taken_for_them(page, checker, inputs, skip):
+    # Positive control first: every base input is one the page renders right.
+    for args in inputs:
+        checker(page, *_copy(args))
+    tried = 0
+    for args in inputs:
+        for leaf in _leaves(args, skip):
+            for word in PAGE_WORDS:
+                changed = _with_text(_copy(args), word, skip, only=leaf)
+                try:
+                    checker(page, *changed)
+                except AssertionError as e:
+                    raise AssertionError(f"{leaf} = {word!r} in {changed!r}: {e}") from e
+                tried += 1
+    assert tried > len(PAGE_WORDS), "no text field was reached"
+
+
+def _hypothesis_constant_pool():
+    """The strings Hypothesis's st.text() mixes in, from its own collector.
+
+    Only those st.text() can draw: its default alphabet leaves out the
+    surrogate category, so a constant holding a lone surrogate is never fed
+    to these properties. (One such constant, a regex range in `figcite`, does
+    make card() throw URIError from encodeURIComponent; that is recorded in
+    the PR as an open finding, not covered here.)"""
+    import importlib
+    import pkgutil
+
+    import figcite
+    from hypothesis.internal.constants_ast import constants_from_module
+
+    pool = set()
+    for m in pkgutil.iter_modules(figcite.__path__):
+        try:
+            mod = importlib.import_module(f"figcite.{m.name}")
+        except ImportError:  # an optional extra this environment lacks
+            continue
+        pool |= set(constants_from_module(mod, limit=False).strings)
+    return sorted(s for s in pool if not any(0xD800 <= ord(c) <= 0xDFFF for c in s))
+
+
+def test_hypothesis_own_constants_are_not_taken_for_the_pages_words(page):
+    pool = _hypothesis_constant_pool()
+    assert "sha256" in pool, "the collision this test was written for left the pool"
+    for checker, inputs, skip in VALID:
+        for args in inputs:
+            for word in pool:
+                changed = _with_text(_copy(args), word, skip)
+                try:
+                    checker(page, *changed)
+                except AssertionError as e:
+                    raise AssertionError(
+                        f"{checker.__name__} with every field {word!r}: {e}"
+                    ) from e
 
 
 @pytest.mark.parametrize("original,mutant,checker,example,reason", MUTANTS, ids=range(len(MUTANTS)))
