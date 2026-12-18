@@ -1,12 +1,19 @@
 """One malformed pending item costs its own card, never the whole queue.
 
 `loadPending()` built the list with `items.map(card).join("")` inside one
-`try`, so anything `card()` could not render -- here a `null` among an item's
-candidates, which `service.pending_items` passes through from the capture's
-`.pending.json` as it does any list -- threw out of the `map`, and the catch
-replaced EVERY card with "COULD NOT LOAD PENDING ITEMS". The loud failure was
-right for a list that could not be fetched; for one item it hid every capture
-that was fine, and with them the only buttons that could confirm them.
+`try`, so anything `card()` could not render threw out of the `map`, and the
+catch replaced EVERY card with "COULD NOT LOAD PENDING ITEMS". The loud
+failure was right for a list that could not be fetched; for one item it hid
+every capture that was fine, and with them the only buttons that could
+confirm them.
+
+The damaged item here is a staged capture whose file name holds a byte that
+is not UTF-8, which a Linux file system allows. Python reads the name as a
+lone surrogate, the real `/api/pending` serves it in the ref as `\\udcff`,
+and `card()`'s `encodeURIComponent(item.ref)` throws URIError on it. (This
+file first used a `null` among a capture's candidates; `service.pending_items`
+has dropped non-dict candidates since a4b3cdd, so that no longer reaches the
+page, and the premise check below said so.)
 
 The items are real: three `.pending.json` files in a staging directory, read
 by the real `clipboard.list_pending` and `service.pending_items`, served by
@@ -18,6 +25,7 @@ including the Skip button on the card that could not be shown.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import urllib.request
 
@@ -41,17 +49,22 @@ GOOD = {
 }
 
 
+# The middle capture's name: `clip-2` and the byte 0xFF, as Python reads it.
+BAD_STEM = os.fsdecode(b"clip-2\xff")
+BAD_REF = f"staged:{BAD_STEM}.png"
+
+
 @pytest.fixture
 def staging(tmp_path, monkeypatch):
-    """Three captures; the middle one's candidates hold a null."""
+    """Three captures; the middle one's file name is not UTF-8."""
     d = tmp_path / "staging"
     d.mkdir()
     monkeypatch.setenv("FIGCITE_STAGING_WIN", str(d))
-    for n, inf in ((1, GOOD), (2, {**GOOD, "candidates": [None]}), (3, GOOD)):
-        png = d / f"clip-{n}.png"
+    for n, stem in ((1, "clip-1"), (2, BAD_STEM), (3, "clip-3")):
+        png = d / f"{stem}.png"
         Image.new("RGB", (8, 8), "white").save(png)
-        (d / f"clip-{n}.pending.json").write_text(
-            json.dumps({"png": str(png), "capture": {"title": f"t{n}"}, "inference": inf}),
+        (d / f"{stem}.pending.json").write_text(
+            json.dumps({"png": str(png), "capture": {"title": f"t{n}"}, "inference": GOOD}),
             encoding="utf-8",
         )
     return d
@@ -70,10 +83,10 @@ def test_one_bad_item_does_not_blank_the_queue(staging, server, tmp_path):
         reply = json.loads(r.read())
     assert [i["ref"] for i in reply["items"]] == [
         "staged:clip-1.png",
-        "staged:clip-2.png",
+        BAD_REF,
         "staged:clip-3.png",
-    ], "premise: the real service lists all three"
-    assert reply["items"][1]["candidates"] == [None], "premise: the null reaches the page"
+    ], "premise: the real service lists all three, the bad name as it reads it"
+    assert chr(0xDCFF) in reply["items"][1]["ref"], "premise: the lone surrogate reaches the page"
 
     checks = f"""
 __reply(__open("/api/pending")[0], 200, {json.dumps(reply)});
@@ -84,10 +97,14 @@ check("positive control: the items before the bad one are shown, with their cand
   html.includes('data-ref="staged:clip-1.png"') && html.includes("A good paper"), html);
 check("the items after the bad one are shown",
   html.includes('data-ref="staged:clip-3.png"'), html);
-check("the bad item says it could not be shown, naming it",
-  /class="fail"[^>]*>COULD NOT SHOW ITEM 1:/.test(html), html);
+// The bad card alone: from its data-ref to the next card's class.
+const at = html.indexOf({json.dumps(f'data-ref="{BAD_REF}"')});
+const end = html.indexOf('class="card"', at);
+const own = at < 0 ? "" : html.slice(at, end < 0 ? undefined : end);
+check("the bad item says it could not be shown, naming it and why",
+  own.includes("COULD NOT SHOW ITEM 1: URI malformed"), html);
 check("the bad item keeps its ref, so its Skip button reaches it",
-  /data-ref="staged:clip-2.png"[\\s\\S]*?skip-btn/.test(html), html);
+  own.includes("skip-btn"), html);
 check("one card per item", (html.match(/data-ref=/g) || []).length === 3, html);
 
 // The list-level failure is still loud when the LIST cannot be had.
@@ -115,16 +132,21 @@ def test_in_a_real_browser_the_bad_card_can_be_skipped(staging, server):
         pg = browser.new_page()
         pg.goto(server + "/", wait_until="load")
         pg.wait_for_selector('[data-ref="staged:clip-3.png"]')
-        refs = pg.eval_on_selector_all("[data-ref]", "els => els.map(e => e.dataset.ref)")
-        assert refs == ["staged:clip-1.png", "staged:clip-2.png", "staged:clip-3.png"]
+        # The bad ref is compared inside the page, spelled with a JS escape:
+        # a lone surrogate does not survive the trip back to Python as text.
+        is_bad = "(r) => r === 'staged:clip-2\\udcff.png'"
+        refs = pg.eval_on_selector_all(
+            "[data-ref]", f"els => els.map(e => ({is_bad})(e.dataset.ref) ? 'BAD' : e.dataset.ref)"
+        )
+        assert refs == ["staged:clip-1.png", "BAD", "staged:clip-3.png"]
         assert pg.is_visible('[data-ref="staged:clip-1.png"] .ok-btn')
+        assert "COULD NOT SHOW ITEM 1" in pg.locator("#pendinglist .card").nth(1).inner_text()
 
         with pg.expect_response("**/api/skip") as skipped:
-            pg.click('[data-ref="staged:clip-2.png"] .skip-btn')
+            pg.locator("#pendinglist .card").nth(1).locator(".skip-btn").click()
         assert skipped.value.ok, skipped.value.text()
         # Skipping moves an item to the back of the queue.
         pg.wait_for_function(
-            "[...document.querySelectorAll('[data-ref]')].at(-1).dataset.ref"
-            " === 'staged:clip-2.png'"
+            f"({is_bad})([...document.querySelectorAll('[data-ref]')].at(-1).dataset.ref)"
         )
         browser.close()
