@@ -30,9 +30,9 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   pending card left the score blank for a candidate CrossRef scored 0 (or
   sent no score for), where `figcite pending` prints `0.0`; it now shows 0.
 - **One damaged capture no longer empties the pending list in `figcite ui`.**
-  A capture whose saved inference the page could not draw (a `null` among
-  its candidates) replaced every card with "COULD NOT LOAD PENDING ITEMS",
-  hiding the captures that were fine. That capture now gets a card of its
+  A capture the page could not draw (one whose file name is not valid
+  UTF-8) replaced every card with "COULD NOT LOAD PENDING ITEMS", hiding the
+  captures that were fine. That capture now gets a card of its
   own saying it could not be shown, with its number and the reason and a
   Skip button, and the rest of the list is drawn as usual.
 - **An empty DOI or citation no longer files a capture uncited.**
