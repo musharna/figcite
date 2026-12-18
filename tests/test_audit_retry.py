@@ -206,11 +206,6 @@ def test_the_real_sleep_refuses_nan():
     time.sleep(0)  # positive control: a finite value is accepted
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref.throttled_get clamps retry-after with min(max(x,1),15), which NaN "
-    "escapes, so 'retry-after: nan' reaches time.sleep(nan) and raises instead of backing off",
-)
 def test_every_retry_after_is_clamped_to_one_to_fifteen_seconds(xref):
     """`min(max(delay, 1.0), 15.0)` is meant to bound whatever the server says.
     `float("nan")` parses, and NaN compares false with everything, so both
@@ -348,17 +343,13 @@ def test_a_build_interrupted_mid_article_is_completed_by_a_rerun(one_paper):
     assert _rows() == want
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="corpus keys rows on (pmcid, label) and figures_of gives an unlabeled figure "
-    "label '', so every unlabeled figure of an article overwrites the previous one",
-)
 def test_every_unlabeled_figure_of_an_article_gets_its_own_row(one_paper):
     """The natural key exists so a re-run overwrites instead of duplicating.
     But `figures_of` returns `label=""` for a `<fig>` with no `<label>`, so
-    two such figures of one article share the key (PMC1, ""): the second
-    `INSERT OR REPLACE` deletes the first, in a single run, and the corpus
-    reports one figure where the article has two.
+    two such figures of one article shared the key (PMC1, ""): the second
+    `INSERT OR REPLACE` deleted the first, in a single run, and the corpus
+    reported one figure where the article has two. `corpus._row_label` now
+    stores an unlabelled figure under its file name (PR #125).
     """
     red, blue = _png_bytes((200, 0, 0)), _png_bytes((0, 0, 200))
 

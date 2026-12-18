@@ -105,3 +105,73 @@ def test_the_cache_file_is_the_lower_cased_doi_made_safe_and_cut_at_180_characte
     assert C._cache_file(long) == tmp_path / f"{name}.json"
     # Exactly 180 is not cut.
     assert C._cache_file(long[:180]) == tmp_path / f"{name}.json"
+
+
+# ------------------------------------------- strings that are not DOIs (review)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the prefix 10.1234/. and then 10.5555/real.",
+        "an empty one (10.1234/) before 10.5555/real",
+        "and 10.1234/:, before 10.5555/real",
+    ],
+    ids=["full-stop", "bracket", "colon-comma"],
+)
+def test_a_prefix_whose_suffix_is_all_punctuation_is_not_a_doi(text):
+    """The pattern needs one suffix character, and the punctuation trimmed
+    after the match can be all of it, so "10.1234/." came back as the DOI
+    `10.1234/`, with no suffix. `pdfgrab.discover_doi` takes the first DOI a
+    page holds, so that string, which names no work, stood in front of the
+    paper's real DOI further down the page.
+
+    Positive control in the same test: the real DOI after it is found.
+    """
+    assert C.find_dois(text) == ["10.5555/real"]
+
+
+@pytest.mark.parametrize(
+    "digits", ["\u0661\u0662\u0663\u0664", "\uff11\uff12\uff13\uff14", "\u0967\u0968\u0969\u096a"]
+)
+def test_a_registrant_code_in_digits_other_than_ascii_is_not_a_doi(digits):
+    """`\\d` in a `str` pattern matches every Unicode decimal digit, so
+    Arabic-Indic, full-width or Devanagari digits after `10.` made a DOI
+    that no registry issues (registrant codes are ASCII digits), and it was
+    listed ahead of the real one.
+
+    Positive control in the same test: the ASCII DOI after it is found.
+    """
+    assert C.find_dois(f"10.{digits}/abc then 10.5555/real") == ["10.5555/real"]
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "DOI: https://doi.org/10.5555/Badger.2021",
+        "DOI https://doi.org/10.5555/Badger.2021",
+        "doi:doi:10.5555/Badger.2021",
+        "https://www.doi.org/10.5555/Badger.2021",
+        "doi: https://dx.doi.org/10.5555/Badger.2021",
+        "10.5555/Badger.2021.\u00a0.",
+        "10.5555/Badger.2021)\u2003.",
+    ],
+)
+def test_a_doi_pasted_with_its_label_and_its_link_is_the_doi(given):
+    """Journals print a DOI as "DOI: https://doi.org/10...." (or, Springer,
+    "DOI https://doi.org/..."), and that is what a reader copies.
+    `normalize_doi` removed one prefix, so the label went and the link
+    stayed: `figcite tag --doi` asked CrossRef for the work
+    `https://doi.org/10.5555/...`, got a 404, and said the DOI does not
+    exist. Its prose trim knew only the ASCII space, so a no-break space
+    between trailing punctuation left a full stop on the DOI, which a
+    second pass then removed: the function did not agree with itself.
+
+    Positive control in the same test: a DOI with one prefix, or none, is
+    the same DOI, and a second pass changes nothing.
+    """
+    assert C.normalize_doi(given) == "10.5555/Badger.2021"
+    assert C.normalize_doi(C.normalize_doi(given)) == "10.5555/Badger.2021"
+    for one in ("doi:10.5555/Badger.2021", "https://doi.org/10.5555/Badger.2021"):
+        assert C.normalize_doi(one) == "10.5555/Badger.2021"
+    assert C.normalize_doi("10.5555/Badger.2021") == "10.5555/Badger.2021"

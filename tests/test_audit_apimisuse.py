@@ -341,12 +341,8 @@ def test_confirm_with_two_selectors_is_refused_before_anything_is_filed(
     assert not png.exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="service.confirm(cite='') or (doi='') passes the `is None` guard, files an "
-    "unconfirmed uncited record and deletes the capture's pending.json",
-)
+# Was a strict xfail until the fix landed: service.confirm(cite='') or (doi='') passes the `is None`
+# guard, files an unconfirmed uncited record and deletes the capture's pending.json
 @pytest.mark.parametrize("empty", [{"cite": ""}, {"doi": ""}], ids=["cite", "doi"])
 def test_confirm_with_an_empty_selector_is_refused_and_keeps_the_capture(
     home, staging, crossref_stub, empty

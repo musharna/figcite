@@ -173,10 +173,7 @@ ROW = corpus.FigureRow(
 # ------------------------------------------------- image files left open
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="provenance.embed hashes its output with a bare open(dst).read() and never closes it",
-)
+# Was a strict xfail until the fix landed (#124): provenance.embed hashes its output with a bare open(dst).read() and never closes it
 def test_embed_closes_the_image_it_hashes_after_writing(tmp_path):
     src = png(tmp_path / "src.png")
     dst = tmp_path / "out.png"
@@ -193,10 +190,7 @@ def test_embed_closes_the_image_it_hashes_after_writing(tmp_path):
     assert naming(leaked, dst) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="provenance.embed never closes the Image it opens on src; an animated GIF stays open",
-)
+# Was a strict xfail until the fix landed (#124): provenance.embed never closes the Image it opens on src; an animated GIF stays open
 def test_embed_of_an_animated_gif_closes_the_gif(tmp_path):
     src = gif(tmp_path / "anim.gif")
 
@@ -230,10 +224,8 @@ def test_mplhook_savefig_closes_the_figure_it_hashes(tmp_path, monkeypatch):
     assert naming(leaked, out) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.thumbnail never closes the Image it opens; an animated GIF stays open",
-)
+# Was a strict xfail until the fix landed: service.thumbnail never closes the Image it opens; an
+# animated GIF stays open
 def test_thumbnail_closes_the_image_on_success(tmp_path, monkeypatch):
     still = png(tmp_path / "still.png")
     anim = gif(tmp_path / "anim.gif")
@@ -257,10 +249,8 @@ def test_thumbnail_closes_the_image_on_success(tmp_path, monkeypatch):
 
 
 @needs_proc
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.thumbnail leaves a truncated image's file open while its OSError is held",
-)
+# Was a strict xfail until the fix landed: service.thumbnail leaves a truncated image's file open
+# while its OSError is held
 def test_thumbnail_of_a_truncated_image_does_not_hold_the_file(tmp_path, monkeypatch):
     good = png(tmp_path / "good.png")
     whole = good.read_bytes()
@@ -398,10 +388,6 @@ def firefox_profile(root: Path, name: str) -> Path:
     return profile
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="resolve_from_capture leaves its copy of the Firefox history in the temp dir on every call",
-)
 def test_resolving_a_capture_removes_its_copy_of_the_history(tmp_path, temp, monkeypatch):
     profile = firefox_profile(tmp_path, "abcd.default-release")
     monkeypatch.setattr(B, "firefox_profiles", lambda: [profile])
@@ -438,10 +424,6 @@ def test_resolving_a_capture_removes_its_copy_of_the_history(tmp_path, temp, mon
     assert sorted(p.name for p in temp.iterdir()) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="snapshot_history returns None after a failed copy but leaves the partial copy behind",
-)
 def test_a_failed_history_snapshot_leaves_no_folder(tmp_path, temp):
     # Positive control: a profile without a history makes nothing.
     empty = tmp_path / "empty.default"
@@ -460,10 +442,8 @@ def test_a_failed_history_snapshot_leaves_no_folder(tmp_path, temp):
 
 
 @needs_proc
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.audit opens the PDF before reading the manifest, outside its try/finally",
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck.audit opens the PDF before reading the
+# manifest, outside its try/finally
 def test_pdf_audit_closes_the_pdf_when_the_manifest_cannot_be_read(tmp_path, monkeypatch):
     pdf = blank_pdf(tmp_path / "deck.pdf")
     monkeypatch.setattr(store, "MANIFEST", tmp_path / "no-manifest.jsonl")
@@ -488,10 +468,8 @@ def test_pdf_audit_closes_the_pdf_when_the_manifest_cannot_be_read(tmp_path, mon
 
 
 @needs_proc
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.apply opens the PDF before reading the manifest, outside its try/finally",
-)
+# Was a strict xfail until the fix landed (PR #121): pdfdeck.apply opens the PDF before reading the
+# manifest, outside its try/finally
 def test_pdf_apply_closes_the_pdf_when_the_manifest_cannot_be_read(tmp_path, monkeypatch):
     pdf = blank_pdf(tmp_path / "deck.pdf")
     out = tmp_path / "out" / "deck.pdf"

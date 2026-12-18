@@ -350,11 +350,7 @@ def test_a_damaged_png_reads_as_its_record_or_as_none_never_as_another(tagged_im
         assert got.sha256 == provenance.sha256_bytes(damaged)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="read_embedded's JPEG/EXIF branch hashes the pixels outside its try: OSError on damaged pixels",
-)
+# Was a strict xfail until the fix landed (#124): read_embedded's JPEG/EXIF branch hashes the pixels outside its try: OSError on damaged pixels
 @_fast(250)
 @given(st.data())
 def test_a_damaged_jpeg_reads_as_a_citation_or_none_never_an_exception(tagged_images, data):
@@ -388,11 +384,7 @@ def _deck_of(tmp_path: Path, *images: bytes) -> Path:
     return out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="read_embedded hashes a cut-off JPEG outside its try, so `figcite audit` crashes on the deck",
-)
+# Was a strict xfail until the fix landed (#124): read_embedded hashes a cut-off JPEG outside its try, so `figcite audit` crashes on the deck
 def test_a_cut_off_tagged_jpeg_in_a_deck_is_one_row_not_a_crashed_audit(tagged_images, tmp_path):
     blob = tagged_images["jpg"]
     whole = deck.audit(_deck_of(tmp_path, blob))
@@ -436,11 +428,6 @@ def test_normalize_doi_strips_one_known_wrapper_to_the_exact_doi(doi, wrapper, t
     assert crossref.normalize_doi(doi) == doi
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="normalize_doi leaves 'DOI: https://doi.org/<doi>' (as journals print it) a URL",
-)
 def test_a_labelled_doi_url_normalizes_to_the_doi_and_is_asked_for_as_one(monkeypatch, tmp_path):
     assert crossref.normalize_doi("doi: 10.1016/j.cell.2020.01.001") == "10.1016/j.cell.2020.01.001"
     assert (
@@ -460,11 +447,6 @@ def test_a_labelled_doi_url_normalizes_to_the_doi_and_is_asked_for_as_one(monkey
     assert asked == ["https://api.crossref.org/works/10.1016/j.cell.2020.01.001"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="find_dois yields '10.1234/' (empty suffix) for '10.1234/.', and discover_doi grounds it",
-)
 def test_a_bare_prefix_is_not_a_doi_and_does_not_hide_the_real_one(tmp_path):
     def pdf(text: str) -> Path:
         doc = pymupdf.open()
@@ -615,11 +597,6 @@ def test_search_bibliographic_answers_candidates_or_says_it_failed(monkeypatch, 
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=KeyError,
-    reason="fetch_work lets a 200 that is not a work escape as KeyError('message'), unlike a failed request",
-)
 def test_fetch_work_says_crossref_failed_when_a_200_holds_no_work(monkeypatch, tmp_path):
     monkeypatch.setattr(crossref, "CACHE", tmp_path)
     monkeypatch.setattr(
@@ -731,26 +708,31 @@ def zotero_configured(monkeypatch):
         max_size=4,
     )
 )
+@example({"DOI": "0"})
+@example({"DOI": "0", "url": "https://doi.org/10.1234/X.y"})
+@example({"DOI": "10.1234/ab", "url": "https://doi.org/10.9999/c"})
+@example({"DOI": "doi.org/10.1234/ab"})
 def test_zotero_doi_of_reads_the_field_first_then_a_doi_org_url(item):
     assert zotero._doi_of({"DOI": "", "url": "https://doi.org/10.1234/X.y"}) == (
         "10.1234/X.y",
         "url",
     )
+    # The DOI field is free text: it is the answer when it IS a DOI, or holds
+    # exactly one; anything else ("0", "n/a") falls through to the url, as an
+    # empty field does (PR #119; it used to be cited as the DOI itself).
     doi, src = zotero._doi_of(item)
     field = crossref.normalize_doi(item.get("DOI") or "")
-    if field:
+    inside = crossref.find_dois(item.get("DOI") or "")
+    if field and re.fullmatch(r"10\.\d+(?:\.\d+)*/\S+", field):
         assert (doi, src) == (field, "doi-field")
+    elif len(inside) == 1:
+        assert (doi, src) == (inside[0], "doi-field")
     elif src:
         assert src == "url" and doi.startswith("10.") and doi in item["url"]
     else:
         assert doi == ""
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="fetch_library lets a 200 that is not JSON escape as JSONDecodeError, and resolve() re-raises it",
-)
 def test_a_zotero_page_that_is_not_json_reads_as_unreachable(monkeypatch, zotero_configured):
     page = [
         {
@@ -791,11 +773,6 @@ _PUBMED = "https://pubmed.ncbi.nlm.nih.gov/31234567/"
 _PII = "https://www.sciencedirect.com/science/article/pii/S0092867420301234"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="doi_from_ncbi_id iterates a null records/articleids; the TypeError escapes url_to_doi",
-)
 def test_an_ncbi_reply_without_an_answer_is_a_failed_lookup(monkeypatch):
     monkeypatch.setattr(browser, "fetch_work", lambda doi: {"DOI": doi})
     ok = {"result": {"31234567": {"articleids": [{"idtype": "doi", "value": "10.1/pm"}]}}}
@@ -814,11 +791,6 @@ def test_an_ncbi_reply_without_an_answer_is_a_failed_lookup(monkeypatch):
         assert doi is None and why.startswith("LOOKUP FAILED"), why
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="doi_from_alternative_id takes len() of a null items list; the TypeError escapes url_to_doi",
-)
 def test_an_alternative_id_reply_without_items_is_a_failed_lookup(monkeypatch):
     monkeypatch.setattr(browser, "fetch_work", lambda doi: {"DOI": doi})
     ok = {"message": {"items": [{"DOI": "10.1016/j.cell.2020.02.012"}]}}
@@ -835,11 +807,8 @@ def test_an_alternative_id_reply_without_items_is_a_failed_lookup(monkeypatch):
 # ============================================================ library files
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AttributeError,
-    reason="_library_path_for calls .get on a sidecar that holds a JSON array (/api/thumb answers 500)",
-)
+# Was a strict xfail until the fix landed: _library_path_for calls .get on a sidecar that holds a
+# JSON array (/api/thumb answers 500)
 def test_a_sidecar_that_is_not_an_object_is_skipped_like_one_that_does_not_parse(
     monkeypatch, tmp_path
 ):
@@ -1013,11 +982,6 @@ def test_doi_from_url_text_costs_a_few_passes_not_n_squared():
     assert cost < _LINEAR_BUDGET, f"{cost:.0f} passes"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="doi_from_page_meta's CITATION_DOI_META is quadratic in '<meta' tags left unclosed",
-)
 def test_reading_a_pages_citation_doi_costs_a_few_passes_not_n_squared(monkeypatch):
     page = '<html><head><meta name="citation_doi" content="10.1234/page.7"></head>'
     monkeypatch.setattr(browser.requests, "get", lambda url, **kw: _response(page))

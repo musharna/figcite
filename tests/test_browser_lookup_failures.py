@@ -209,9 +209,21 @@ def test_resolve_from_capture_says_the_history_was_unreadable_not_private(tmp_pa
         "captured_local": "2025-12-06T05:46:40+00:00",
     }
 
+    copies = []
+    real_snapshot = B.snapshot_history
+
+    def snapshot_history(p):
+        copies.append(real_snapshot(p))
+        return copies[-1]
+
+    monkeypatch.setattr(B, "snapshot_history", snapshot_history)
+
     out = B.resolve_from_capture(capture)
 
-    (copy,) = snapshots.glob("figcite-hist-*/places.sqlite")
+    (copy,) = copies
+    assert copy.parent.parent == snapshots
+    # The copy of the history is removed once read, even when it was unreadable.
+    assert list(snapshots.iterdir()) == []
     assert out["evidence"] == (
         f"could not read the Firefox history copied to {copy}: "
         "DatabaseError: file is not a database (from profile abcd1234.default-release)"

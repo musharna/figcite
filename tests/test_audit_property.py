@@ -302,10 +302,6 @@ def test_one_doi_spelling_is_one_doi_through_find_normalize_and_record(
     assert seen == [doi]
 
 
-@_bug(
-    "crossref.normalize_doi strips one prefix, so 'doi: https://doi.org/<doi>' "
-    "files a Record whose doi is the URL and whose url is doi.org twice"
-)
 @pytest.mark.parametrize(
     "spelled",
     ["doi: https://doi.org/10.1234/abc.5", "https://doi.org/doi:10.1234/abc.5"],

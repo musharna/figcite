@@ -248,11 +248,6 @@ def test_resolve_when_crossref_is_unreachable_says_so_and_names_the_doi(iso, cap
     assert crossref.fetch_work("10.1234/good")["DOI"] == "10.1234/good"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref.fetch_work lets a 200 reply with no `message` escape as a bare "
-    "KeyError, so `figcite resolve` prints \"error: 'message'\" and never names the DOI",
-)
 def test_a_crossref_reply_with_no_work_in_it_is_reported_as_a_failed_lookup(
     iso, capsys, crossref_stub
 ):
@@ -513,11 +508,8 @@ def test_confirm_a_candidate_that_is_not_there_names_it_without_repr_quotes(
     assert seen == [("10.1234/a", None)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.confirm (staged) guards with `is None`, so --pick of a Zotero "
-    "candidate with doi '' files an uncited record, deletes the pending.json and exits 0",
-)
+# Was a strict xfail until the fix landed: service.confirm (staged) guards with `is None`, so --pick
+# of a Zotero candidate with doi '' files an uncited record, deletes the pending.json and exits 0
 def test_picking_a_candidate_with_no_doi_is_refused_not_filed_uncited(
     iso, staging, capsys, monkeypatch
 ):
@@ -549,11 +541,8 @@ def test_picking_a_candidate_with_no_doi_is_refused_not_filed_uncited(
     assert len(store.all_records()) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.confirm (staged) accepts doi='' and cite='': it files a record "
-    "with no citation and deletes the capture's pending.json instead of refusing",
-)
+# Was a strict xfail until the fix landed: service.confirm (staged) accepts doi='' and cite='': it
+# files a record with no citation and deletes the capture's pending.json instead of refusing
 @pytest.mark.parametrize("kwargs", [{"doi": ""}, {"cite": ""}])
 def test_an_empty_doi_or_cite_on_a_staged_capture_is_refused(iso, staging, monkeypatch, kwargs):
     seen: list = []
@@ -824,11 +813,6 @@ def test_an_unparsable_key_file_is_reported_with_its_path(tmp_path, monkeypatch)
     assert zotero.credentials() == ("k", "42", "user")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="zotero._from_file reads `d.get` on any JSON, so a key file holding a list "
-    "raises AttributeError out of configured()/credentials() instead of NotConfigured",
-)
 def test_a_key_file_that_is_not_an_object_is_not_configured(tmp_path, monkeypatch):
     cfg = tmp_path / "zotero.json"
     monkeypatch.setattr(zotero, "CONFIG_FILE", cfg)

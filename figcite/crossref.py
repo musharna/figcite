@@ -10,8 +10,10 @@ querying CrossRef for the exact title "Array programming with NumPy" returns a
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -38,45 +40,93 @@ class LookupUnavailable(RuntimeError):
 # list blows straight through it and every 429 would read as "no DOI".
 _MIN_INTERVAL = float(os.environ.get("FIGCITE_CROSSREF_MIN_INTERVAL", "1.05"))
 _last_call = 0.0
+# `figcite ui` runs lookups on a ThreadingHTTPServer's threads, with no lock
+# of its own around them (web.py, round-4 I1). Reading `_last_call`, waiting
+# and sending is a check-then-act on a module global: without this lock two
+# threads both read the old time and send together. Held across the 429
+# back-off too, since nothing else may be sent while CrossRef asks for quiet.
+_throttle_lock = threading.Lock()
+
+
+def _get_recorded(url: str, timeout: Any, **kw):
+    """`requests.get`, with the time it ended recorded as the last call even
+    when it raised: CrossRef may have received a request that timed out."""
+    global _last_call
+    try:
+        return requests.get(url, timeout=timeout, **kw)
+    finally:
+        _last_call = time.monotonic()
 
 
 def throttled_get(url: str, **kw):
-    global _last_call
     timeout = kw.pop("timeout", TIMEOUT)  # a hung CrossRef socket must not hang the watcher
-    wait = _MIN_INTERVAL - (time.monotonic() - _last_call)
-    if wait > 0:
-        time.sleep(wait)
-    r = requests.get(url, timeout=timeout, **kw)
-    _last_call = time.monotonic()
-    if r.status_code == 429:
-        delay = 2.0
-        try:
-            delay = float(r.headers.get("retry-after", 2))
-        except ValueError:
-            pass
-        time.sleep(min(max(delay, 1.0), 15.0))
-        r = requests.get(url, timeout=timeout, **kw)
-        _last_call = time.monotonic()
-    return r
+    with _throttle_lock:
+        wait = _MIN_INTERVAL - (time.monotonic() - _last_call)
+        if wait > 0:
+            time.sleep(wait)
+        r = _get_recorded(url, timeout=timeout, **kw)
+        if r.status_code == 429:
+            delay = 2.0
+            try:
+                delay = float(r.headers.get("retry-after", 2))
+            except ValueError:
+                pass
+            # `float` parses "nan" too, and no clamp below can bound a NaN:
+            # `time.sleep(nan)` raises. It is a header that is not a number.
+            if math.isnan(delay):
+                delay = 2.0
+            time.sleep(min(max(delay, 1.0), 15.0))
+            r = _get_recorded(url, timeout=timeout, **kw)
+        return r
 
 
-DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Za-z0-9<>\[\]]+", re.I)
+# `[0-9]`, not `\d`: in a `str` pattern `\d` is every Unicode decimal digit,
+# and a registrant code is ASCII digits only.
+DOI_RE = re.compile(r"\b10\.[0-9]{4,9}/[-._;()/:A-Za-z0-9<>\[\]]+", re.I)
+
+
+# A DOI as journals print it and readers copy it: behind a run of labels and
+# resolver links ("DOI: https://doi.org/10...", Springer's "DOI https://...").
+# `doi(?=\s)` leaves its whitespace to the next `\s*`, so no two quantifiers
+# can split one run of spaces between them.
+_DOI_PREFIXES = re.compile(
+    r"^(?:\s*(?:doi\s*:|doi(?=\s)|https?://(?:dx\.|www\.)?doi\.org/))+", re.I
+)
+_PROSE_AFTER = frozenset(".,;)]}>")
 
 
 def normalize_doi(s: str) -> str:
-    s = (s or "").strip()
-    s = re.sub(r"^\s*(doi:\s*|https?://(dx\.)?doi\.org/)", "", s, flags=re.I)
-    return s.rstrip(" .,;)]}>").strip()
+    """The bare DOI in `s`: every leading label and doi.org link removed,
+    and the prose punctuation and whitespace after it. Idempotent."""
+    s = _DOI_PREFIXES.sub("", (s or "").strip())
+    # Not `rstrip(" .,;)]}>")`: that knows only the ASCII space, so a
+    # no-break space between two full stops left one on the DOI.
+    end = len(s)
+    while end and (s[end - 1].isspace() or s[end - 1] in _PROSE_AFTER):
+        end -= 1
+    return s[:end].strip()
 
 
 def find_dois(text: str) -> list[str]:
     """All DOIs in a blob of text, de-duped, order preserved."""
     out, seen = [], set()
-    for m in DOI_RE.finditer(text or ""):
-        d = normalize_doi(m.group(0))
+    text = text or ""
+    for m in DOI_RE.finditer(text):
+        raw = m.group(0)
+        # A SICI DOI ends `;2-` and a check character, which can be `#`
+        # (ANSI/NISO Z39.56: value 36). `#` stays out of DOI_RE itself, where
+        # zotero's doi.org URL pattern reads it as a fragment; here, only
+        # straight after `;2-`, it is the DOI's last character.
+        if raw.endswith(";2-") and text[m.end() : m.end() + 1] == "#":
+            raw += "#"
+        d = normalize_doi(raw)
         # A trailing ')' is far more often prose punctuation than part of the DOI.
         while d and d[-1] in ".,;:":
             d = d[:-1]
+        # The punctuation trimmed above can be the whole suffix: "10.1234/."
+        # is a prefix and a full stop, not the DOI `10.1234/`.
+        if not d.partition("/")[2]:
+            continue
         if d.lower() not in seen:
             seen.add(d.lower())
             out.append(d)
@@ -88,19 +138,56 @@ def _cache_file(doi: str) -> Path:
     return CACHE / f"{safe}.json"
 
 
+# A DOI may hold any printable character, and three of them would change
+# what a URL asks for if written into it as they are: `#` begins a fragment
+# (never sent), `?` a query string, `%` an escape the server decodes. The rest
+# `requests` already escapes where a URL path cannot hold them.
+_URL_ESCAPES = {"%": "%25", "#": "%23", "?": "%3F"}
+
+
+def _doi_in_url(doi: str) -> str:
+    """The DOI as it goes after `https://doi.org/` or CrossRef's `/works/`,
+    asking for that DOI and no other."""
+    return "".join(_URL_ESCAPES.get(ch, ch) for ch in doi)
+
+
+def _has_dot_segment(doi: str) -> bool:
+    """A `.` or `..` between slashes: `requests` resolves it before sending,
+    so the URL would name another address (`10.1/../10.2/x` is `10.2/x`).
+    No URL can ask CrossRef for such a DOI, and none is registered."""
+    return any(seg in (".", "..") for seg in doi.split("/"))
+
+
+def _is_work_for(cached: Any, doi: str) -> bool:
+    """`cached` is a CrossRef work, and the one for `doi`.
+
+    `_cache_file` names are lossy (every character outside `[a-z0-9._-]`
+    becomes `_`, and the name is cut at 180), so two DOIs can share a file;
+    the work's own `DOI` says which one it holds. DOIs are case-insensitive.
+    """
+    return isinstance(cached, dict) and str(cached.get("DOI", "")).lower() == doi.lower()
+
+
 def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
+    """The CrossRef work for `doi`, or None when CrossRef has none.
+
+    Raises when the lookup could not be made or answered (see
+    `LookupUnavailable`'s docstring for why the two must not collapse).
+    """
     doi = normalize_doi(doi)
-    if not doi:
+    if not doi or _has_dot_segment(doi):
         return None
     cf = _cache_file(doi)
     if use_cache and cf.exists():
         try:
-            return json.loads(cf.read_text(encoding="utf-8"))
+            cached = json.loads(cf.read_text(encoding="utf-8"))
         except Exception:
-            pass
+            cached = None
+        if _is_work_for(cached, doi):
+            return cached
     try:
         r = throttled_get(
-            f"https://api.crossref.org/works/{doi}",
+            f"https://api.crossref.org/works/{_doi_in_url(doi)}",
             headers={"User-Agent": UA},
             timeout=TIMEOUT,
         )
@@ -109,7 +196,16 @@ def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     if r.status_code == 404:
         return None
     r.raise_for_status()
-    msg = r.json()["message"]
+    # A 200 that holds no work (a proxy's HTML page, JSON with no `message`,
+    # a `message` that is null or not an object) is a lookup that failed. Read
+    # bare, it left as a KeyError ("error: 'message'"), or returned and cached
+    # a null that then read as "no such work" for good.
+    try:
+        msg = r.json()["message"]
+        if not isinstance(msg, dict):
+            raise TypeError(f"its message is {type(msg).__name__}, not a work")
+    except Exception as e:
+        raise RuntimeError(f"CrossRef's reply for {doi} is not a work: {e}") from e
     CACHE.mkdir(parents=True, exist_ok=True)
     cf.write_text(json.dumps(msg, ensure_ascii=False), encoding="utf-8")
     return msg
@@ -167,6 +263,10 @@ def _authors(msg: dict) -> list[str]:
             out.append(fam)
         elif a.get("name"):
             out.append(a["name"])
+        elif giv:
+            # A mononym, or a whole name deposited in the one field. Dropped,
+            # three authors cited as two, or a sole author as the publisher.
+            out.append(giv)
     return out
 
 
@@ -212,10 +312,12 @@ def classify_reuse(license_urls: list[str]) -> tuple[Optional[str], str]:
     """
     urls = [u for u in license_urls if u]
     joined = " ".join(urls).lower()
+    # Most restrictive first, over every URL at once: a work that lists
+    # several licences gets the verdict of the strictest. Public domain is
+    # the least restrictive, so it is tested after every CC licence; first,
+    # CC0 beside CC BY-NC-ND read as "public-domain".
     if not urls:
         lic, verdict = None, _UNKNOWN_ASK_PUBLISHER
-    elif "creativecommons.org/publicdomain" in joined or "/cc0" in joined:
-        lic, verdict = urls[0], _PUBLIC_DOMAIN
     elif "/by-nc-nd" in joined or "/by-nd" in joined:
         lic, verdict = urls[0], _RESTRICTED_NO_DERIVATIVES
     elif "/by-nc" in joined:
@@ -224,6 +326,8 @@ def classify_reuse(license_urls: list[str]) -> tuple[Optional[str], str]:
         lic, verdict = urls[0], _SHARE_ALIKE_ATTRIBUTION_REQUIRED
     elif "/licenses/by" in joined:
         lic, verdict = urls[0], _ATTRIBUTION_REQUIRED
+    elif "creativecommons.org/publicdomain" in joined or "/cc0" in joined:
+        lic, verdict = urls[0], _PUBLIC_DOMAIN
     else:
         lic, verdict = urls[0], _PUBLISHER_TERMS_CHECK_REQUIRED
     assert verdict in REUSE_VERDICTS, f"{verdict!r} is not a REUSE_VERDICTS member"
@@ -305,7 +409,7 @@ def record_from_doi(
     u, loc = now_stamps()
     return Record(
         doi=doi,
-        url=f"https://doi.org/{doi}",
+        url=f"https://doi.org/{_doi_in_url(doi)}",
         citation=full,
         short_cite=short,
         authors=_authors(msg),

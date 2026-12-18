@@ -123,11 +123,8 @@ TWO_CANDIDATES = [{"doi": "10.1/first"}, {"doi": "10.1/second"}]
 # ------------------------------------------------- service.confirm selectors
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="confirm() files a staged capture, unconfirmed and uncited, for doi='' or cite='' "
-    "and deletes its pending.json (candidates lost)",
-)
+# Was a strict xfail until the fix landed: confirm() files a staged capture, unconfirmed and
+# uncited, for doi='' or cite='' and deletes its pending.json (candidates lost)
 @pytest.mark.parametrize("empty", [{"doi": ""}, {"cite": ""}])
 def test_confirm_refuses_an_empty_selector_on_a_staged_capture(home, calls, empty):
     stage(home, "clip-1", {"candidates": TWO_CANDIDATES})
@@ -264,10 +261,8 @@ def test_cli_dismiss_refuses_a_negative_index(home, capsys, argv, refusal):
 # ------------------------------------------------------ dismissed_items order
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="dismissed_items() documents 'newest capture last' but sorts by sha256",
-)
+# Was a strict xfail until the fix landed: dismissed_items() documents 'newest capture last' but
+# sorts by sha256
 def test_dismissed_items_lists_the_newest_capture_last(home):
     # The newer capture has the smaller sha, and is written first, so neither
     # sha order nor manifest order can pass for capture order.

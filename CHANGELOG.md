@@ -35,6 +35,258 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   hiding the captures that were fine. That capture now gets a card of its
   own saying it could not be shown, with its number and the reason and a
   Skip button, and the rest of the list is drawn as usual.
+- **An empty DOI or citation no longer files a capture uncited.**
+  `figcite confirm` (and the web UI's Confirm) refuses a capture it has
+  nothing to cite with, because filing it deletes the capture's list of
+  candidate DOIs. An empty or blank `--doi ""` or `--cite ""`, a picked
+  candidate whose DOI was empty, or an inferred DOI recorded as empty got
+  past that check: the capture was filed with no citation and its
+  candidates were lost. These are now refused with the same message, and
+  a citation of only spaces no longer marks a filed capture as confirmed.
+- **One malformed capture no longer empties the pending queue.** A filed
+  record or staged capture holding a value of the wrong type where figcite
+  expected a capture size, a list of candidate DOIs or an evidence string
+  made `figcite pending`, `figcite confirm` and the web UI's queue fail for
+  every capture. Such a value now reads as missing for that capture alone.
+  A staged capture whose `grounded` flag is anything but JSON `true` (the
+  string `"false"`, say) is treated as a guess, as it should be, instead of
+  as evidence that `figcite confirm N` would accept without a DOI.
+- **A stray file in the library no longer breaks figure previews.** A
+  `.figcite.json` file in the library that held a JSON list, number or
+  `null` made the web UI's preview, `figcite whereis` and `figcite
+  duplicates` fail for every filed figure whose file name sorts after it.
+  And a `.figcite.json` left behind after its image was deleted was taken
+  as the figure's file: its preview failed with a server error instead of
+  "this figure's file is gone", and another copy of the same figure in the
+  library, or a registered figure's original file, was never found.
+  A registered figure whose recorded original file name was not text
+  (a list or a number) failed its preview the same way, and so did a
+  `.figcite.json` nested tens of thousands of brackets deep.
+- **`figcite ui` no longer holds files open after answering.** Each preview
+  of an animated GIF or multi-page TIFF left that file open, and each
+  "Where is this from?" lookup left the corpus index open, until Python's
+  garbage collector happened to close them. Both are now closed when the
+  request is answered.
+- **A figure with a transparent background previews on white.** The web
+  UI's previews dropped transparency and kept the colour underneath, which
+  is usually black, so a black plot saved with a transparent background
+  (matplotlib's `transparent=True`) showed as a solid black square.
+- **Dismissed captures are listed oldest first.** `figcite pending` listed
+  captures dismissed as not attributable (`d0`, `d1`, ...) in an order set
+  by their content hash, so the one just dismissed could be anywhere in the
+  list. They are now in capture order, newest last, as documented. The
+  `dN` numbers of existing dismissals change once; run `figcite pending`
+  before `figcite dismiss --undo dN`.
+- **`apply` and `confirm` recognise one file under two names.**
+  `figcite apply talk.pptx -o TALK.pptx --force` on a Windows drive under
+  WSL (where file names ignore case), or with `-o` naming a hard link to
+  the input, rewrote the input, which `apply` promises never to do; it is
+  now refused. And `figcite confirm N -o clip-....png`, given a relative
+  name for the capture's own file, deleted the image it had just filed.
+- **A browser tab whose title holds a spaced dash no longer grounds on a
+  different paper.** For "Deep learning – a primer - Nature Methods" the
+  Zotero lookup cut at the first dash, so the paper's own title was never
+  tried and "Deep learning", a different paper's exact title, was. The site
+  name is now cut at the last separator.
+- **An entry in Zotero's DOI field that is not a DOI is no longer cited as
+  one.** "n/a", "PMID: 123" or "doi.org/10.1038/x" became the item's DOI,
+  and an exact title match grounded on it. Only a DOI is taken from the
+  field now (the one inside "doi.org/..." or "DOI 10..."); a field with
+  none falls back to the item's URL, as an empty one did. A snapshot synced
+  before this keeps the old values until its next refresh
+  (`figcite zotero sync` forces one).
+- **A title in capitals matches the same title in your Zotero library.**
+  "GRÖSSE DER DACHSE" did not match "Größe der Dachse", nor "KIRMIZI"
+  "Kırmızı", because the comparison lowered case rather than folding it.
+- **`figcite zotero sync` no longer fails on one odd title, and no longer
+  damages the last good snapshot when it does fail.** A title holding a
+  lone surrogate made every sync fail and left the snapshot empty; a sync
+  that failed while writing (a full disk) left it cut short. The snapshot is
+  now written whole or not at all.
+- **A network that answers the Zotero API with its own page is reported as
+  unreachable.** A proxy's HTML block page raised an error out of the
+  Zotero lookup, and an empty JSON object was saved as an empty library,
+  replacing the last good snapshot; both now read "Zotero unreachable" and
+  keep the snapshot.
+- **A hand-edited Zotero config of the wrong shape reads as "not
+  configured".** A config holding a list, or a number where the library
+  type belongs, raised an AttributeError from `figcite zotero status` and
+  the clipboard lookup; it now names the field. A numeric `library_id` is
+  still read. And `figcite zotero configure` writes the new key into a new
+  private file and swaps it in, so the key is never in a world-readable file
+  (over an existing loose config it was, until the write finished), and a
+  save that fails partway (a full disk) leaves the working config in place
+  rather than one that no longer parses.
+- **A CrossRef reply asking figcite to wait "nan" seconds no longer fails
+  the lookup.** A `Retry-After: nan` header on a rate-limited reply made
+  every lookup behind it fail with "Invalid value NaN (not a number)". It
+  is now read as a header that is not a number, and figcite waits the
+  usual 2 seconds before asking again.
+- **Lookups made at the same moment are spaced like any others.** Two
+  confirms clicked together in `figcite ui` reached CrossRef in the same
+  instant, past the one-a-second spacing that keeps CrossRef from refusing
+  them; and a lookup that timed out did not count, so the next one went out
+  at once. Every CrossRef request now waits its turn.
+- **A DOI holding `#`, `?` or `%` is looked up, and linked, as itself.**
+  Such a DOI (Wiley's older SICI DOIs can end in `#`) went into the CrossRef
+  address as it was, so CrossRef was asked for a shorter, different DOI, and
+  the record's doi.org link opened that one too. These characters are now
+  escaped, for a DOI typed with `--doi` or read from a page's citation_doi
+  tag. A SICI DOI ending in `#` is also read out of a PDF whole; before, the
+  PDF reader stopped at the `#`. A `?` or `%` in a PDF's text is still read
+  as the punctuation it nearly always is. A DOI with a `.` or `..` path
+  segment, which no URL can ask for and none is registered with, is
+  reported as not found instead of being looked up as another DOI or
+  another CrossRef page.
+- **The CrossRef cache no longer answers one DOI with another's work.** Its
+  file names keep only letters, digits, `.`, `_` and `-`, and stop at 180
+  characters, so `10.5555/a:b` and `10.5555/a;b` shared a file, and the
+  second was given the first's title, authors and licence with nothing
+  asked. A cached work is now used only for the DOI it names, and a cache
+  file holding no work (an earlier version could write `null`, which then
+  read as "no such DOI" for good) is asked for again.
+- **A CrossRef reply that holds no work is reported as a failed lookup.** A
+  proxy's HTML error page sent with status 200 made `figcite tag --doi`
+  print a JSON parser's message, a reply with no work in it printed
+  "error: 'message'", and a reply whose work was `null` was taken to mean
+  the DOI does not exist, and remembered that way. Each now says "CrossRef's
+  reply for <DOI> is not a work" with the reason, and nothing is cached, so
+  trying again asks again.
+- **A DOI prefix followed by punctuation is no longer read out of a PDF as
+  its DOI.** Text such as "10.1234/." gave the DOI `10.1234/`, which names
+  no paper, and since `figcite` takes the first DOI a PDF holds, it stood in
+  front of the paper's real one. A `10.` followed by Arabic-Indic or
+  full-width digits was taken for a DOI the same way. Neither is read as a
+  DOI now.
+- **An author CrossRef lists by a single given name is credited.** Such an
+  author was left out of the citation, so a three-author paper was cited as
+  "A & C", and a paper by that author alone was credited to its publisher.
+- **A public-domain mark no longer outranks a stricter licence on the same
+  paper.** A paper whose CrossRef record listed CC0 beside, say, CC BY-NC-ND
+  was labelled "public-domain", though figcite gives a paper with several
+  licences the verdict of the strictest. It is now labelled by the
+  strictest (here "restricted-no-derivatives"). A paper whose only licence
+  is CC0, or CC0 beside a publisher's own terms, is public domain as before.
+- **A DOI pasted the way journals print it is understood.** "DOI:
+  https://doi.org/10...." (or Springer's "DOI https://doi.org/...") lost its
+  label but kept its link, so `figcite tag --doi` asked CrossRef for the
+  link, and reported that the DOI does not exist. Every leading label and
+  doi.org link (including `www.doi.org`) is now removed, as are full stops
+  and brackets after the DOI however they are spaced.
+- **`figcite autostart install` writes a launcher that starts the watcher,
+  or says why it cannot.** With FIGCITE_HOME or HOME holding a space (a
+  data dir under `/mnt/c/Users/Jane Doe`, say), the launcher sent the log
+  to the wrong file and handed the watcher an argument it refuses, so it
+  exited at once and was restarted, once a minute, without ever watching;
+  such paths are now quoted. A path with a double quote or a line break,
+  and an `--hours` of zero or less (or `nan`, `inf`), are refused before anything
+  is written, since the launcher could never watch with them. When
+  `wslpath` could not translate the Startup folder, the launcher was
+  written into the current directory and the install reported success; it
+  is now an error. An install whose log folder cannot be made no longer
+  leaves a launcher behind, and `uninstall` still stops the watcher when
+  the launcher was already gone.
+- **A PDF figure also shown as a thumbnail on its page is no longer called
+  decorative.** A PDF draws one stored image wherever a page places it, and
+  figcite sized each image by its first placement only. A full-size figure
+  whose thumbnail was drawn first counted as decorative, so `figcite audit`
+  reported it as neither sourced nor "substantive but unsourced", `apply`
+  left its page out of the no-source note, and a matched figure's caption
+  went under the thumbnail. The largest placement now gives the size and
+  takes the caption, and an image is decorative only if every placement of
+  it is small.
+- **A credit too long for one credits page continues on the next.** A
+  credit taller than a whole page's room (a long author list typed in by
+  hand, or an ordinary credit on a small page) was drawn from under the
+  heading straight past the page's bottom edge, where nothing shows it. It
+  is now cut between words and carried onto a new credits page. Credits
+  that fit on a page are laid out exactly as before.
+- **Captions and credits on a PDF keep every character of a citation.**
+  They were drawn in a font that carries only Latin-1, and every other
+  character came out as "?": the en dash of a page range ("1?9"), the Greek
+  of "TGF-β", curly quotes, the em dash in figcite's own SOURCE UNCONFIRMED
+  and RETRACTED lines, and whole author names in Cyrillic or Chinese. Such
+  text is now drawn with a font that has the characters, embedded in the
+  output PDF (once, however many pages use it). Text within Latin-1 is
+  drawn exactly as before. A PDF whose credits need Chinese, Japanese or
+  Korean characters grows by about 3.5 MB for the font.
+- **`figcite apply` on a PDF credits a confirmed and an unconfirmed figure
+  of one paper apart.** Credits were shared by DOI alone, so whichever
+  figure came first wrote the credit for both: a confirmed figure's caption
+  could cite the paper while its credit read SOURCE UNCONFIRMED, or a
+  machine's unconfirmed guess was counted into a confirmed credit's
+  "(2 figures)". They now get a credit each, so every caption agrees with
+  the credit it points to.
+- **`figcite audit` and `apply` on a PDF no longer leave it open when the
+  record store cannot be read.** The PDF was opened before the store was
+  read, outside the step that closes it, so a store read that failed left
+  the document open (on Windows, locked against saving) until figcite
+  exited. The store is now read first.
+- **A browser snip no longer leaves a copy of your browsing history in the
+  temporary directory.** To look up the page a snip came from, figcite
+  copies Firefox's history (places.sqlite and its journal) and reads the
+  copy; it never removed it, so every browser snip left another full copy
+  of the history behind in `figcite-hist-*` folders. The copy is now
+  removed as soon as it has been read, however the lookup ends, and a copy
+  that fails part way is removed too. Copies left by earlier versions are
+  not touched: delete the `figcite-hist-*` folders in the temporary
+  directory to remove them.
+- **A web page cannot stall a browser snip while its DOI tag is read.**
+  Reading a page's `citation_doi` tag took time quadratic in the page's
+  size on a page full of unclosed `<meta` openings: minutes for the 400 KB
+  figcite reads. It is now linear.
+- **More DOIs are read from the page a snip came from.** A DOI whose slash
+  the address writes as `%2F` (Springer's article links, a DOI passed as a
+  query value) is now read from the address, and a DOI holding `<`, `>` or
+  `&` (Wiley's older SICI DOIs) is now read from the page's `citation_doi`
+  tag as itself, not as `&lt;`/`&gt;`/`&amp;`, which CrossRef does not have.
+- **A history entry with no visit on record no longer reports a visit in
+  1970.** A page Firefox knows but has no visit for (a bookmark, an expired
+  visit) was shown as visited at the Unix epoch; it now shows no time.
+- **A malformed reply from NCBI or CrossRef is reported as a failed lookup,
+  not a crash.** A PubMed, PMC or publisher-ID reply of an unexpected shape
+  ended the whole browser lookup with "browser grounding failed" and an
+  internal error, skipping the page's own `citation_doi`; it is now reported
+  as LOOKUP FAILED for that route, and the remaining routes still run. A
+  reply is read record by record, so a DOI it gave before a malformed record
+  is still the answer. A Firefox profile removed while figcite lists the
+  profiles no longer fails the lookup either.
+- **One damaged JPEG no longer ends a deck or PDF audit.** A JPEG whose
+  header carries an EXIF citation but whose image data is cut short read
+  its citation, then crashed computing the picture's hash, and the crash
+  ended `figcite audit` and `apply` for every picture. The damaged picture
+  now gets the "no match (image could not be hashed)" row that the others
+  already get, and the pictures around it are still matched.
+- **A JPEG's EXIF citation written by other software reads as text.** When
+  the ImageDescription tag was stored as raw bytes rather than ASCII, the
+  recovered citation was the Python literal `b'M\xc3\xbcller 2020'`, and
+  that is what the credits listed. It now reads `Müller 2020`. A tag
+  holding a number is no longer taken for a citation.
+- **A failed tag no longer empties the file it was writing.** Saving a
+  record beside an image (`<image>.figcite.json`) emptied the old sidecar
+  before the new one was ready, so a record that could not be written left
+  the image with none. Writing the image itself had the same flaw: tagging
+  a transparent figure to a `.jpg` name was refused only after the file at
+  that name, the source itself when `-o` named it, had been emptied. Both
+  are now written to a temporary file and moved into place, so a failure
+  leaves the old file as it was.
+- **Tagging to a `.png` or `.jpg` name converts what that format needs.**
+  `figcite tag fig.gif -o fig.jpg`, or a CMYK JPEG (common for print
+  figures) tagged to a `.png` name, crashed with "cannot write mode P as
+  JPEG". The image is now converted when the conversion keeps what it
+  shows: palette to RGB, CMYK to RGB, 32-bit integer values that fit in 16
+  bits to 16-bit PNG. Two conversions are refused with the reason instead,
+  because they change the figure: dropping transparency into a JPEG, and
+  clipping a 16-bit or floating-point image to 8 bits.
+- **figcite imports on a Python with no time zone database.** Every
+  command failed at startup with `ZoneInfoNotFoundError` on Windows Python,
+  which has no time zone data unless the `tzdata` package is installed.
+  Without that data, capture times are now written in the machine's own
+  time zone, with its UTC offset.
+- **A sidecar saved by a Windows editor is read.** A `.figcite.json`
+  edited in older Notepad, or written with PowerShell 5's `-Encoding UTF8`,
+  begins with a byte order mark, and figcite treated it as having no record.
+  It is now read like any other.
 - **A Zotero-style PDF name with whitespace before `.pdf` still yields its
   title.** The file-name pattern ended in `$`, which skips exactly one
   trailing newline, so `Harris - 2020 - Title\n.pdf` was cut to `Title` but
@@ -245,6 +497,39 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   manifest failed with a UnicodeEncodeError and left the `.json` cut off.
   Such a character is now written as a `\udcff`-style escape, which the
   JSON reads back as the same character.
+- **The figure index is closed after each use.** `figcite corpus build`,
+  `corpus status` and the duplicate check run by `audit` and `duplicates`
+  opened the index and never closed it, which on Windows holds the file open
+  for as long as the process runs (so it cannot be moved or deleted), and on
+  Python 3.13 prints a `ResourceWarning`.
+- **A rebuild served something that is not an image keeps the figure it
+  had.** `figcite corpus build` wrote each download to disk before reading
+  it, so an error page served in place of an image, or a download cut short,
+  replaced a figure already indexed (whose row still described the old
+  image, so `whereis` searched a file it could not read) and was left on
+  disk for a new one. The bytes are now decoded first; the paper is reported
+  `failed` as before, and nothing of the bad download is written.
+- **`figcite corpus build` writes only inside its image folder.** The paper
+  id from Europe PMC and the image file name from the article were joined
+  onto the image folder as they came, so one holding `..` or `/` (or, on
+  Windows, `\` or a drive's `:`) wrote the download elsewhere on disk. Such a
+  paper is now reported `failed`, naming the value refused, and the build
+  goes on to the next.
+- **`figcite corpus build` indexes every unlabelled figure of a paper.** A
+  figure with no label in the article's XML (a graphical abstract, a figure
+  in a box) was stored under the label "", and so was every other one in the
+  same paper, so only the last of them stayed in the index; two figures that
+  shared a label lost one the same way. Such a figure is now stored under its
+  image's file name, and the second of two sharing a label as
+  "Figure 2 (file name)". An index built before this keeps one row labelled
+  "" per such paper beside the new rows until it is rebuilt from empty.
+- **A perceptual hash that is not hex no longer counts as comparable.** The
+  guard that keeps featureless images out of `whereis`, `duplicates` and the
+  manifest's perceptual fallback read a hash with Python's `int(x, 16)`, so a
+  hand-edited `dhash` such as `-1`, `0x1` or one with a stray space passed it;
+  it now accepts hex digits only, and judges "all bits set" by the hash's own
+  width rather than a fixed 64 bits.
+
 - **`figcite audit` and `apply` on a PDF count an image they cannot read.**
   An image PyMuPDF refused to extract (a colour space it does not know, a
   zero-width image) was left out entirely: the audit counted one picture

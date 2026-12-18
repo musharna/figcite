@@ -1175,15 +1175,6 @@ def test_enrich_reads_its_own_context_file_for_a_dotted_capture_name(tmp_path, m
     assert capsys.readouterr().out == "    no source inferred: nothing\n" * 2
 
 
-# ============================================== still present: strict xfails
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="crossref.fetch_work reads a 200 reply outside its try, so a reply that is "
-    "not a work (HTML, no 'message') escapes as a bare JSONDecodeError/KeyError naming "
-    "no DOI, not a RuntimeError naming the failed lookup",
-)
 @pytest.mark.parametrize(
     "reply",
     [
@@ -1211,6 +1202,9 @@ def test_a_work_reply_that_is_not_a_work_is_a_failed_lookup_naming_the_doi(wire,
         crossref.fetch_work("10.1234/abc")
     assert "10.1234/abc" in str(e.value)
     assert list(cache.iterdir()) == []
+
+
+# ============================================== still present: strict xfails
 
 
 # Was a strict xfail until the fix landed: store.finalize_into_library returns the name it asked

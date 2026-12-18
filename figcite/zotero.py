@@ -32,17 +32,23 @@ import os
 import re
 import time
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional, TextIO
 
 import requests
 
 from .crossref import CACHE as _CROSSREF_CACHE
-from .crossref import DOI_RE, LookupUnavailable, normalize_doi
+from .crossref import DOI_RE, LookupUnavailable, find_dois, normalize_doi
 
 # doi.org links in the URL field are the dominant DOI carrier in a
 # webpage-heavy library; see _doi_of().
 DOI_URL_RE = re.compile(r"(?:dx\.)?doi\.org/(" + DOI_RE.pattern.lstrip(r"\b") + ")", re.I)
+# A field that already IS one DOI: "10.<registrant>/<suffix>", no whitespace.
+# Wider than DOI_RE on purpose -- any registrant, sub-prefixes ("10.1000.10/")
+# and any suffix character ("#", "+") -- so a real DOI is kept whole rather
+# than cut; only text that is not DOI-shaped at all is looked inside.
+_ONE_DOI = re.compile(r"10\.\d+(?:\.\d+)*/\S+")
 
 API = "https://api.zotero.org"
 API_VERSION = "3"
@@ -88,10 +94,14 @@ def save_credentials(api_key: str, library_id: str, library_type: str = "user") 
     if library_type not in ("user", "group"):
         raise ValueError(f"library type must be 'user' or 'group', got {library_type!r}")
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    # Create with the right mode from the outset; writing then chmod-ing leaves
-    # a window where the key is readable.
-    fd = os.open(CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    # Written to a NEW file created 0600 and renamed over the config, so the
+    # key is never in a file of any other mode (writing then chmod-ing leaves
+    # a window where it is readable, and `os.open`'s mode applies only to a
+    # file it creates), and a write that fails partway leaves the working
+    # config as it was rather than cut short. A config linked into place (from
+    # a dotfiles folder) is replaced where the link points; the link stays.
+    target = Path(os.path.realpath(CONFIG_FILE))
+    with _replacing(target, 0o600) as fh:
         json.dump(
             {
                 "api_key": api_key,
@@ -100,7 +110,6 @@ def save_credentials(api_key: str, library_id: str, library_type: str = "user") 
             },
             fh,
         )
-    os.chmod(CONFIG_FILE, 0o600)  # in case the file already existed
     return CONFIG_FILE
 
 
@@ -117,7 +126,30 @@ def _from_file() -> tuple[Optional[str], Optional[str], Optional[str]]:
         d = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except Exception as e:
         raise NotConfigured(f"could not read {CONFIG_FILE}: {e}") from e
-    return d.get("api_key"), d.get("library_id"), d.get("library_type")
+    # Parsing is not the only way a hand-edited file goes wrong: a list, or a
+    # number where a string belongs, must be "not configured" too, not an
+    # AttributeError out of `configured()` and `resolve()`.
+    if not isinstance(d, dict):
+        raise NotConfigured(
+            f"{CONFIG_FILE} holds a JSON {type(d).__name__} where an object with "
+            "api_key and library_id was expected"
+        )
+    out: list[Optional[str]] = []
+    for field in ("api_key", "library_id", "library_type"):
+        v = d.get(field)
+        # A library ID is a number, and written by hand it is written as one.
+        if field == "library_id" and type(v) is int:
+            v = str(v)
+        if v is not None and not isinstance(v, str):
+            if field == "library_type":
+                # The same refusal `credentials()` gives a type it has no
+                # library for: a number is one more value that is not either.
+                raise NotConfigured(f"library type must be 'user' or 'group', got {v!r}")
+            raise NotConfigured(
+                f"{CONFIG_FILE}: {field} must be a string, not a JSON {type(v).__name__}"
+            )
+        out.append(v)
+    return out[0], out[1], out[2]
 
 
 def credentials() -> tuple[str, str, str]:
@@ -173,10 +205,17 @@ def normalize_title(s: str) -> str:
     Unicode-normalized because a title copied out of a PDF carries typographic
     dashes and ligatures that a title from the API does not; comparing those raw
     makes an exact match look like a miss.
+
+    Case is FOLDED, not lowered: "ß".lower() is "ß" but "SS".lower() is "ss",
+    so a title printed in capitals never matched. The fold is Unicode's
+    compatibility caseless match (D146), NFKD(casefold(NFKD(casefold(NFD(s))))),
+    plus the dotless i, whose capital is "I": a fold that is right for Turkish
+    is wrong for English, and a key may be blind to the dot where a fold may not.
     """
-    s = unicodedata.normalize("NFKD", s or "")
+    nf = unicodedata.normalize
+    s = nf("NFKD", nf("NFKD", nf("NFD", s or "").casefold()).casefold())
     s = "".join(c for c in s if not unicodedata.combining(c))
-    s = s.lower().replace("–", "-").replace("—", "-").replace("’", "'")
+    s = s.replace("ı", "i").replace("–", "-").replace("—", "-").replace("’", "'")
     s = _PUNCT.sub(" ", s)
     return _WS.sub(" ", s).strip()
 
@@ -192,7 +231,11 @@ def normalize_title(s: str) -> str:
 # A colon is deliberately NOT a separator here: journal titles use ":" for
 # subtitles far more often than browsers use it for site names, so splitting on
 # it would trim real title text. Browsers use the pipe and dash family.
-_TAB_TAIL = re.compile(r"^(?P<head>.+?)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})\Z")
+# The head is GREEDY so the cut is at the LAST separator: a title may hold a
+# spaced dash itself ("Deep learning – a primer - Nature Methods"), and a lazy
+# head cut at the first one, dropping the subtitle with the site name and
+# offering "Deep learning" -- a different paper's exact title.
+_TAB_TAIL = re.compile(r"^(?P<head>.+)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})\Z")
 # Long enough for the real journal names -- "Proceedings of the National Academy
 # of Sciences" is seven words, and a five-word cap silently dropped it. The
 # exact-and-unique requirement is what keeps the bar high, not this number: a
@@ -228,9 +271,12 @@ def title_variants(title: str) -> list[str]:
 def resolve_page_title(title: str, max_age_hours: Optional[float] = None) -> dict:
     """resolve() over the candidate forms of a browser tab title.
 
-    Stops at the first candidate that grounds. If none ground, the result of the
-    most literal candidate is returned, so the evidence describes what was
-    actually asked rather than some trimmed variant of it.
+    Stops at the first candidate that grounds, and at the first that finds the
+    library unreachable. If none ground, the result of the most literal
+    candidate is returned, so the evidence describes what was actually asked
+    rather than some trimmed variant of it -- unless that result has no
+    candidates and a later variant's does, when the FIRST such later result is
+    returned instead (`tests/test_citation_formatting.py` pins both halves).
     """
     first: Optional[dict] = None
     for cand in title_variants(title):
@@ -299,8 +345,17 @@ def _doi_of(d: dict) -> tuple[str, str]:
     DOI field, so a clipped paper landing page keeps its DOI only in the URL.
     Reading the DOI field alone would have discarded most of the coverage that
     exists. (`extra` was checked too and holds none: 0 of 400 sampled.)
+
+    The DOI field is free text, so it is not taken on trust: a field that is
+    not itself one DOI ("n/a", "doi.org/10...", "DOI 10...") yields the one DOI
+    inside it, or nothing -- never itself, which an exact title match would
+    then ground on.
     """
-    doi = normalize_doi(d.get("DOI") or "")
+    field = d.get("DOI") or ""
+    doi = normalize_doi(field)
+    if doi and not _ONE_DOI.fullmatch(doi):
+        found = find_dois(field)
+        doi = found[0] if len(found) == 1 else ""
     if doi:
         return doi, "doi-field"
     url = d.get("url") or ""
@@ -330,7 +385,20 @@ def fetch_library(progress: bool = False) -> list[dict[str, Any]]:
             limit=PAGE,
             start=start,
         )
-        batch = r.json()
+        # A 200 is not proof of a page of items: an intercepting proxy answers
+        # 200 with its own HTML, and a falsy non-list (`{}`) would otherwise end
+        # paging here and be written over the last snapshot as an empty library.
+        try:
+            batch = r.json()
+        except ValueError as e:
+            raise LookupUnavailable(
+                f"Zotero answered {base} with a body that is not JSON: {e}"
+            ) from e
+        if not isinstance(batch, list):
+            raise LookupUnavailable(
+                f"Zotero answered {base} with JSON {type(batch).__name__} "
+                "where a list of items was expected"
+            )
         if not batch:
             break
         for it in batch:
@@ -363,6 +431,51 @@ def fetch_library(progress: bool = False) -> list[dict[str, Any]]:
     return out
 
 
+# A lone surrogate is legal in JSON ("\ud83d") and in a Python str, but UTF-8
+# has no encoding for one; `json.dumps(ensure_ascii=False)` leaves it raw.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _snapshot_text(payload: dict) -> str:
+    """The snapshot as JSON text that UTF-8 can always encode.
+
+    Text is written as it is, not as `\\u` escapes, except a lone surrogate,
+    which is written as its escape and so reads back as the same string. A
+    surrogate can only occur inside a JSON string, where the escape is valid.
+    """
+    text = json.dumps(payload, ensure_ascii=False)
+    return _LONE_SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
+@contextmanager
+def _replacing(path: Path, mode: int = 0o666) -> Iterator[TextIO]:
+    """A text file to write that replaces `path` whole on success, or not at all.
+
+    Written beside it and renamed over it, so neither a reader nor a write
+    that fails partway (a full disk) ever meets a truncated file. The
+    temporary is created with `mode` (less the umask) from its first byte.
+    """
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
+    # Created OUTSIDE the try: if the exclusive create fails, the name belongs
+    # to someone else, and the cleanup below must not delete it.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            yield fh
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Replace `path` with `text`, or leave it as it was; see `_replacing`."""
+    with _replacing(path) as fh:
+        fh.write(text)
+
+
 def sync(progress: bool = False) -> dict:
     """Refresh the local snapshot. Returns a summary."""
     _, lib, typ = credentials()
@@ -373,7 +486,7 @@ def sync(progress: bool = False) -> dict:
         "library": f"{typ}s/{lib}",
         "items": items,
     }
-    _cache_file(lib, typ).write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    _write_whole(_cache_file(lib, typ), _snapshot_text(payload))
     return {
         "items": len(items),
         "with_doi": sum(1 for i in items if i["doi"]),

@@ -137,14 +137,7 @@ print("the write was not cut short", flush=True)
 # ------------------------------------------------------------------ tagging in place
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "`figcite tag IMG -o IMG` rewrites the image in place with a truncating "
-        "write, so a kill mid-write destroys the user's only copy of the figure"
-    ),
-)
+# Was a strict xfail until the fix landed (#124): `figcite tag IMG -o IMG` rewrites the image in place with a truncating write, so a kill mid-write destroys the user's only copy of the figure
 def test_tagging_a_figure_in_place_and_being_killed_mid_write_keeps_the_original(tmp_path):
     """`_actions.finalize` documents `-o` naming the source as supported ("with
     `-o` naming the source, embed rewrites it"). `provenance.embed` does that
@@ -410,14 +403,6 @@ def test_an_uninterrupted_confirm_files_the_capture_once_and_clears_staging(stag
 # ------------------------------------------------------------------ the browser history snapshot
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "browser.snapshot_history returns None when a copy fails part-way but "
-        "leaves its temp dir, holding a copy of the Firefox history, behind"
-    ),
-)
 def test_a_history_snapshot_cut_short_leaves_no_copy_of_the_history_behind(tmp_path, monkeypatch):
     """`snapshot_history` copies places.sqlite, then its -wal and -shm, into a
     fresh `mkdtemp`. Firefox checkpoints and deletes the WAL whenever it
@@ -480,14 +465,6 @@ class _Clock:
         self.now += seconds
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "crossref.throttled_get does not count a request that died on the wire "
-        "(reset, timeout), so the next request goes out with no spacing"
-    ),
-)
 def test_a_crossref_request_cut_off_mid_flight_still_counts_toward_the_throttle(monkeypatch):
     """CrossRef asks for at most one request a second, and `_last_call` is set
     only after `requests.get` RETURNS. A request that raised -- a connection
@@ -577,19 +554,11 @@ def test_a_crossref_cache_entry_torn_by_a_killed_writer_is_refetched_and_rewritt
 # ------------------------------------------------------------------ saved credentials
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=zotero.NotConfigured,
-    reason=(
-        "zotero.save_credentials truncates the config before writing it, so a "
-        "write that fails part-way (disk full, a kill) destroys the saved key"
-    ),
-)
 def test_a_credentials_write_cut_short_keeps_the_credentials_already_saved(tmp_path, monkeypatch):
-    """`save_credentials` opens the file `O_TRUNC` and then writes. Re-running
+    """`save_credentials` used to open the file `O_TRUNC` and then write. Re-running
     `figcite zotero configure` on a full disk -- or being killed during it --
-    leaves a few bytes of JSON in place of the working key, and every
-    background resolve then fails with NotConfigured. The old credentials
+    left a few bytes of JSON in place of the working key, and every
+    background resolve then failed with NotConfigured. The old credentials
     should survive a new save that did not complete.
 
     The write is cut short for real: the child runs under an RLIMIT_FSIZE
@@ -602,6 +571,8 @@ def test_a_credentials_write_cut_short_keeps_the_credentials_already_saved(tmp_p
     # Positive control: a save that completes is read back.
     zotero.save_credentials("OLDKEY-1234567890abcdef", "1234567", "user")
     assert zotero.credentials() == ("OLDKEY-1234567890abcdef", "1234567", "user")
+    saved = config.read_bytes()
+    assert len(saved) > 16  # premise: the new write cannot fit under the limit
 
     code = """
 import resource
@@ -615,7 +586,10 @@ except OSError as e:
 """
     p = _child(code, FIGCITE_ZOTERO_CONFIG=str(config))
     assert (p.returncode, p.stdout) == (3, "write failed: 27\n"), p.stderr[-400:]
-    assert config.stat().st_size == 16  # premise: cut off mid-write
+    # The write WAS cut short (EFBIG above); it hit a temporary file, not the
+    # config, and the temporary is gone.
+    assert config.read_bytes() == saved
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["zotero.json"]
 
     assert zotero.credentials() == ("OLDKEY-1234567890abcdef", "1234567", "user")
 
