@@ -289,14 +289,51 @@ def test_apply_deck_sends_out_and_force_in_its_payload():
 # ---------------------------------------------------------------------------
 
 
-def test_apply_deck_has_a_catch_like_audit_deck_does():
-    start = PAGE.index("async function applyDeck")
-    end = PAGE.index("\n}\n", start)
-    body = PAGE[start:end]
-    assert "catch" in body, (
-        "applyDeck has no catch -- a rejected post() surfaces as an "
-        "unhandled promise rejection in the delegated click listener"
+def test_a_rejected_apply_leaves_no_unhandled_rejection(tmp_path):
+    """What the old `"catch" in applyDeck's source` check stood for, run.
+
+    That check read the function's text, so it kept passing once applyDeck's
+    own catch moved to `oneAtATime()` (the Apply click's wrapper), and would
+    have passed on any comment holding the word. This drives the real click
+    listener with a refused Apply and a request that never reached the
+    server: the listener's promise must settle without rejecting (node exits
+    non-zero on an unhandled rejection), and each failure is shown once.
+    """
+    import pytest
+
+    from tests.webui_js import NODE, run_checks
+
+    if NODE is None:
+        pytest.skip("node is not installed")
+    r = run_checks(
+        tmp_path,
+        r"""
+__reply(__open("/api/pending")[0], 200, {items: []});
+await __settle();
+__el("#deckpath").value = "talk.pptx";
+const click = () => Promise.all(__el("#deck").listeners.click.map(
+  (fn) => fn({target: {id: "deck-apply-btn"}})));
+let rejected = [];
+const settleOf = (p) => p.then(() => null, (e) => rejected.push(String(e)));
+
+const refused = settleOf(click());
+await __settle();
+__reply(__open("/api/apply")[0], 400, {error: "talk.cited.pptx already exists"});
+await __settle(); await refused;
+
+const lost = settleOf(click());
+await __settle();
+__open("/api/apply")[0].resolve(Promise.reject(new TypeError("Failed to fetch")));
+__open("/api/apply")[0].done = true;
+await __settle(); await lost;
+
+check("the Apply click's promise never rejects", rejected.length === 0, JSON.stringify(rejected));
+check("each failure is shown once",
+  JSON.stringify(__alerts) === '["talk.cited.pptx already exists","Failed to fetch"]',
+  JSON.stringify(__alerts));
+""",
     )
+    assert r.returncode == 0, f"{r.stdout}\n{r.stderr}"
 
 
 def test_nav_tabs_no_longer_use_inline_onclick():

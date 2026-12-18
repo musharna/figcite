@@ -8,6 +8,33 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite ui` shows the answer for the figure and deck in the box, not
+  an earlier one.** Searching a second figure on the Where is tab before the
+  first search had answered, or auditing a second deck before the first audit
+  had, painted whichever answer arrived last. A crop's ORB search takes
+  seconds where a whole figure answers at once, so searching a crop and then
+  the figure could show "found in your corpus" with the crop's DOI under the
+  figure's path, and the Deck tab could show one deck's counts and table above
+  the path of another. Only the most recent search or audit is shown now; an
+  earlier one's answer, or its error, is dropped when it arrives.
+- **A second click in `figcite ui` while a confirm is running no longer
+  reports a failure.** A confirm can take up to a minute while CrossRef
+  answers, and the card's buttons stayed live meanwhile, so clicking Confirm
+  or "This is my own work" again sent a second confirm, which was refused
+  with "no pending item" and shown as an error although the first had filed
+  the capture. Apply did the same, and with "overwrite" ticked it ran two
+  writes to one output file. The card's buttons, and Apply, are now disabled
+  until their request has answered, and a request that never reached the
+  server is shown as an error instead of only in the browser's console.
+- **A CrossRef candidate scored 0 shows its score in `figcite ui`.** The
+  pending card left the score blank for a candidate CrossRef scored 0 (or
+  sent no score for), where `figcite pending` prints `0.0`; it now shows 0.
+- **One damaged capture no longer empties the pending list in `figcite ui`.**
+  A capture the page could not draw (one whose file name is not valid
+  UTF-8) replaced every card with "COULD NOT LOAD PENDING ITEMS", hiding the
+  captures that were fine. That capture now gets a card of its
+  own saying it could not be shown, with its number and the reason and a
+  Skip button, and the rest of the list is drawn as usual.
 - **An empty DOI or citation no longer files a capture uncited.**
   `figcite confirm` (and the web UI's Confirm) refuses a capture it has
   nothing to cite with, because filing it deletes the capture's list of
