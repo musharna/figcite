@@ -12,6 +12,7 @@ import html
 import math
 import os
 import re
+import struct
 from pathlib import Path
 from typing import Optional
 
@@ -20,10 +21,25 @@ try:
     # a deprecation notice (stdout on 1.2x, a FutureWarning on 2.x) above every
     # command's output. tests/test_pymupdf_import_name.py
     import pymupdf as fitz
-except ImportError:  # PyMuPDF older than 1.24, which pyproject still allows
-    import fitz  # noqa: TID251 -- PyMuPDF 1.23 has no other name
+except ImportError as no_pymupdf:  # PyMuPDF older than 1.24, which pyproject still allows
+    try:
+        import fitz  # noqa: TID251 -- PyMuPDF 1.23 has no other name
+    except ModuleNotFoundError as e:
+        if e.name != "fitz":
+            raise
+        # Neither name: PyMuPDF is not installed. Say so by the name to install;
+        # the alias's "No module named 'fitz'" points at `pip install fitz`, an
+        # unrelated package. tests/test_audit_optionaldeps.py
+        raise no_pymupdf from None
 
 from .crossref import find_dois
+
+# MuPDF's coordinates and matrices are C floats, so a finite Python float past
+# FLT_MAX is out of range in native code (OverflowError from its SWIG layer).
+_FLT_MAX = struct.unpack("<f", b"\xff\xff\x7f\x7f")[0]
+# MuPDF refuses a pixmap of more samples than this (fitz/color.h) with
+# FzErrorLimit "Overly large image". Its own value where the binding exposes it.
+_MAX_SAMPLES = getattr(getattr(fitz, "mupdf", None), "FZ_MAX_SAMPLES", 1 << 30)
 
 
 def _info_string(doc, key: str) -> str:
@@ -149,14 +165,24 @@ def crop(
             if frac:
                 pr = pg.rect
                 x0, y0, x1, y1 = rect
-                clip = fitz.Rect(
+                points = (
                     pr.x0 + x0 * pr.width,
                     pr.y0 + y0 * pr.height,
                     pr.x0 + x1 * pr.width,
                     pr.y0 + y1 * pr.height,
                 )
             else:
-                clip = fitz.Rect(*rect)
+                points = tuple(rect)
+            # Finite is not enough: MuPDF holds the clip in C floats. With
+            # frac the page size scales the fractions first, so 1e38 overflows
+            # too. Issue #19; tests/test_audit_issues.py
+            if not all(abs(v) <= _FLT_MAX for v in points):
+                scaled = " once scaled to the page" if frac else ""
+                raise ValueError(
+                    f"rect {rect} lies past MuPDF's coordinate range"
+                    f" (+/-{_FLT_MAX:.7g} points{scaled})"
+                )
+            clip = fitz.Rect(*points)
         # An image's bbox can lie off the page as well as a --rect can (some
         # producers leave images outside the visible page): MuPDF answers an
         # empty clip with a raw FzErrorArgument, so both sources are checked.
@@ -167,7 +193,21 @@ def crop(
                 else f"image {image_index} at {[round(v, 1) for v in clip]}"
             )
             raise ValueError(f"{what} lies outside page {page} ({tuple(pg.rect)})")
-        pix = pg.get_pixmap(matrix=fitz.Matrix(dpi / 72, dpi / 72), clip=clip, alpha=False)
+        # dpi > 0 is not enough either: the zoom is a C float, and MuPDF
+        # refuses a pixmap past _MAX_SAMPLES (FzErrorLimit). The pixmap's size
+        # is MuPDF's own sum -- the clip met with the page, transformed, then
+        # rounded -- so it is asked here, before anything is allocated.
+        if dpi > 72 * _FLT_MAX:
+            raise ValueError(f"dpi {dpi} is too large to render: the zoom passes MuPDF's range")
+        matrix = fitz.Matrix(dpi / 72, dpi / 72)
+        box = ((pg.rect if clip is None else clip & pg.rect) * matrix).round()
+        if box.width * box.height * 3 > _MAX_SAMPLES:  # RGB, alpha=False below
+            raise ValueError(
+                f"dpi {dpi} is too large to render: {box.width} x {box.height} pixels"
+                f" passes MuPDF's limit of {_MAX_SAMPLES} samples;"
+                " lower the dpi or crop a smaller rect"
+            )
+        pix = pg.get_pixmap(matrix=matrix, clip=clip, alpha=False)
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         pix.save(str(out_path))
         return {
