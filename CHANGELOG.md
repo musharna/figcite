@@ -8,6 +8,18 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite corpus build --limit N` reports every DOI.** On reaching the
+  limit the build stopped, so the DOIs after that point got no outcome and
+  the printed tally no longer added up to the DOI count it announced. Every
+  DOI is reported now: an open-access paper the limit kept from being fetched
+  is `past-limit`, and the rest keep their own reasons (`not-open-access`,
+  ...).
+- **`figcite whereis` and the duplicate-figure report give the same answer
+  however the corpus was built.** The figure index was read in the order it
+  was built, so a figure filed under two papers at the same distance was
+  named after whichever was indexed first, and the other papers carrying a
+  figure (the deck audit's duplicate column) were listed in index order. The
+  index is now read in paper and label order.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit

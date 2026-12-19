@@ -9,10 +9,10 @@ carries a positive control that shows the check can fail: a changed input
 changes the output, the hash seed really reached the child process, or a
 nearer figure wins whatever the order.
 
-Two tests are strict xfails. They reproduce one bug: `corpus.all_rows` reads
-the figure index with no ORDER BY, so the order rows come back in is the
-order they were indexed in, and two answers built on it change with that
-order while the corpus holds exactly the same rows.
+Two tests were strict xfails until `corpus.all_rows` gained an ORDER BY. They
+reproduced one bug: read with no ORDER BY, rows came back in the order they
+were indexed in, and two answers built on them changed with that order while
+the corpus held exactly the same rows.
 """
 
 from __future__ import annotations
@@ -618,11 +618,6 @@ def test_whereis_names_the_nearer_figure_whatever_the_index_order(tmp_path, corp
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="corpus.all_rows has no ORDER BY, so whereis names whichever tied figure was indexed first",
-)
 def test_whereis_answer_does_not_depend_on_index_order(tmp_path, corpus_dir):
     """The same figure filed under two papers (a reprint, which a PMC corpus
     holds routinely) sits at the same distance from the query. Two corpora
@@ -667,11 +662,6 @@ def test_duplicates_lists_every_reprint_whatever_the_index_order(tmp_path, corpu
     assert sorted(o["doi"] for o in rev["others"]) == ["10.1/p2", "10.1/p3"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="corpus.all_rows has no ORDER BY, so duplicates lists other papers in index order",
-)
 def test_duplicates_report_does_not_depend_on_index_order(tmp_path, corpus_dir):
     """Same rows, built in opposite orders: the report must be the same list,
     not the same set in a different order (CLI output, the web UI and the

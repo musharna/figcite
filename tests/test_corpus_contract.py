@@ -613,13 +613,27 @@ LIMITED = ["10.1/Closed", "10.1/Bad", "10.1/One", "10.1/Two", "10.1/Three", "10.
 @pytest.mark.parametrize(
     ("limit", "outcomes", "fetched"),
     [
-        (0, [("10.1/Closed", "PMC2", "not-open-access", "")], []),
+        (
+            0,
+            [
+                ("10.1/Closed", "PMC2", "not-open-access", ""),
+                ("10.1/Bad", "PMC3", "past-limit", "--limit 0 reached"),
+                ("10.1/One", "PMC11", "past-limit", "--limit 0 reached"),
+                ("10.1/Two", "PMC12", "past-limit", "--limit 0 reached"),
+                ("10.1/Three", "PMC13", "past-limit", "--limit 0 reached"),
+                ("10.1/Late", "PMC14", "not-open-access", ""),
+            ],
+            [],
+        ),
         (
             1,
             [
                 ("10.1/Closed", "PMC2", "not-open-access", ""),
                 ("10.1/Bad", "PMC3", "failed", "malformed xml"),
                 ("10.1/One", "PMC11", "indexed", ""),
+                ("10.1/Two", "PMC12", "past-limit", "--limit 1 reached"),
+                ("10.1/Three", "PMC13", "past-limit", "--limit 1 reached"),
+                ("10.1/Late", "PMC14", "not-open-access", ""),
             ],
             ["PMC3", "PMC11"],
         ),
@@ -630,6 +644,8 @@ LIMITED = ["10.1/Closed", "10.1/Bad", "10.1/One", "10.1/Two", "10.1/Three", "10.
                 ("10.1/Bad", "PMC3", "failed", "malformed xml"),
                 ("10.1/One", "PMC11", "indexed", ""),
                 ("10.1/Two", "PMC12", "indexed", ""),
+                ("10.1/Three", "PMC13", "past-limit", "--limit 2 reached"),
+                ("10.1/Late", "PMC14", "not-open-access", ""),
             ],
             ["PMC3", "PMC11", "PMC12"],
         ),
@@ -651,9 +667,10 @@ def test_a_limit_counts_indexed_papers_and_stops_the_sweep_there(
     where, wire, monkeypatch, limit, outcomes, fetched
 ):
     """`limit` counts papers INDEXED, not papers tried: a failed paper does not
-    use up the allowance. On reaching it the sweep stops, and the DOIs after
-    the stop get no outcome; that is how `--limit` behaves today, and this
-    pins it as it is. `None` is no limit.
+    use up the allowance. On reaching it no further paper is fetched, but
+    every DOI still gets an outcome: an open-access one past the limit is
+    `past-limit`, and one that was never going to be fetched keeps its own
+    reason ("10.1/Late" stays not-open-access). `None` is no limit.
 
     Survived before, because no test passed a limit: the count reset to 1
     instead of incremented, incremented by 2, and the sweep returning None
