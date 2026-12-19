@@ -342,14 +342,6 @@ def staged_capture(tmp_path, monkeypatch):
     return png
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "a confirm interrupted after filing but before _clear_staged leaves the "
-        "capture listed as pending, so confirming it again files a second copy"
-    ),
-)
 def test_a_confirm_interrupted_after_filing_does_not_leave_the_capture_pending(
     staged_capture, monkeypatch
 ):
@@ -398,6 +390,69 @@ def test_an_uninterrupted_confirm_files_the_capture_once_and_clears_staging(stag
     with pytest.raises(KeyError) as refused:
         service.confirm(ref, cite="Mine 2026")
     assert str(refused.value) == f"\"no pending item '{ref}'\""
+
+
+def test_a_confirm_interrupted_while_filing_leaves_the_capture_pending_and_staging_as_it_was(
+    staged_capture, monkeypatch
+):
+    """`confirm` marks a capture as being filed before `finalize` runs. A
+    filing that never reached the manifest must not leave that mark behind:
+    the capture stays pending, staging holds exactly what it held, and the
+    next confirm files it once."""
+    ref = f"staged:{staged_capture.name}"
+    before = sorted(p.name for p in staged_capture.parent.iterdir())
+
+    def interrupted(png, rec, out):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as mp:
+        mp.setattr(service, "finalize", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            service.confirm(ref, cite="Mine 2026")
+
+    assert sorted(p.name for p in staged_capture.parent.iterdir()) == before
+    assert store.all_records() == {}
+    assert [i.ref for i in service.pending_items()] == [ref]
+
+    # Positive control: confirmed again, it is filed, once, and staging empties.
+    res = service.confirm(ref, cite="Mine 2026")
+    assert [r.citation for r in store.all_records().values()] == ["Mine 2026"]
+    assert list(store.LIBRARY.glob("*.png")) == [res.path]
+    assert list(staged_capture.parent.iterdir()) == []
+
+
+def test_a_confirm_that_started_before_another_was_interrupted_does_not_file_again(
+    staged_capture, monkeypatch
+):
+    """Two confirms of one capture: the second has found it pending and is at
+    CrossRef when the first files it and is stopped before clearing staging.
+    The capture's files are all still there, so finding them again is not
+    enough: the second must be refused, not file a second copy."""
+    ref = f"staged:{staged_capture.name}"
+    real_record_for = service.record_for
+    first: dict = {}
+
+    def record_for(*a, **kw):
+        if not first:
+            first["started"] = True
+            with monkeypatch.context() as mp:
+                mp.setattr(service, "_clear_staged", lambda png, dest: _raise(KeyboardInterrupt))
+                with pytest.raises(KeyboardInterrupt):
+                    service.confirm(ref, cite="First 2026")
+        return real_record_for(*a, **kw)
+
+    monkeypatch.setattr(service, "record_for", record_for)
+
+    with pytest.raises(KeyError) as refused:
+        service.confirm(ref, cite="Second 2026")
+    assert refused.value.args == (f"no pending item {ref!r}",)
+    # Positive control: the first confirm filed the capture, and only it did.
+    assert [r.citation for r in store.all_records().values()] == ["First 2026"]
+    assert len(list(store.LIBRARY.glob("*.png"))) == 1
+
+
+def _raise(exc):
+    raise exc
 
 
 # ------------------------------------------------------------------ the browser history snapshot
