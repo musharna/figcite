@@ -101,7 +101,14 @@ def upsert(conn: sqlite3.Connection, row: FigureRow) -> None:
 
 
 def all_rows(conn: sqlite3.Connection) -> list[FigureRow]:
-    cur = conn.execute(f"SELECT {','.join(_COLS)} FROM figures")  # nosec B608 - _COLS is a constant
+    """Every row, in primary-key order.
+
+    Ordered, not in whatever order SQLite yields: `whereis` names the first
+    of two equally near figures and `duplicates` prints its hits as found, so
+    a bare SELECT made both answers follow the order the corpus was BUILT in,
+    and two indexes holding the same rows answered differently.
+    """
+    cur = conn.execute(f"SELECT {','.join(_COLS)} FROM figures ORDER BY pmcid, label")  # nosec B608 - _COLS is a constant
     return [FigureRow(*r) for r in cur.fetchall()]
 
 
@@ -113,7 +120,7 @@ def count(conn: sqlite3.Connection) -> int:
 class BuildOutcome:
     doi: str
     pmcid: str
-    status: str  # indexed | not-in-pmc | not-open-access | failed
+    status: str  # indexed | not-in-europe-pmc | no-pmc-copy | not-open-access | past-limit | failed
     detail: str = ""
 
 
@@ -208,7 +215,10 @@ def _build(conn: sqlite3.Connection, dois: list[str], limit: int | None) -> list
             outcomes.append(BuildOutcome(doi, rec.pmcid, "not-open-access"))
             continue
         if limit is not None and indexed_papers >= limit:
-            break
+            # Recorded, not `break`: every DOI still gets its outcome, and the
+            # ones before this check (not-open-access, ...) keep theirs.
+            outcomes.append(BuildOutcome(doi, rec.pmcid, "past-limit", f"--limit {limit} reached"))
+            continue
         try:
             _plain_name(rec.pmcid, "pmcid")
             figures = pmc.figures_of(rec.pmcid)

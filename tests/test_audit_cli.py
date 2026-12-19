@@ -478,12 +478,6 @@ def _tally(out: str) -> dict[str, int]:
     return {m[1]: int(m[2]) for m in re.finditer(r"^  (\S+) +(\d+)$", out, re.M)}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="corpus build --limit N stops at the Nth paper with `break`, so the DOIs "
-    "after it get no outcome and the printed tally no longer adds up to the DOI "
-    "count it announced (corpus.py:145-146)",
-)
 def test_corpus_build_limit_accounts_for_every_doi(monkeypatch, capsys):
     dois = ["10.5555/one", "10.5555/two", "10.5555/three"]
     _europe_pmc(monkeypatch, dois)

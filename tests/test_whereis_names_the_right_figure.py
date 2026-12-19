@@ -17,10 +17,15 @@ holds ONE figure per paper -- so the pmcid alone already identifies the row and
 the label comparison has nothing to discriminate.
 
 Papers have Figure 1 and Figure 2. With two rows sharing a pmcid, `next()`
-returns the FIRST row satisfying the predicate, and `>=` is satisfied by any
-label sorting at or above the one that actually matched. The verdict still
-names the right paper and the right label -- but the caption shown to the user
-comes off a different figure.
+returns the FIRST row satisfying the predicate, and a widened comparison is
+satisfied by a label other than the one that actually matched. The verdict
+still names the right paper and the right label -- but the caption shown to
+the user comes off a different figure.
+
+`corpus.all_rows` now reads in (pmcid, label) order, so within one paper the
+rows arrive sorted by label: a `>=` can no longer reach a row before the one
+that matched, and the fixture below matches the HIGHER label so that a `<=`
+or `!=` does.
 
 That is a quiet wrong answer of the kind this tool is built to avoid: not "I
 could not tell", but a confident description of the wrong picture.
@@ -72,11 +77,11 @@ def _row(label, caption, dhash, image_path):
 
 @pytest.fixture
 def two_figures_one_paper(tmp_path, monkeypatch):
-    """Two figures from ONE paper, the higher label inserted FIRST.
+    """Two figures from ONE paper; the query matches the HIGHER label.
 
-    Insertion order matters: `all_rows` issues a bare SELECT with no ORDER BY,
-    so rows come back in rowid order. Putting "Figure 2" first is what lets a
-    widened comparison reach it before the row that actually matched.
+    Read order matters: `all_rows` returns rows in (pmcid, label) order, so
+    "Figure 1" comes back first. Making "Figure 2" the match is what lets a
+    widened comparison reach "Figure 1" before the row that actually matched.
     """
     query_png = _png(tmp_path / "query.png", (10, 120, 200), offset=4)
     other_png = _png(tmp_path / "other.png", (200, 40, 10), offset=20)
@@ -89,8 +94,8 @@ def two_figures_one_paper(tmp_path, monkeypatch):
     monkeypatch.setattr(service.session_tabs, "tab_candidates", lambda: [])
 
     conn = corpus.connect()
-    corpus.upsert(conn, _row("Figure 2", "The SECOND figure", other_hash, other_png))
-    corpus.upsert(conn, _row("Figure 1", "The FIRST figure", query_hash, query_png))
+    corpus.upsert(conn, _row("Figure 2", "The SECOND figure", query_hash, query_png))
+    corpus.upsert(conn, _row("Figure 1", "The FIRST figure", other_hash, other_png))
     conn.close()
     return {"query": query_png, "query_hash": query_hash, "other_hash": other_hash}
 
@@ -103,9 +108,9 @@ def test_the_fixture_really_holds_two_rows_for_one_paper(two_figures_one_paper):
     conn.close()
 
     assert len(rows) == 2, rows
-    assert [r.label for r in rows] == ["Figure 2", "Figure 1"], (
-        f"insertion order changed; the higher label must come first for the "
-        f"widened comparison to be reachable: {[r.label for r in rows]}"
+    assert [r.label for r in rows] == ["Figure 1", "Figure 2"], (
+        f"read order changed; the row that did not match must come first for "
+        f"the widened comparison to be reachable: {[r.label for r in rows]}"
     )
     assert "Figure 2" > "Figure 1"
     assert two_figures_one_paper["query_hash"] != two_figures_one_paper["other_hash"], (
@@ -123,7 +128,7 @@ def test_whereis_describes_the_figure_it_matched(two_figures_one_paper):
     assert evidence, out
 
     titles = [m["title"] for m in evidence]
-    assert any("FIRST" in t for t in titles), (
-        f"whereis matched Figure 1 and described a different figure: {titles}"
+    assert any("SECOND" in t for t in titles), (
+        f"whereis matched Figure 2 and described a different figure: {titles}"
     )
-    assert not any("SECOND" in t for t in titles), f"the caption came off the wrong row: {titles}"
+    assert not any("FIRST" in t for t in titles), f"the caption came off the wrong row: {titles}"
