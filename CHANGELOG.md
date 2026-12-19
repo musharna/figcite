@@ -8,6 +8,27 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite apply --manifest talk.cited` writes `talk.cited.csv` and
+  `talk.cited.json`.** The flag is a path stem, but a stem with a dot lost
+  its last part, so the manifest landed on `talk.csv` / `talk.json` and
+  overwrote whatever the user kept under those names. Same for a PDF deck.
+- **`figcite apply` no longer fails after writing the deck when the terminal
+  cannot show ⚠.** On a Windows code-page stdout (output redirected) the
+  unsourced-picture warning raised an encoding error, so the command exited 1
+  with the rest of its report lost. A character the terminal cannot show is
+  now printed as an escape instead, for every command.
+- **`figcite register --this-work --adapted-from <DOI>` keeps the
+  adaptation credit.** It was dropped without a word, so the "[figure adapted
+  from ...]" line never reached the slides.
+- **`figcite bib --help` says where the BibTeX goes for a `.json` manifest
+  or the whole store:** stdout, not `<source>.bib` as the help claimed.
+- **`figcite bib` on a malformed apply-manifest `.json` names the file.** It
+  printed only "Expecting value: line 1 column 1 (char 0)" (or an
+  AttributeError for JSON of the wrong shape).
+- **`figcite zotero status` says why a config file was refused.** A key file
+  of mode 644, or one that could not be read, was reported with the
+  "set FIGCITE_ZOTERO_API_KEY ..." advice for an install that was never
+  configured; it now prints the reason, e.g. "Fix with: chmod 600 ...".
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit

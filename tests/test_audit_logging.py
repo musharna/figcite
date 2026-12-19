@@ -302,10 +302,6 @@ def test_a_world_readable_config_is_refused_with_the_fix_and_without_the_key(zot
     assert KEY not in str(ei.value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`figcite zotero status` says NOT CONFIGURED for a refused config file and drops why",
-)
 def test_zotero_status_says_why_a_config_file_was_refused(zot, capsys):
     cfg = zotero.save_credentials(KEY, LIB)
     zot.body = []

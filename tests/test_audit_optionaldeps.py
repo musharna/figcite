@@ -459,13 +459,6 @@ def test_zotero_status_with_no_config_file_is_not_configured_and_with_one_is(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.cmd_zotero_status: zotero.configured() swallows NotConfigured, so a "
-    "config file that is world-readable or unreadable is reported as NOT CONFIGURED "
-    "with advice to set env vars, and the reason (e.g. 'chmod 600') is never shown",
-    raises=Reproduced,
-)
 @pytest.mark.parametrize("problem", ["mode-644", "truncated-json"])
 def test_zotero_status_says_why_an_existing_config_file_cannot_be_used(
     problem, tmp_path, monkeypatch, capsys
