@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **Stopping `figcite ui` with Ctrl-C closes its listening socket.** Ctrl-C
+  is the only way the UI stops, and nothing closed the server when it did, so
+  the socket stayed open until the collector found it and
+  `python -X dev -m figcite ui` ended with "ResourceWarning: unclosed
+  <socket.socket ...>". The server is now closed on that exit.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit

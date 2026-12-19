@@ -44,9 +44,13 @@ class FakeServer:
     def __init__(self, bound_port: int) -> None:
         self.server_address = ("127.0.0.1", bound_port)
         self.served = 0
+        self.closed = 0
 
     def serve_forever(self) -> None:
         self.served += 1
+
+    def server_close(self) -> None:
+        self.closed += 1
 
 
 def test_serve_with_no_arguments_binds_8765_prints_it_and_opens_nothing(
@@ -64,6 +68,7 @@ def test_serve_with_no_arguments_binds_8765_prints_it_and_opens_nothing(
     assert web.serve() == 0
     assert asked == [8765]
     assert srv.served == 1
+    assert srv.closed == 1
     assert opened == []
     assert capsys.readouterr() == ("figcite ui: http://127.0.0.1:8765\n", "")
 
@@ -83,6 +88,7 @@ def test_serve_prints_and_opens_the_port_actually_bound(monkeypatch, capsys, ope
     assert web.serve(port=0, open_browser=True) == 0
     assert asked == [0]
     assert srv.served == 1
+    assert srv.closed == 1
     assert opened == ["http://127.0.0.1:54321"]
     assert capsys.readouterr() == ("figcite ui: http://127.0.0.1:54321\n", "")
 
