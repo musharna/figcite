@@ -8,6 +8,23 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A PNG's XMP packet is XML when a title or citation holds a control
+  character.** Office pastes a soft line break as a vertical tab (U+000B),
+  and `embed` wrote it into the XMP raw, so every XMP reader rejected the
+  whole packet, DOI and licence included. Characters XML cannot hold now
+  read as a space there, as they already did on a slide.
+- **A record holding a lone surrogate is stored instead of raising.** An
+  unpaired `\ud835` escape in JSON figcite reads (CrossRef, Zotero, the web
+  UI) became text no UTF-8 write accepts, so saving that record to the
+  manifest or a sidecar raised `UnicodeEncodeError`. It is now written as the
+  same escape and reads back unchanged. A high and a low surrogate side by
+  side as two characters, which no JSON reads back as two, is refused with
+  `ValueError` instead of being stored as the one character they encode.
+- **A record whose field was set to the wrong type is refused, not lost.**
+  Code that assigned, say, `rec.year = "2020"` after making a record had it
+  written to the manifest, a sidecar or a PNG, and then every read dropped it
+  without a word. Writing such a record now raises `ValueError`, and `embed`
+  raises before touching the image or its sidecar.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit
