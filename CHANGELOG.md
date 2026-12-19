@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A damaged Firefox session store can no longer make figcite expand it
+  far past its declared size.** The session-store decoder copied every
+  repeat the file described in full and only then cut the result to the size
+  the file's header declares, so a 64 KiB store whose header said 16 bytes
+  took about 16 MiB of memory to read, and a larger one proportionally more.
+  Decoding now stops at the declared size.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit
