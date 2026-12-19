@@ -520,13 +520,6 @@ for mod in ("figcite.pdfgrab", "figcite.pdfdeck"):
 """
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfgrab/pdfdeck: with PyMuPDF absent, the `import fitz` fallback reports "
-    "\"No module named 'fitz'\" for every command, and `pip install fitz` is an "
-    "unrelated package",
-    raises=Reproduced,
-)
 def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
     pdf = tmp_path / "paper.pdf"
     import pymupdf

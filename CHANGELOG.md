@@ -8,6 +8,18 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite grab` answers a rect or dpi MuPDF cannot take with an error that
+  names it** (issue #19). A finite `--rect` coordinate past the range of a C
+  float (`0,0,1,1e300`, or `1e38` with `--frac`, which the page size scales)
+  printed `error: in method 'fz_make_rect', argument 4 of type 'float'`, and a
+  `--dpi` whose image MuPDF refuses to allocate (`--dpi 1000000` on a whole
+  page) printed `error: code=5: Overly large image`. Both are now refused
+  before rendering, naming the rect, or the dpi and the pixel size it asked
+  for. The same refusal is what the nightly fuzz property expected, so the
+  mutation run that aborted on it can check mutants again.
+- **With PyMuPDF not installed, figcite says `No module named 'pymupdf'`**,
+  not `No module named 'fitz'` (the alias it falls back to for PyMuPDF 1.23),
+  which pointed at `pip install fitz`, an unrelated package.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit
