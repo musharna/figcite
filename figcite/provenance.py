@@ -16,6 +16,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import stat
 from dataclasses import dataclass, field, asdict
@@ -91,16 +92,35 @@ class Record:
     note: str = ""
 
     def to_json(self) -> str:
-        return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
+        """The record as one line of JSON that `from_dict` reads back as this record.
+
+        The fields are checked again here: a dataclass lets anyone assign
+        `rec.year = "2020"` after `__post_init__` ran, and that record was
+        written -- to the manifest, a sidecar, a PNG chunk -- and then dropped
+        by `from_dict` on every read, so it was lost without a word. Raising
+        ValueError here refuses it before anything is written.
+
+        Text stays raw (ensure_ascii=False) except a lone surrogate, which
+        `json.loads` makes of an unpaired `\\ud835` escape and which UTF-8
+        cannot encode: written raw, every UTF-8 write of the line raised.
+        It is written as the same escape, which reads back as the same text.
+        """
+        self._check_types()
+        text = json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
+        return _LONE_SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
 
     def __post_init__(self) -> None:
+        self._check_types()
+
+    def _check_types(self) -> None:
         # A Record is the type every renderer trusts: `cite_key` splits
         # `authors[0]`, `display` concatenates `url`, `context_line` slices
         # `captured_local`. The annotations promised those types and nothing
         # enforced them, so a sidecar or PNG chunk holding `"doi": [null]`
         # reached `.lower()` and crashed there (issue #11, items 3/4/7/8/9).
-        # Checking once, where the object is made, is what lets every consumer
-        # keep trusting its annotations instead of each re-checking them.
+        # Checking where the object is made and again where it is written is
+        # what lets every consumer keep trusting its annotations instead of
+        # each re-checking them.
         for name, (ok, want) in _FIELD_TYPES.items():
             v = getattr(self, name)
             if not ok(v):
@@ -183,6 +203,14 @@ class Record:
         if not self.confirmed:
             base += "  [UNCONFIRMED]"
         return base
+
+
+_LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
+
+# The characters XML 1.0 cannot hold, escaped or not: C0 controls but tab,
+# LF and CR; surrogates; U+FFFE and U+FFFF. The same set as `deck._NOT_XML`,
+# which imports this module and so cannot be imported here.
+_NOT_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _text(v: Any) -> str:
@@ -302,7 +330,11 @@ def hamming(a: str, b: str) -> int:
 
 def _xmp_packet(rec: Record) -> str:
     def esc(s: str) -> str:
-        return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        # A character XML cannot hold reads as a space, as `deck._xml_text`
+        # reads it: Office pastes a soft line break as U+000B, and one left
+        # raw made the whole packet -- DOI and licence too -- not XML.
+        s = _NOT_XML.sub(" ", s or "")
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     return (
         '<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>'
@@ -326,7 +358,12 @@ def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record
     opens its output for writing before it encodes, so a save that failed
     (a mode the format cannot hold) left whatever was at `dst` -- the source
     itself, when `-o` names it -- as zero bytes.
+
+    A record whose fields no longer hold their types (assigned after it was
+    made) raises ValueError before either file is touched: `to_json` refuses
+    it, and a JPEG's sidecar is serialised only after the image is written.
     """
+    rec._check_types()
     dst = str(dst)
     out = io.BytesIO()
     with Image.open(src) as im:
