@@ -8,6 +8,20 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **An empty `FIGCITE_HOME`, `FIGCITE_LIBRARY`, `FIGCITE_ZOTERO_CACHE` or
+  `FIGCITE_ZOTERO_CONFIG` means the default, not the current directory.** A
+  variable exported but empty was read as `Path("")`, which is `.`: with
+  `FIGCITE_HOME=""` the manifest, staging folder and library were written into
+  whatever folder the shell stood in, and with `FIGCITE_ZOTERO_CONFIG=""` the
+  current directory was read as the credential file, so complete credentials
+  from the environment were refused with `Is a directory: '.'`. Empty is now
+  unset, as it already was for the Zotero credential variables.
+- **A `FIGCITE_ZOTERO_TTL_HOURS` that is not a number is reported by name.**
+  `figcite zotero status` failed with `could not convert string to float`, and
+  nothing said which setting held the value. figcite now prints
+  `FIGCITE_ZOTERO_TTL_HOURS='…' is not a number of hours; using 168.0` on
+  stderr and carries on with the default; an empty value is the default.
+
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit
