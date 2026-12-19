@@ -508,11 +508,7 @@ def test_a_non_string_library_type_in_the_file_is_refused_by_name(zconfig):
     assert str(e.value).startswith("library type must be 'user' or 'group', got ")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=zotero.NotConfigured,
-    reason="zotero.py:130 an unparseable credential file blocks credentials the environment supplies in full",
-)
+# Was a strict xfail until the fix landed: an unparseable credential file blocks credentials the environment supplies in full
 def test_a_complete_environment_overrides_a_torn_credential_file(zconfig, monkeypatch):
     """`credentials()` says "Environment first so a shell can override for one
     run", but parses the file before looking at the environment, so the one

@@ -125,10 +125,7 @@ def _drop_snapshot() -> None:
 # ------------------------------------------------- 1. the API key stays secret
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="zotero._get wraps requests' InvalidHeader text, which quotes the API key verbatim",
-)
+# Was a strict xfail until the fix landed: zotero._get wraps requests' InvalidHeader text, which quotes the API key verbatim
 def test_a_key_requests_refuses_is_not_quoted_in_the_lookup_error(zot, monkeypatch):
     path = f"/users/{LIB}/items"
 
@@ -148,10 +145,7 @@ def test_a_key_requests_refuses_is_not_quoted_in_the_lookup_error(zot, monkeypat
     assert KEY not in message, f"the API key is in the error text: {message!r}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`figcite zotero configure` prints the API key to stderr when requests refuses it",
-)
+# Was a strict xfail until the fix landed: `figcite zotero configure` prints the API key to stderr when requests refuses it
 def test_zotero_configure_never_prints_the_key(zot, monkeypatch, capsys):
     cfg = zotero.CONFIG_FILE
 
@@ -185,10 +179,7 @@ def _stage_capture(tmp_path, title: str):
     return png
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the watcher's evidence line (watch.log) and pending.json carry the API key verbatim",
-)
+# Was a strict xfail until the fix landed: the watcher's evidence line (watch.log) and pending.json carry the API key verbatim
 def test_the_watch_log_never_carries_the_key(zot, monkeypatch, tmp_path, capsys):
     """`enrich` is what prints the per-capture line that lands in watch.log."""
     title = "Array programming with NumPy and friends"
