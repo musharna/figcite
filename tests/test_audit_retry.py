@@ -429,19 +429,17 @@ def test_confirming_a_capture_twice_files_it_once_and_refuses_the_second(staging
     assert _library_images() == ["Okafor-2020--20261215T100000.png"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.confirm files into the library before clearing staging; if clearing "
-    "fails the capture stays pending and retrying the confirm files the same image again",
-)
+# Was a strict xfail until the fix landed: service.confirm filed into the library
+# before clearing staging, so a clearing that failed left the capture pending and a
+# retry filed the same image again (two library files, two confirmed records).
 def test_retrying_a_confirm_whose_cleanup_failed_does_not_file_the_image_twice(
     staging, monkeypatch
 ):
     """`finalize` (library file + manifest record) runs before `_clear_staged`.
     If removing the staging files fails -- on Windows the watcher or a virus
-    scanner holding `clip-1.pending.json` open is enough -- confirm raises,
-    the capture is still listed as pending, and the user's retry files it a
-    second time: two library files and two confirmed records for one capture.
+    scanner holding `clip-1.pending.json` open is enough -- confirm raises.
+    The capture is filed by then, so it must leave the queue, and a retry of
+    the same ref must be refused rather than file it a second time.
     """
     _clock(
         monkeypatch,
@@ -467,14 +465,14 @@ def test_retrying_a_confirm_whose_cleanup_failed_does_not_file_the_image_twice(
         service.confirm("staged:clip-1.png", cite="Okafor 2020")
     # The first attempt DID file the image before failing.
     assert _library_images() == ["Okafor-2020--20261215T100000.png"]
-    # And the capture is still offered for confirmation.
-    assert [i.ref for i in service.pending_items()] == ["staged:clip-1.png"]
+    # Filed, so no longer offered for confirmation.
+    assert [i.ref for i in service.pending_items()] == []
 
-    # The user retries. Positive control: the retry itself succeeds.
-    service.confirm("staged:clip-1.png", cite="Okafor 2020")
-    assert sorted(p.name for p in staging.iterdir()) == []
+    # A retry of the same ref (a stale card, a re-typed command) is refused.
+    with pytest.raises(KeyError, match="no pending item 'staged:clip-1.png'"):
+        service.confirm("staged:clip-1.png", cite="Okafor 2020")
 
-    # The bug: one capture, filed twice.
+    # One capture, filed once.
     assert _library_images() == ["Okafor-2020--20261215T100000.png"], _library_images()
     assert len([r for r in store.all_records().values() if r.confirmed]) == 1
 
