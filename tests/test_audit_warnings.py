@@ -411,11 +411,8 @@ class _ShortWait(subprocess.Popen):
         return super().wait(timeout=None if timeout is None else min(timeout, 2.0))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="clipboard._stop terminates a watcher that ignores stdin EOF but never reaps it",
-)
+# Was a strict xfail until the fix landed: clipboard._stop terminated a watcher that ignored
+# stdin EOF but never reaped it
 def test_stop_reaps_a_watcher_it_had_to_terminate():
     """clipboard._stop (figcite/clipboard.py:544-563).
 

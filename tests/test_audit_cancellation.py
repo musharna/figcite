@@ -210,14 +210,8 @@ def watcher_rig(tmp_path, monkeypatch):
     return staging, children
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "clipboard.watch never reads the PowerShell child's exit status, so a "
-        "watcher killed by a signal is reported as a clean run (exit 0)"
-    ),
-)
+# Was a strict xfail until the fix landed: clipboard.watch never read the PowerShell child's
+# exit status, so a watcher killed by a signal was reported as a clean run (exit 0)
 def test_a_watcher_killed_by_a_signal_is_not_reported_as_a_clean_run(
     tmp_path, monkeypatch, capsys, watcher_rig
 ):
@@ -253,6 +247,73 @@ def test_a_watcher_killed_by_a_signal_is_not_reported_as_a_clean_run(
     # The premise, observed: the child really was killed.
     assert children[-1].returncode == -signal.SIGKILL
     assert rc == 1, f"watch reported a SIGKILLed watcher as exit {rc}"
+
+
+def test_ctrl_c_that_also_reaches_the_watcher_is_still_a_clean_stop(
+    tmp_path, monkeypatch, capsys, watcher_rig
+):
+    """Ctrl-C in a terminal signals the whole foreground process group, so the
+    watcher dies of SIGINT alongside `watch`. That is the user stopping it, as
+    it was before `watch` read the child's exit status: exit 0, not "killed".
+
+    Positive control: the same SIGINT death with no Ctrl-C in `watch` is a
+    watcher that failed, and is reported as one.
+    """
+    staging, children = watcher_rig
+    staging.mkdir()
+    png = staging / "clip-20261215-101112-AB12CD34.png"
+    Image.new("RGB", (40, 30), (200, 10, 10)).save(png)
+    monkeypatch.setenv("FIGCITE_TEST_CAPTURE", str(png))
+    monkeypatch.setattr(
+        C,
+        "PS_EXE",
+        str(_fake_powershell(tmp_path, 'echo "CAPTURED $FIGCITE_TEST_CAPTURE"\nkill -INT $$\n')),
+    )
+
+    # Positive control: not interrupted, a watcher dead of SIGINT is a failure.
+    assert C.watch(max_hours=0.5, resolve=False, handback=False) == 1
+    assert children[-1].returncode == -signal.SIGINT
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        f"  captured {png.name}",
+        "  the watcher was killed by SIGINT",
+    ]
+
+    def ctrl_c(path):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(C, "enrich", ctrl_c)
+    assert C.watch(max_hours=0.5, handback=False) == 0
+    assert children[-1].returncode == -signal.SIGINT
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        f"  captured {png.name}",
+        "stopping watcher",
+    ]
+
+
+def test_a_watcher_killed_by_a_signal_with_no_name_is_reported_by_its_number(
+    tmp_path, monkeypatch, capsys, watcher_rig
+):
+    """A real-time signal has a number but no name in `signal.Signals`; the
+    log still says what ended the watcher rather than raising ValueError out
+    of `watch`. Positive control: a named signal is reported by its name."""
+    unnamed = 35
+    if not hasattr(signal, "SIGRTMIN") or unnamed in {s.value for s in signal.Signals}:
+        pytest.skip("needs Linux real-time signals, with 35 left unnamed")
+    _, children = watcher_rig
+
+    monkeypatch.setattr(C, "PS_EXE", str(_fake_powershell(tmp_path, "kill -TERM $$\n")))
+    assert C.watch(max_hours=0.5, resolve=False) == 1
+    assert children[-1].returncode == -signal.SIGTERM
+    assert capsys.readouterr().out.splitlines()[1:] == ["  the watcher was killed by SIGTERM"]
+
+    rt = tmp_path / "rt"
+    rt.mkdir()
+    monkeypatch.setattr(C, "PS_EXE", str(_fake_powershell(rt, f"kill -{unnamed} $$\n")))
+    assert C.watch(max_hours=0.5, resolve=False) == 1
+    assert children[-1].returncode == -unnamed
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        f"  the watcher was killed by signal {unnamed}"
+    ]
 
 
 def test_ctrl_c_while_a_capture_is_inferred_leaves_it_staged_for_pending(
