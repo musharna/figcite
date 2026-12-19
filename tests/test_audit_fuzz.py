@@ -933,11 +933,6 @@ def test_title_from_pdf_name_recovers_the_title_of_a_zotero_attachment(who, year
 _NBSP_RUN = " " * 6000  # a whitespace run HTML <title> does not collapse
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="strip_browser_suffix is quadratic in a whitespace run (unanchored \\s+ before the suffix)",
-)
 def test_strip_browser_suffix_costs_a_few_passes_not_n_squared():
     title = "Paper" + _NBSP_RUN + "x"
     assert browser.strip_browser_suffix(title + " - Mozilla Firefox") == title
@@ -966,11 +961,6 @@ def test_title_variants_costs_a_few_passes_not_n_squared():
     assert cost < _LINEAR_BUDGET, f"{cost:.0f} passes"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="doi_from_url_text (URL_DOI_TAIL) is quadratic in a run of version-like segments",
-)
 def test_doi_from_url_text_costs_a_few_passes_not_n_squared():
     assert (
         browser.doi_from_url_text("https://x.org/10.1234/abc" + "v1" * 3000 + "/full")
