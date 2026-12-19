@@ -1,4 +1,4 @@
-"""The edges of the two MuPDF domains `pdfgrab.crop` now checks (issue #19).
+"""The edges of the MuPDF domains `pdfgrab.crop` now checks (issue #19).
 
 tests/test_audit_issues.py pins values far past each edge; these pin the edges
 themselves, so a check that is off by one row, one sample or one ulp fails
@@ -139,3 +139,50 @@ def test_zoom_at_flt_max_renders_and_one_ulp_past_is_a_valueerror(pdf, tmp_path)
             doc[0].get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), clip=tiny)
     finally:
         doc.close()
+
+
+def test_crop_edge_at_mupdfs_pixel_limit_renders_and_past_it_is_a_valueerror(pdf, tmp_path):
+    # MuPDF clamps pixel coordinates to +/- 2**24 (fz_round_rect). The zoom
+    # 2**17 puts the point x = 128 exactly on that edge, and every coordinate
+    # below is exact in a C float. A zoom far under FLT_MAX (the check above)
+    # and a pixmap far under FZ_MAX_SAMPLES still reach it: it is the product,
+    # clip times zoom, that MuPDF clamps. (Review of PR #180.)
+    limit = 2**24
+    zoom = 2**17
+    dpi = 72 * zoom
+    row = 2.0**-17  # one pixel tall
+
+    # The legitimate side: a 64 x 1 crop whose right edge is pixel 2**24.
+    out = tmp_path / "edge.png"
+    detail = pdfgrab.crop(pdf, 1, out, rect=(128 - 2.0**-11, 0.0, 128.0, row), dpi=dpi)
+    assert detail["pixels"] == [64, 1]
+    assert out.exists()
+
+    doc = pymupdf.open(str(pdf))
+    try:
+        page = doc[0]
+        m = pymupdf.Matrix(zoom, zoom)
+        # Two pixels further, MuPDF cuts the crop short at 2**24 and renders
+        # 64 columns where 66 were asked for ...
+        past = (128 - 2.0**-11, 0.0, 128 + 2.0**-16, row)
+        assert (pymupdf.Rect(past) * m).round().x1 == limit
+        assert page.get_pixmap(matrix=m, clip=past, alpha=False).width == 64
+        # ... and wholly past it, both edges clamp to 2**24: a 0-pixel-wide
+        # pixmap that MuPDF's PNG writer refuses.
+        beyond = (129.0, 0.0, 130.0, row)
+        empty = page.get_pixmap(matrix=m, clip=beyond, alpha=False)
+        assert empty.width == 0
+        with pytest.raises(pymupdf.mupdf.FzErrorArgument):
+            empty.save(str(tmp_path / "empty.png"))
+    finally:
+        doc.close()
+
+    for rect, edge in [(past, "1.677722e+07"), (beyond, "1.703936e+07")]:
+        bad = tmp_path / "past.png"
+        with pytest.raises(ValueError) as exc:
+            pdfgrab.crop(pdf, 1, bad, rect=rect, dpi=dpi)
+        assert str(exc.value) == (
+            f"dpi {dpi} is too large to render: the crop reaches pixel {edge},"
+            f" past MuPDF's limit of {limit}; lower the dpi or crop a smaller rect"
+        )
+        assert not bad.exists()

@@ -40,6 +40,11 @@ _FLT_MAX = struct.unpack("<f", b"\xff\xff\x7f\x7f")[0]
 # MuPDF refuses a pixmap of more samples than this (fitz/color.h) with
 # FzErrorLimit "Overly large image". Its own value where the binding exposes it.
 _MAX_SAMPLES = getattr(getattr(fitz, "mupdf", None), "FZ_MAX_SAMPLES", 1 << 30)
+# MuPDF's pixel coordinates are clamped to +/- this (MAX_SAFE_INT in fz_round_rect,
+# fitz/geometry.c; not in any header). A crop whose edge lands past it is not
+# the crop asked for: cut short, or with both edges clamped, 0 pixels wide and
+# refused by the PNG writer (FzErrorArgument). tests/test_pdfgrab_mupdf_limits.py
+_MAX_PIXEL = 1 << 24
 
 
 def _info_string(doc, key: str) -> str:
@@ -193,14 +198,22 @@ def crop(
                 else f"image {image_index} at {[round(v, 1) for v in clip]}"
             )
             raise ValueError(f"{what} lies outside page {page} ({tuple(pg.rect)})")
-        # dpi > 0 is not enough either: the zoom is a C float, and MuPDF
-        # refuses a pixmap past _MAX_SAMPLES (FzErrorLimit). The pixmap's size
-        # is MuPDF's own sum -- the clip met with the page, transformed, then
-        # rounded -- so it is asked here, before anything is allocated.
+        # dpi > 0 is not enough either. The zoom is a C float; the crop in
+        # pixels (the clip met with the page, times the zoom -- MuPDF's own
+        # sum, as get_pixmap does it) must lie within _MAX_PIXEL; and MuPDF
+        # refuses a pixmap past _MAX_SAMPLES (FzErrorLimit). All three are
+        # asked here, before anything is allocated.
         if dpi > 72 * _FLT_MAX:
             raise ValueError(f"dpi {dpi} is too large to render: the zoom passes MuPDF's range")
         matrix = fitz.Matrix(dpi / 72, dpi / 72)
-        box = ((pg.rect if clip is None else clip & pg.rect) * matrix).round()
+        pixels = (pg.rect if clip is None else clip & pg.rect) * matrix
+        edge = max(abs(v) for v in pixels)
+        if not edge <= _MAX_PIXEL:  # `not`: a product past FLT_MAX is inf
+            raise ValueError(
+                f"dpi {dpi} is too large to render: the crop reaches pixel {edge:.7g},"
+                f" past MuPDF's limit of {_MAX_PIXEL}; lower the dpi or crop a smaller rect"
+            )
+        box = pixels.round()
         if box.width * box.height * 3 > _MAX_SAMPLES:  # RGB, alpha=False below
             raise ValueError(
                 f"dpi {dpi} is too large to render: {box.width} x {box.height} pixels"

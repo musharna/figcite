@@ -13,9 +13,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   float (`0,0,1,1e300`, or `1e38` with `--frac`, which the page size scales)
   printed `error: in method 'fz_make_rect', argument 4 of type 'float'`, and a
   `--dpi` whose image MuPDF refuses to allocate (`--dpi 1000000` on a whole
-  page) printed `error: code=5: Overly large image`. Both are now refused
-  before rendering, naming the rect, or the dpi and the pixel size it asked
-  for. The same refusal is what the nightly fuzz property expected, so the
+  page) printed `error: code=5: Overly large image`. A crop whose edge, at
+  that dpi, lands past pixel 16,777,216 (where MuPDF clamps pixel
+  coordinates) rendered an image cut short at that pixel and reported
+  success, or, lying wholly past it, failed with `Invalid bandwriter header
+  dimensions/setup`. All of these are now refused before rendering, naming
+  the rect, or the dpi and the pixels it would reach. The same refusal is what the nightly fuzz property expected, so the
   mutation run that aborted on it can check mutants again.
 - **With PyMuPDF not installed, figcite says `No module named 'pymupdf'`**,
   not `No module named 'fitz'` (the alias it falls back to for PyMuPDF 1.23),
