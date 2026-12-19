@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A corpus build indexes every figure of an article with more than 1,000
+  files.** The S3 listing of an article's files answers 1,000 keys a page,
+  and only the first page was read, so a figure listed after it was never
+  indexed. Every page is read now.
+- **An article with an S3 folder named like `PMC1.²/` is no longer reported
+  failed.** The version test passed digits such as `²` that are not numbers,
+  and reading one as a version number raised `ValueError`, so the build
+  marked the article failed; such a folder is skipped now and the newest
+  numbered version is used.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit
