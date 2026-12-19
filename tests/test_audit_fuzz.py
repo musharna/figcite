@@ -954,11 +954,7 @@ def test_clean_browser_title_costs_a_few_passes_not_n_squared():
     assert cost < _LINEAR_BUDGET, f"{cost:.0f} passes"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="zotero.title_variants (_TAB_TAIL) is quadratic in a whitespace run",
-)
+# Was a strict xfail until the fix landed: zotero.title_variants (_TAB_TAIL) is quadratic in a whitespace run
 def test_title_variants_costs_a_few_passes_not_n_squared():
     title = "Paper" + _NBSP_RUN + "x"
     assert zotero.title_variants(title + " | Nature") == [title + " | Nature", title]

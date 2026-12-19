@@ -480,11 +480,14 @@ def test_deck_apply_content_is_identical_at_two_different_times(tmp_path, monkey
     assert z1.read("ppt/slides/slide1.xml") != z3.read("ppt/slides/slide1.xml")
 
 
-# MuPDF writes the trailer's second /ID element as hex (`<...>`) or as a
-# literal string (`(...)`), whichever is shorter for the random bytes it drew:
-# about one save in fifty comes out literal, a byte shorter. Both forms are
-# matched, or the comparison below fails at random.
-_TRAILER_ID = re.compile(rb"/ID\[(<[0-9A-Fa-f]*>)(<[0-9A-Fa-f]*>|\((?:\\.|[^\\)])*\))\]")
+# MuPDF writes each trailer /ID element as hex (`<...>`) or as a literal
+# string (`(...)`), whichever is shorter for its bytes: about one in fifty
+# comes out literal, a byte shorter. That holds for the FIRST element too: it
+# is fixed for one source PDF but differs for every source a test builds, so
+# a hex-only first element failed the comparison below about one run in fifty.
+# Both forms are matched in both places.
+_ID_ELEMENT = rb"<[0-9A-Fa-f]*>|\((?:\\.|[^\\)])*\)"
+_TRAILER_ID = re.compile(rb"/ID\[(" + _ID_ELEMENT + rb")(?:" + _ID_ELEMENT + rb")\]")
 
 
 def _split_trailer(pdf: bytes) -> tuple[bytes, bytes]:
@@ -522,6 +525,18 @@ def test_the_trailer_split_reads_both_id_forms():
     )
     other_first = hexed.replace(b"<6EC3B73F", b"<00C3B73F")
     assert _split_trailer(other_first) != _split_trailer(hexed)
+
+    # The first element in its literal form, as MuPDF wrote it in a failing run:
+    # kept whole, and only the second element is blanked.
+    literal_first = (
+        b"x\ntrailer\n<</Size 16/Root 1 0 R/ID[(3X\\(x\\302\\204%auo-\\034X\\303\\215o)"
+        b"<AF5394E1A1615DB0118838B74533DE51>]>>\nstartxref\n61843\n%%EOF\n"
+    )
+    assert _split_trailer(literal_first) == (
+        b"x",
+        b"\ntrailer\n<</Size 16/Root 1 0 R/ID[(3X\\(x\\302\\204%auo-\\034X\\303\\215o)]>>"
+        b"\nstartxref\n61843\n%%EOF\n",
+    )
 
 
 def test_pdfdeck_apply_differs_only_in_the_trailer_id(tmp_path):
