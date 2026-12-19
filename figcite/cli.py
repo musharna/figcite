@@ -1138,6 +1138,24 @@ def build_parser() -> argparse.ArgumentParser:
 TRACEBACK_ENV = "FIGCITE_TRACEBACK"
 
 
+def _error_text(e: BaseException) -> str:
+    """The words `main` prints after "error: " for an exception it caught.
+
+    `str(e)` is not the message for every exception. KeyError's `__str__` is
+    the repr of its argument, so `figcite whereis staged:x` printed
+    `error: "no staged capture 'staged:x'"`, quotes and all; the commands
+    that catch KeyError themselves print `e.args[0]` for that reason. And an
+    exception raised with no message at all -- `MemoryError()` out of a
+    decoder -- left a bare "error: " that names nothing. The type is added
+    only then: a message that says what failed stays exactly as raised.
+    """
+    if isinstance(e, KeyError) and len(e.args) == 1:
+        text = str(e.args[0])
+    else:
+        text = str(e)
+    return text or type(e).__name__
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """Run a command, and make sure nothing reaches the terminal as a crash.
 
@@ -1168,7 +1186,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         return args.func(args)
     except Exception as e:  # NOT BaseException: Ctrl-C is not an error
-        print(f"error: {e}", file=sys.stderr)
+        print(f"error: {_error_text(e)}", file=sys.stderr)
         if os.environ.get(TRACEBACK_ENV):
             traceback.print_exc()
         else:
