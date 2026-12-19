@@ -8,6 +8,17 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite autostart install` and `start` work for a Windows user name
+  with an apostrophe.** The Startup folder's path was pasted into a
+  PowerShell single-quoted string without doubling its quotes, so for
+  `C:\Users\O'Brien` the start command did not parse and the watcher never
+  started. A typographic quote (`’`) did the same. Quotes are now doubled,
+  as PowerShell reads them.
+- **Re-running `figcite autostart install` no longer starts a second
+  watcher beside an orphaned one.** `install` checked only for a running
+  supervisor, so a watcher that had outlived its supervisor got a second
+  one started next to it. `start` already refused that case. `install` now
+  uses the same check.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit

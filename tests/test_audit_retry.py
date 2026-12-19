@@ -569,11 +569,6 @@ def test_installing_twice_writes_the_same_launcher_and_starts_one_supervisor(lau
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="autostart.install guards only on supervisor_processes(), so re-installing while "
-    "an orphaned watcher runs starts a second supervisor; start() refuses the same state",
-)
 def test_reinstalling_while_an_orphaned_watcher_runs_does_not_start_another(launcher, monkeypatch):
     """`start()` checks `supervisor_processes() or watcher_processes()`,
     because a watcher can outlive its supervisor and "guarding on supervisors
