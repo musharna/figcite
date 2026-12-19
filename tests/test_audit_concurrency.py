@@ -423,14 +423,6 @@ def test_a_dismissal_racing_a_confirm_never_discards_the_citation(world, monkeyp
     assert (final.confirmed, final.citation, final.dismissed) == (True, CITE_A, "")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "_confirm_filed does not re-check that a filed capture is still pending "
-        "under _WRITE_LOCK, so two concurrent confirms both succeed and the "
-        "first caller's citation is silently replaced"
-    ),
-)
 def test_a_filed_capture_confirmed_twice_at_once_is_confirmed_once(world, monkeypatch):
     """Two requests confirm the same FILED capture with different citations.
 

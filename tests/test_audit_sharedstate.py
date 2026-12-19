@@ -46,14 +46,6 @@ def _queue() -> list[str]:
     return [it.ref for it in service.pending_items()]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "service.skip records only membership in the process-global _skipped "
-        "list, so re-skipping a card that is already skipped never moves it: "
-        "once every card is skipped, Skip on the first card does nothing"
-    ),
-)
 def test_skipping_a_card_again_moves_it_behind_the_card_skipped_since(tmp_path, monkeypatch):
     _two_filed_captures(tmp_path, monkeypatch)
     a, b = f"filed:{SHA_A}", f"filed:{SHA_B}"

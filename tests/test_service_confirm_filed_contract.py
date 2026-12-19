@@ -133,8 +133,8 @@ def test_a_pick_with_no_such_candidate_is_refused_by_name(filed, calls):
     assert calls == []
     assert store.get(SHA).confirmed is False
 
-    # Positive control: the last candidate there is, by either index.
-    service.confirm(f"filed:{SHA}", pick=-1)
+    # Positive control: the last candidate there is, by its position.
+    service.confirm(f"filed:{SHA}", pick=1)
     assert calls == [_call(doi="10.1/second")]
 
 

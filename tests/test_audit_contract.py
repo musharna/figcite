@@ -162,10 +162,6 @@ def test_confirm_refuses_an_empty_selector_on_a_filed_capture(home, calls, empty
     assert [i.ref for i in service.pending_items()] == [f"filed:{b.sha256}"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="confirm(pick=-1) indexes candidates from the end and accepts the LAST candidate",
-)
 @pytest.mark.parametrize("kind", ["staged", "filed"])
 def test_confirm_refuses_a_negative_pick(home, calls, kind):
     if kind == "staged":

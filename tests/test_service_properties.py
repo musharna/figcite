@@ -179,8 +179,11 @@ def test_skipping_moves_an_item_back_and_keeps_every_other_order(monkeypatch, tm
         service.skip(ref)
     after = [i.ref for i in service.pending_items()]
 
-    gone = set(skipped)
-    assert after == [r for r in before if r not in gone] + [r for r in before if r in gone]
+    # Skipped items go to the back: filed before staged, as in the rest of the
+    # queue, and each kind in the order of its last skip.
+    last = {ref: n for n, ref in enumerate(skipped)}
+    back = sorted(last, key=lambda r: (r.startswith("staged:"), last[r]))
+    assert after == [r for r in before if r not in last] + back
 
 
 # ------------------------------------------------------------- confirming
@@ -241,6 +244,8 @@ def test_a_pick_files_the_doi_shown_at_that_number_or_is_refused(
     (item,) = service.pending_items()
 
     try:
+        if pick < 0:  # the numbers shown run 0, 1, ...; a negative one names none
+            raise IndexError(pick)
         shown = item.candidates[pick]["doi"]
     except (IndexError, KeyError):
         with pytest.raises(KeyError):

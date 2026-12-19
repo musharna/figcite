@@ -259,12 +259,6 @@ def test_confirming_a_filed_capture_is_terminal_and_a_repeat_is_refused(staging)
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service._confirm_filed never re-checks the record under the lock, so a "
-    "slower concurrent confirm of the same filed: ref silently overwrites a confirm "
-    "that already finished (the staged path refuses it)",
-)
 def test_a_second_confirm_racing_the_first_on_a_filed_capture_is_refused(staging, monkeypatch):
     # Positive control: a filed capture confirms on its own.
     filed(B)
@@ -490,11 +484,6 @@ def test_skip_defers_without_resolving_and_a_repeat_is_not_recorded_twice(stagin
     assert refs() == [f"filed:{A}", "staged:clip-2.png"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.pending_items sorts on `ref in _skipped` (a bool), so skipping an "
-    "item after another was skipped leaves it in front: a repeat Skip does nothing",
-)
 def test_skipping_moves_the_item_behind_everything_skipped_before_it(staging):
     stage(staging, "clip-1")
     stage(staging, "clip-2")
