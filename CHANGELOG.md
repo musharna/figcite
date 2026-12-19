@@ -29,6 +29,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   of mode 644, or one that could not be read, was reported with the
   "set FIGCITE_ZOTERO_API_KEY ..." advice for an install that was never
   configured; it now prints the reason, e.g. "Fix with: chmod 600 ...".
+- **`figcite ui`'s Deck tab renders a row whose licence verdict is a name
+  like `__proto__` or `constructor`.** The verdict-to-label map inherited
+  those names from JavaScript's Object, so such a verdict (from a
+  hand-edited sidecar, say) made the whole deck table fail to render. It now
+  shows as itself in warn styling, like any other unmapped verdict.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit

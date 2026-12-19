@@ -363,6 +363,34 @@ def test_deck_row_shows_a_badge_iff_a_verdict_and_never_a_blank_one(page, r):
     check_deck_row(page, r)
 
 
+# Inherited by every plain JS object. Hypothesis's own string constants include
+# "__proto__", so the property above drew one only on a lucky seed: it failed
+# one CI run (inside the equivalence registry) and passed when re-run alone.
+PROTOTYPE_NAMES = [
+    "__proto__",
+    "constructor",
+    "toString",
+    "valueOf",
+    "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
+]
+
+
+@pytest.mark.parametrize("name", PROTOTYPE_NAMES)
+def test_a_verdict_named_like_an_object_member_renders_as_itself(page, name):
+    # Positive control: a mapped verdict still gets its friendly label.
+    check_deck_row(page, {**ROW, "reuse": "reuse-ok-attribution-required"})
+    assert '<span class="badge ">CC-BY: cite it</span>' in page(
+        "deckRow", {**ROW, "reuse": "reuse-ok-attribution-required"}
+    )
+
+    r = {**ROW, "reuse": name}
+    check_deck_row(page, r)
+    assert f'<span class="badge warn">{name}</span>' in page("deckRow", r)
+
+
 def check_deck_row(page, r):
     out = page("deckRow", r)
     _unmarked(out)
@@ -591,14 +619,20 @@ def _hypothesis_constant_pool():
     surrogate category, so a constant holding a lone surrogate is never fed
     to these properties. (One such constant, a regex range in `figcite`, does
     make card() throw URIError from encodeURIComponent; that is recorded in
-    the PR as an open finding, not covered here.)"""
+    the PR as an open finding, not covered here.)
+
+    Hypothesis's own built-in strings are in the pool too: "__proto__" is one
+    of them, and deckRow() threw for it, but the property only drew it on a
+    lucky seed, so it failed one CI run and passed when re-run alone."""
     import importlib
     import pkgutil
 
     import figcite
+    from hypothesis.internal.conjecture.providers import GLOBAL_CONSTANTS
     from hypothesis.internal.constants_ast import constants_from_module
 
-    pool = set()
+    pool = set(GLOBAL_CONSTANTS.strings)
+    assert "__proto__" in pool, "Hypothesis's built-in strings moved"
     for m in pkgutil.iter_modules(figcite.__path__):
         try:
             mod = importlib.import_module(f"figcite.{m.name}")
