@@ -15,8 +15,8 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   as in `p < 0.05`, is kept.
 - **A CrossRef reply holding a lone surrogate escape is returned and cached.**
   A work whose JSON held an unpaired `\ud835` failed the lookup with a
-  UnicodeEncodeError and left an empty cache file. The cache is now written
-  as ASCII with `\u` escapes.
+  UnicodeEncodeError and left an empty cache file. The cache stays UTF-8
+  text, with such a character written back as its `\u` escape.
 - **An empty `FIGCITE_CACHE` or `FIGCITE_CROSSREF_MIN_INTERVAL` is unset.**
   `FIGCITE_CACHE=""` put the CrossRef cache in the current directory and the
   Zotero snapshot in `./zotero`; an empty interval stopped every command,

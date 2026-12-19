@@ -192,6 +192,21 @@ def _is_work_for(cached: Any, doi: str) -> bool:
     return isinstance(cached, dict) and str(cached.get("DOI", "")).lower() == doi.lower()
 
 
+# A lone surrogate: `json.loads` returns one for an unpaired `\ud835` escape,
+# and UTF-8 has no encoding for it.
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _json_utf8(work: dict[str, Any]) -> str:
+    """`work` as JSON text UTF-8 can hold: its text as it is, but each lone
+    surrogate written back as the `\\uXXXX` escape it was read from. Outside
+    strings `json.dumps` writes ASCII only, so every one is inside a string,
+    where the escape is the same character. Written raw, it raised
+    UnicodeEncodeError and left an empty cache file."""
+    text = json.dumps(work, ensure_ascii=False)
+    return _SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
 def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     """The CrossRef work for `doi`, or None when CrossRef has none.
 
@@ -231,10 +246,7 @@ def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     except Exception as e:
         raise RuntimeError(f"CrossRef's reply for {doi} is not a work: {e}") from e
     CACHE.mkdir(parents=True, exist_ok=True)
-    # ASCII with `\u` escapes: a reply can hold a lone surrogate (`\ud835`),
-    # which `json.loads` accepts and UTF-8 cannot encode, so writing it raw
-    # raised UnicodeEncodeError and left an empty cache file.
-    cf.write_text(json.dumps(msg), encoding="utf-8")
+    cf.write_text(_json_utf8(msg), encoding="utf-8")
     return msg
 
 
