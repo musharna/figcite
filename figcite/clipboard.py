@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 from pathlib import Path, PureWindowsPath
 from typing import Iterable, Optional
@@ -58,11 +59,21 @@ SEARCH_ROOTS = [
 
 
 def _win_userprofile() -> Optional[str]:
+    # powershell.exe writes a redirected stdout in [Console]::OutputEncoding,
+    # the console's OEM code page unless told otherwise, so a user name such as
+    # "José" arrived as bytes that are not UTF-8, failed to decode, and read as
+    # "no Windows interop". The command asks for UTF-8 and the bytes are read
+    # as that.
     try:
         r = subprocess.run(
-            [PS_EXE, "-NoProfile", "-Command", "$env:USERPROFILE"],
+            [
+                PS_EXE,
+                "-NoProfile",
+                "-Command",
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $env:USERPROFILE",
+            ],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=30,
         )
         if r.returncode == 0:
@@ -158,7 +169,8 @@ def pdf_name_from_title(title: str) -> Optional[str]:
 # unchanged: a match starting inside a run also matches from the run's start,
 # which is further left, so it was never the match `re.sub` took.
 _BROWSER_TAIL = re.compile(
-    r"(?<!\s)\s+[-—|]\s+(Google Chrome|Microsoft\s*Edge|Mozilla Firefox|Brave|Opera|Vivaldi)\s*$",
+    r"(?<!\s)\s+[-—|]\s+"
+    r"(Google Chrome|Microsoft\s*Edge|Mozilla Firefox(?:\s+Private Browsing)?|Brave|Opera|Vivaldi)\s*$",
     re.I,
 )
 _MORE_PAGES_TAIL = re.compile(r"(?<!\s)\s+and \d+ more pages?.*$", re.I)
@@ -457,14 +469,18 @@ def watch(
         f"watching clipboard -> {wsl_dir}  (deadline {max_hours}h; Ctrl-C to stop)",
         flush=True,
     )
+    # The script sets [Console]::OutputEncoding to UTF-8 before it writes a
+    # line; left at the OEM code page, one localized error ("Accès refusé.")
+    # raised UnicodeDecodeError out of this loop and ended the watcher.
     proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        text=True,
+        encoding="utf-8",
     )
     failed = False
+    interrupted = False
     captions: dict[str, str] = {}
     try:
         for line in proc.stdout:  # type: ignore[union-attr]
@@ -548,10 +564,11 @@ def watch(
                             if handback and dest is not None:
                                 _handback(proc, captured, dest, captions)
                     except Exception as e:
-                        print(f"    (inference failed: {e})", flush=True)
+                        print(f"    (inference failed: {type(e).__name__}: {e})", flush=True)
             else:
                 print(f"  {line}", flush=True)
     except KeyboardInterrupt:
+        interrupted = True
         print("stopping watcher", flush=True)
     finally:
         try:
@@ -566,6 +583,18 @@ def watch(
             close = getattr(getattr(proc, "stdout", None), "close", None)
             if close is not None:
                 close()
+    # A watcher killed by a signal (Stop-Process -Force, the OOM killer, `wsl
+    # --shutdown`) closes its stdout without a WATCH_FAILED line, and this read
+    # like a watcher that reached its deadline. Its exit status says otherwise.
+    # Ctrl-C is the user stopping it, not the watcher failing.
+    code = getattr(proc, "returncode", None)
+    if not interrupted and isinstance(code, int) and code < 0:
+        try:
+            how = signal.Signals(-code).name
+        except ValueError:
+            how = f"signal {-code}"
+        print(f"  the watcher was killed by {how}", flush=True)
+        failed = True
     return 1 if failed else 0
 
 
@@ -589,6 +618,17 @@ def _stop(proc) -> None:
     except (AttributeError, subprocess.TimeoutExpired):
         pass
     proc.terminate()
+    # Terminated is not reaped: without a wait the child stays a zombie, and
+    # its exit status unread, until the collector finds the Popen. A child
+    # that ignores SIGTERM too is killed, which it cannot ignore. An object
+    # with no `wait` has nothing to reap, as the wait above already allows.
+    try:
+        proc.wait(timeout=5)
+    except AttributeError:
+        pass
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
 
 
 def _filed_copy_of(md5: str, width: str, height: str) -> Optional[Path]:
@@ -774,11 +814,12 @@ def auto_finalize(png: str | os.PathLike, pending: dict) -> Optional[Path]:
                 source_detail=detail,
             )
         except Exception as e:
+            why = f"{type(e).__name__}: {e}"
             print(
-                f"    (citation lookup failed, filing with context only: {e})",
+                f"    (citation lookup failed, filing with context only: {why})",
                 flush=True,
             )
-            rec = _context_record(detail, inf, note=f"citation lookup failed: {e}")
+            rec = _context_record(detail, inf, note=f"citation lookup failed: {why}")
     else:
         rec = _context_record(detail, inf)
 

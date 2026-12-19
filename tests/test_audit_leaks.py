@@ -539,10 +539,8 @@ def _child(code: str) -> _QuickWait:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="clipboard._stop terminates a hung watcher but never waits for it: an unreaped zombie",
-)
+# Was a strict xfail until the fix landed: clipboard._stop terminated a hung watcher but never
+# waited for it: an unreaped zombie
 def test_stopping_a_hung_watcher_reaps_it():
     # Positive control: a watcher that exits when its stdin closes is waited
     # for and its status read.

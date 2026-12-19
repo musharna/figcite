@@ -8,6 +8,30 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite watch` survives a non-English Windows and a non-ASCII user
+  name.** Windows PowerShell wrote the watcher's output in the console's OEM
+  code page, which figcite read as UTF-8: one localized message (a French
+  "Accès refusé.") raised UnicodeDecodeError and ended the watcher, and a
+  user name such as "José" made every command that needs the Windows profile
+  report that WSL interop was off. The watcher and the profile lookup now ask
+  PowerShell for UTF-8.
+- **A watcher that was killed is no longer logged as a clean run.** When the
+  PowerShell watcher died of a signal (`Stop-Process -Force`, the OOM killer,
+  `wsl --shutdown`) without a WATCH_FAILED line, `figcite watch` printed
+  nothing about it and exited 0, so watch.log read like a watcher that had
+  reached its deadline. It now says which signal killed the watcher and exits
+  1. Ctrl-C is still a clean stop.
+- **Stopping a watcher that would not exit no longer leaves a zombie.**
+  `figcite watch` terminated a watcher that ignored the request to exit but
+  never waited for it, so the process lingered unreaped with its exit status
+  unread. It is now waited for, and killed if SIGTERM does not end it.
+- **watch.log says what failed when a capture's inference or citation lookup
+  raises.** The "(inference failed: ...)" and "(citation lookup failed, ...)"
+  lines, and the note filed on the record, printed only the error's message,
+  which is blank for an error such as MemoryError. They now name its type.
+- **A capture from a Firefox private window is searched by its page title.**
+  " — Mozilla Firefox Private Browsing" stayed on the title sent to CrossRef
+  search, so the search was for the paper's title plus the browser's name.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit

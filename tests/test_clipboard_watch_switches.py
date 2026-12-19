@@ -124,7 +124,9 @@ def test_a_stdin_that_cannot_be_closed_still_waits_for_the_watcher(error):
     class _Stays(_Proc):
         def wait(self, timeout=None):
             log.append(("wait", timeout))
+            if "terminate" in log:
+                return -15
             raise subprocess.TimeoutExpired("powershell.exe", timeout)
 
     clipboard._stop(_Stays())
-    assert log == ["close", ("wait", 15), "terminate"]
+    assert log == ["close", ("wait", 15), "terminate", ("wait", 5)]

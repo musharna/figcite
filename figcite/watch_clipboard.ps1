@@ -21,6 +21,13 @@ param(
 # There is deliberately NO polling fallback. A fallback would put back exactly
 # the mechanism this removes, and put it back in the one situation nobody is
 # watching -- so a failure to subscribe is announced and fatal instead.
+
+# Every line this script writes is read by figcite as UTF-8. Windows PowerShell
+# writes a redirected stdout in the console's OEM code page unless told
+# otherwise, so one localized error (French "Acces refuse", accented) or a
+# non-ASCII user name in a path was bytes Python could not decode, and the
+# UnicodeDecodeError ended `figcite watch`. Set before anything is written.
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
 using System; using System.Runtime.InteropServices; using System.Text;
