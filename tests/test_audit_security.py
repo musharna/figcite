@@ -420,11 +420,6 @@ def _places(path: Path, rows) -> Path:
     return path
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="browser._query_history builds 'file:{db}?mode=ro' without quoting the path, so "
-    "a '#' or '?' in it opens (and creates) another file read-write",
-)
 def test_history_is_read_from_the_named_file_and_only_read(tmp_path):
     """The history copy lives under the temp dir, and a temp dir is whatever
     TMPDIR says. In a SQLite URI `#` starts a fragment and `?` the query, so
