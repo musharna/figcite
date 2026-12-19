@@ -587,10 +587,6 @@ def test_a_large_session_store_yields_every_open_tab_in_order(tmp_path):
     assert session_tabs.open_tabs(bad) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="session_tabs.lz4_block_decompress builds the whole output before truncating to the declared size, so a block that expands past it allocates without bound",
-)
 def test_lz4_output_is_bounded_by_the_declared_size(tmp_path):
     # Positive control: literals, then an overlapping match (offset 1), then
     # trailing literals -- decoded exactly, at the declared size.
