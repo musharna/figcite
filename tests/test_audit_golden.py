@@ -823,10 +823,8 @@ def _tagged_jpeg(tmp_path: Path) -> tuple[Path, Record]:
     return dest, store.get(_sha(dest))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="deck.match_picture prefers a JPEG's thin EXIF record (unconfirmed) over its confirmed sha256 match",
-)
+# Was a strict xfail until the fix landed: deck.match_picture prefers a JPEG's thin EXIF record
+# (unconfirmed) over its confirmed sha256 match
 def test_a_tagged_jpeg_in_a_deck_is_credited_as_confirmed(home, tmp_path):
     """`figcite tag` embeds a JPEG's citation in EXIF and files the full,
     confirmed record under the file's sha256. Placed in a deck unchanged,
@@ -857,10 +855,8 @@ def test_a_tagged_jpeg_in_a_deck_is_credited_as_confirmed(home, tmp_path):
     assert rep["entries"] == [credit], rep["entries"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.match_image prefers a JPEG's thin EXIF record (unconfirmed) over its confirmed sha256 match",
-)
+# Was a strict xfail until the fix landed: pdfdeck.match_image prefers a JPEG's thin EXIF record
+# (unconfirmed) over its confirmed sha256 match
 def test_a_tagged_jpeg_in_a_pdf_is_credited_as_confirmed(home, tmp_path):
     """The PDF route has the same order: PyMuPDF keeps a JPEG's bytes, EXIF
     and all, and `match_image` returns the EXIF-only record before it looks

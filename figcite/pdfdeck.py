@@ -119,17 +119,19 @@ def _match_item(im: dict[str, Any], manifest: dict[str, Record]) -> tuple[Option
 def match_image(
     blob: bytes, manifest: dict[str, Record], fuzzy_distance: int = 6
 ) -> tuple[Optional[Record], str]:
-    rec = read_embedded(blob)
-    if rec is not None and (rec.doi or rec.citation):
-        return rec, "embedded-metadata"
+    # sha256 first, as in `deck.match_picture`: PyMuPDF keeps a JPEG's bytes,
+    # and its EXIF holds only a citation that reads back unconfirmed.
     sha = sha256_bytes(blob)
     if sha in manifest:
         return manifest[sha], "manifest-sha256"
+    rec = read_embedded(blob)
+    if rec is not None and (rec.doi or rec.citation):
+        return rec, "embedded-metadata"
     try:
         dh = dhash_bytes(blob)
     except Exception:
         return None, "no match (image could not be hashed)"
-    hit = store.find_similar(dh, max_distance=fuzzy_distance)
+    hit = store.find_similar(dh, max_distance=fuzzy_distance, manifest=manifest)
     if hit:
         rec, dist = hit
         fuzzy = Record.from_dict(asdict(rec))

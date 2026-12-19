@@ -606,12 +606,8 @@ def _near_record(blob: bytes) -> Record:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="deck.match_picture reads the caller's manifest for the sha256 pass but "
-    "store.find_similar (the global store) for the dhash pass",
-)
+# Was a strict xfail until the fix landed: deck.match_picture reads the caller's manifest for the
+# sha256 pass but store.find_similar (the global store) for the dhash pass
 def test_match_picture_uses_only_the_manifest_it_was_given(home, tmp_path):
     from pptx import Presentation
 
@@ -629,12 +625,8 @@ def test_match_picture_uses_only_the_manifest_it_was_given(home, tmp_path):
     assert (rec, how) == (None, "no match")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="pdfdeck.match_image reads the caller's manifest for the sha256 pass but "
-    "store.find_similar (the global store) for the dhash pass",
-)
+# Was a strict xfail until the fix landed: pdfdeck.match_image reads the caller's manifest for the
+# sha256 pass but store.find_similar (the global store) for the dhash pass
 def test_match_image_uses_only_the_manifest_it_was_given(home, tmp_path):
     blob = _textured(tmp_path / "fig.png").read_bytes()
     near = _near_record(blob)
