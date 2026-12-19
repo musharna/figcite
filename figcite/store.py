@@ -85,8 +85,17 @@ def get(sha: str) -> Optional[Record]:
     return all_records().get(sha)
 
 
-def find_similar(dh: str, max_distance: int = 6) -> Optional[tuple[Record, int]]:
-    """Perceptual fallback for images PowerPoint has re-encoded or rescaled."""
+def find_similar(
+    dh: str, max_distance: int = 6, manifest: Optional[dict[str, Record]] = None
+) -> Optional[tuple[Record, int]]:
+    """Perceptual fallback for images PowerPoint has re-encoded or rescaled.
+
+    `manifest` (sha256 -> record, as `all_records` returns it) is searched
+    instead of the store when given. A deck or PDF audit takes one snapshot
+    and hands it here for every picture that misses sha256: reading the store
+    again per picture made an audit cost a full manifest parse per image, and
+    let the dhash pass answer from records the caller had not handed over.
+    """
     # Same rule the matcher and the duplicate check apply: a featureless image
     # hashes to all zeros, so without this a blank picture in a deck is linked
     # to whatever blank record the manifest happens to hold, and reported as
@@ -96,7 +105,7 @@ def find_similar(dh: str, max_distance: int = 6) -> Optional[tuple[Record, int]]
     if not can_compare_dhash(dh):
         return None
     best, best_d = None, 999
-    for r in all_records().values():
+    for r in (all_records() if manifest is None else manifest).values():
         if not can_compare_dhash(r.dhash):
             continue
         d = hamming(dh, r.dhash)

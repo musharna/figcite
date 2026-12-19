@@ -133,7 +133,7 @@ def test_a_perceptual_match_is_returned_as_an_unconfirmed_copy_with_its_distance
     stored = _library_record(_flip(dh, 3), note="cropped from fig. 2")
     store.put(stored)
 
-    got, how = deck.match_picture(pic, {})
+    got, how = deck.match_picture(pic, store.all_records())
 
     assert how == "manifest-dhash(d=3)"
     assert asdict(got) == {
@@ -153,7 +153,8 @@ def test_the_perceptual_answer_is_a_copy_and_the_lookups_record_is_left_alone(
     so the library's own entry reads as a guess from then on. The stand-in
     keeps the one object it returns, which the real store does not, and is
     bound to `find_similar`'s real signature, so it also pins what the
-    matcher hands it: this picture's hash and the distance asked for."""
+    matcher hands it: this picture's hash, the distance asked for, and the
+    manifest it was given (not the store, which the matcher was not handed)."""
     pic, dh = _plain_picture(tmp_path)
     held = _library_record(_flip(dh, 2), note="cropped from fig. 2")
     before = asdict(held)
@@ -170,7 +171,7 @@ def test_the_perceptual_answer_is_a_copy_and_the_lookups_record_is_left_alone(
 
     got, how = deck.match_picture(pic, {}, fuzzy_distance=4)
 
-    assert calls == [{"dh": dh, "max_distance": 4}]
+    assert calls == [{"dh": dh, "max_distance": 4, "manifest": {}}]
     assert how == "manifest-dhash(d=2)"
     assert got is not held
     assert asdict(got) == {
@@ -188,7 +189,7 @@ def test_a_perceptual_match_on_a_record_with_no_note_has_no_leading_space(tmp_pa
     pic, dh = _plain_picture(tmp_path)
     store.put(_library_record(_flip(dh, 1)))
 
-    got, how = deck.match_picture(pic, {})
+    got, how = deck.match_picture(pic, store.all_records())
 
     assert how == "manifest-dhash(d=1)"
     assert got.note == "[matched perceptually, hamming=1; the deck's copy was re-encoded]"
@@ -202,11 +203,11 @@ def test_the_default_distance_is_six(tmp_path):
     pic, dh = _plain_picture(tmp_path)
 
     store.put(_library_record(_flip(dh, 7)))
-    assert deck.match_picture(pic, {}) == (None, "no match")
+    assert deck.match_picture(pic, store.all_records()) == (None, "no match")
 
     # Same sha256, so the newer line replaces the seven-away record.
     store.put(_library_record(_flip(dh, 6)))
-    got, how = deck.match_picture(pic, {})
+    got, how = deck.match_picture(pic, store.all_records())
     assert how == "manifest-dhash(d=6)"
     assert got.doi == DOI and got.confirmed is False
 
@@ -219,13 +220,13 @@ def test_the_distance_asked_for_is_the_distance_used(tmp_path):
     pic, dh = _plain_picture(tmp_path)
 
     store.put(_library_record(_flip(dh, 7)))
-    got, how = deck.match_picture(pic, {}, fuzzy_distance=7)
+    got, how = deck.match_picture(pic, store.all_records(), fuzzy_distance=7)
     assert how == "manifest-dhash(d=7)"
     assert got.doi == DOI
 
     store.put(_library_record(_flip(dh, 3)))
-    assert deck.match_picture(pic, {}, fuzzy_distance=2) == (None, "no match")
-    got, how = deck.match_picture(pic, {}, fuzzy_distance=3)
+    assert deck.match_picture(pic, store.all_records(), fuzzy_distance=2) == (None, "no match")
+    got, how = deck.match_picture(pic, store.all_records(), fuzzy_distance=3)
     assert how == "manifest-dhash(d=3)"
 
 

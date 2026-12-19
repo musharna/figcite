@@ -273,7 +273,7 @@ def test_written_files_are_byte_identical_across_processes_and_hash_seeds(tmp_pa
     # The deck carries the embedded PNG byte for byte, and the manifest names it.
     assert runs["0"]["deck_members"]["ppt/media/image1.png"] == png
     assert runs["0"]["deck_csv"].splitlines()[1] == (
-        "1,1,Picture 1,embedded-metadata,True,10.1234/repro.1,Müller 2020,"
+        "1,1,Picture 1,manifest-sha256,True,10.1234/repro.1,Müller 2020,"
         f"Müller A (2020). Repro. J 1: 1.,,unknown,False,,pdf-crop,{png},"
         "2020-06-01T12:00:00-04:00"
     )

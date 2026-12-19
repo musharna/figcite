@@ -197,11 +197,8 @@ def test_deck_audit_reads_the_manifest_once_when_every_picture_matches_by_sha(
     assert len(manifest_reads) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="deck.audit re-reads manifest.jsonl once per picture that misses sha256 "
-    "(match_picture -> store.find_similar ignores the manifest it was handed)",
-)
+# Was a strict xfail until the fix landed: deck.audit re-reads manifest.jsonl once per picture that
+# misses sha256 (match_picture -> store.find_similar ignores the manifest it was handed)
 def test_deck_audit_reads_the_manifest_once_whatever_the_pictures_match_by(
     tmp_path, manifest_reads
 ):
@@ -229,11 +226,8 @@ def _pdf_with_images(tmp_path, blobs) -> Path:
     return p
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.audit re-reads manifest.jsonl once per image (a PDF re-encodes "
-    "every image, so every one misses sha256 and reaches store.find_similar)",
-)
+# Was a strict xfail until the fix landed: pdfdeck.audit re-reads manifest.jsonl once per image (a
+# PDF re-encodes every image, so every one misses sha256 and reaches store.find_similar)
 def test_pdf_audit_reads_the_manifest_once(tmp_path, manifest_reads):
     known = _png(2)
     store.put(Record(sha256="d" * 64, dhash=dhash_bytes(known), doi="10.1/known"))
