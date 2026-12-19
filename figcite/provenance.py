@@ -104,9 +104,22 @@ class Record:
         `json.loads` makes of an unpaired `\\ud835` escape and which UTF-8
         cannot encode: written raw, every UTF-8 write of the line raised.
         It is written as the same escape, which reads back as the same text.
+
+        A high surrogate directly followed by a low one, as two characters,
+        has no such form: escaped, `json.loads` joins the two escapes into the
+        one character they encode (`"\\ud83d\\ude00"` reads back as one emoji),
+        and raw, UTF-8 cannot hold them. No JSON reads back as that text, so
+        it raises ValueError rather than write a different record. `json.loads`
+        never makes such a pair, so text read from JSON never holds one.
         """
         self._check_types()
         text = json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
+        pair = _SPLIT_PAIR.search(text)
+        if pair:
+            raise ValueError(
+                f"Record holds the surrogates {pair.group()!a} as two characters, which "
+                "JSON reads back as the one character they encode: refusing to write it"
+            )
         return _LONE_SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
 
     def __post_init__(self) -> None:
@@ -206,6 +219,7 @@ class Record:
 
 
 _LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
+_SPLIT_PAIR = re.compile(r"[\ud800-\udbff][\udc00-\udfff]")
 
 # The characters XML 1.0 cannot hold, escaped or not: C0 controls but tab,
 # LF and CR; surrogates; U+FFFE and U+FFFF. The same set as `deck._NOT_XML`,
@@ -359,11 +373,12 @@ def embed(src: str | os.PathLike, dst: str | os.PathLike, rec: Record) -> Record
     (a mode the format cannot hold) left whatever was at `dst` -- the source
     itself, when `-o` names it -- as zero bytes.
 
-    A record whose fields no longer hold their types (assigned after it was
-    made) raises ValueError before either file is touched: `to_json` refuses
-    it, and a JPEG's sidecar is serialised only after the image is written.
+    A record `to_json` refuses (a field no longer of its type, text JSON
+    cannot read back as itself) raises ValueError before either file is
+    touched: a JPEG's sidecar is serialised only after the image is written,
+    so the record is serialised once here first.
     """
-    rec._check_types()
+    rec.to_json()  # raises before any file is touched; the sidecar re-serialises
     dst = str(dst)
     out = io.BytesIO()
     with Image.open(src) as im:

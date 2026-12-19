@@ -17,7 +17,9 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   unpaired `\ud835` escape in JSON figcite reads (CrossRef, Zotero, the web
   UI) became text no UTF-8 write accepts, so saving that record to the
   manifest or a sidecar raised `UnicodeEncodeError`. It is now written as the
-  same escape and reads back unchanged.
+  same escape and reads back unchanged. A high and a low surrogate side by
+  side as two characters, which no JSON reads back as two, is refused with
+  `ValueError` instead of being stored as the one character they encode.
 - **A record whose field was set to the wrong type is refused, not lost.**
   Code that assigned, say, `rec.year = "2020"` after making a record had it
   written to the manifest, a sidecar or a PNG, and then every read dropped it
