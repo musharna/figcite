@@ -284,14 +284,7 @@ def test_the_contact_address_is_the_one_in_figcite_mailto(tmp_path):
                 reason="store.py:15 FIGCITE_LIBRARY='' files tagged images into the current directory",
             ),
         ),
-        pytest.param(
-            "FIGCITE_CACHE",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="crossref.py:23 FIGCITE_CACHE='' puts the CrossRef cache in '.' and Zotero's in './zotero'",
-            ),
-        ),
+        pytest.param("FIGCITE_CACHE"),
         pytest.param(
             "FIGCITE_ZOTERO_CACHE",
             marks=pytest.mark.xfail(
@@ -374,22 +367,8 @@ def test_an_empty_config_path_does_not_block_credentials_from_the_environment(tm
 @pytest.mark.parametrize(
     "value",
     [
-        pytest.param(
-            "abc",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="crossref.py:39 a non-numeric FIGCITE_CROSSREF_MIN_INTERVAL crashes every command at import with a traceback that does not name it",
-            ),
-        ),
-        pytest.param(
-            "",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="crossref.py:39 an empty FIGCITE_CROSSREF_MIN_INTERVAL crashes every command, even --help, at import",
-            ),
-        ),
+        pytest.param("abc"),
+        pytest.param(""),
     ],
 )
 def test_a_bad_crossref_interval_is_reported_by_name_not_dumped(tmp_path, value):
