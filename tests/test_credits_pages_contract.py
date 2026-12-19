@@ -101,6 +101,7 @@ def _expected_calls(fit_calls, plan, width, bottom, color_of_note=(0.69, 0.25, 0
                     "fontname": "hebo",
                     "color": None,
                     "min_fontsize": 5.0,
+                    "rotate": 0,
                 }
             )
             continue
@@ -121,6 +122,7 @@ def _expected_calls(fit_calls, plan, width, bottom, color_of_note=(0.69, 0.25, 0
                 "fontname": "helv",
                 "color": color_of_note if kind == "note" else None,
                 "min_fontsize": 5.0,
+                "rotate": 0,
             }
         )
     return expected

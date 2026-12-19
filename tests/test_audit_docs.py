@@ -978,10 +978,6 @@ def test_a_pdf_gets_captions_credits_and_manifest_as_the_readme_shows(tmp_path, 
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="README: apply is idempotent; on a PDF a re-run stacks a second caption and a second credits page",
-)
 def test_reapplying_to_a_cited_pdf_does_not_stack(tmp_path, own_store, capsys):
     """README: "`apply` is idempotent -- re-running replaces its own captions
     and credits slide rather than stacking a second copy", and "`audit` and

@@ -36,6 +36,12 @@ CREDITS_BODY_PT = 9
 GRAY = (0.4, 0.4, 0.4)
 RED = (0.69, 0.25, 0.25)
 
+# A private key `apply` sets on what it adds: each content stream a caption
+# was drawn in, and each credits page. PDF readers ignore keys they do not
+# know, and a key names our own output exactly where text or a page title
+# would only guess at it (a user's own "Image credits" slide, say).
+MARK = "FigciteOwn"
+
 
 def iter_pdf_images(doc) -> Iterator[dict[str, Any]]:
     """Every raster image placed on a page, with its bytes and placement.
@@ -188,7 +194,12 @@ def apply(
     allow_unconfirmed: bool = False,
     min_inches: float = 1.0,
 ) -> dict:
-    """Stamp captions + a credits page onto an exported PDF."""
+    """Stamp captions + a credits page onto an exported PDF.
+
+    Idempotent, as `deck.apply` is: what an earlier run drew (see `MARK`) is
+    taken off first, so a cited PDF re-run gets one caption per figure and
+    one credits page, not a second of each.
+    """
     manifest = store.all_records()  # before the open; see `audit`
     doc = fitz.open(str(pdf_path))
     numbering: dict[tuple[bool, str], int] = {}
@@ -199,6 +210,7 @@ def apply(
     next_n = 1
 
     try:
+        _drop_own_output(doc)
         for im in iter_pdf_images(doc):
             page = doc[im["page"] - 1]
             r, _, _, decorative = _placement(im["rects"], min_inches)
@@ -266,6 +278,34 @@ def apply(
     }
 
 
+def _mark(doc, xref: int) -> None:
+    doc.xref_set_key(xref, MARK, "true")
+
+
+def _is_marked(doc, xref: int) -> bool:
+    return doc.xref_get_key(xref, MARK) == ("bool", "true")
+
+
+def _drop_own_output(doc) -> None:
+    """Take off the captions and credits pages an earlier `apply` added.
+
+    A caption is drawn in content streams of its own (`_caption` marks every
+    stream drawing it added, the graphics-state wrap around the page's own
+    content included), so unlinking those from /Contents leaves the page
+    drawing what it drew as exported. The credits pages are deleted, only
+    when there are any: asked to delete none, PyMuPDF prints "nothing to
+    delete" to stdout, into the CLI's output.
+    """
+    credits = [p.number for p in doc if _is_marked(doc, p.xref)]
+    if credits:
+        doc.delete_pages(credits)
+    for page in doc:
+        contents = page.get_contents()
+        keep = [x for x in contents if not _is_marked(doc, x)]
+        if len(keep) != len(contents):
+            doc.xref_set_key(page.xref, "Contents", "[" + " ".join(f"{x} 0 R" for x in keep) + "]")
+
+
 def _caption_text(n: int, rec: Record, allow_unconfirmed: bool) -> str:
     if rec.confirmed or allow_unconfirmed:
         t = f"[{n}] {rec.short_cite or rec.citation[:60]}"
@@ -298,6 +338,7 @@ def _fit_textbox(
     fontname: str = "helv",
     color=None,
     min_fontsize: float = 5.0,
+    rotate: int = 0,
 ) -> float:
     """insert_textbox that cannot fail silently.
 
@@ -315,12 +356,18 @@ def _fit_textbox(
     for one, and no font size removes a line break. A credit or caption is one
     paragraph; its breaks and runs of spaces are how it was copied, not
     layout.
+
+    `rotate` turns the text as `insert_textbox`'s does (a caption on a
+    /Rotate page). The space consumed is then not measured down the box's
+    height, and no caller of a turned box reads it.
     """
     text = " ".join(text.split())
     fontname, text = _font_for(page, text, fontname)
     fs = fontsize
     while fs >= min_fontsize:
-        rc = page.insert_textbox(rect, text, fontsize=fs, fontname=fontname, color=color)
+        rc = page.insert_textbox(
+            rect, text, fontsize=fs, fontname=fontname, color=color, rotate=rotate
+        )
         if rc >= 0:
             return rect.height - rc
         fs -= 0.5
@@ -391,8 +438,18 @@ def _caption(page, rect, text: str) -> None:
     page. An image can overhang it (a full-bleed photo), and PyMuPDF draws text
     off the page without a word, so a box taken from the image's own edges cut
     a caption short at the side, or left it below the page, unseen.
+
+    "Under" is as the page is shown. `rect` is in unrotated page space (as
+    PyMuPDF reports images) and `page.rect` is the page as shown, so on a
+    /Rotate page the image is turned into shown space, the box laid out
+    there, turned back to draw, and the text turned with the page. Laid out
+    in unrotated space, the caption ran sideways along the image's edge.
+
+    Every content stream the drawing adds is marked (`MARK`), so a later
+    `apply` can take the caption off again.
     """
     pr = page.rect
+    rect = fitz.Rect(rect) * page.rotation_matrix
     h = 2 * CAPTION_PT + 6  # room for two wrapped lines
     bottom = min(max(rect.y1, pr.y0), pr.y1)
     y0 = bottom + 1
@@ -400,11 +457,19 @@ def _caption(page, rect, text: str) -> None:
         y0 = max(bottom - h - 1, pr.y0)
     x0 = max(min(rect.x0, pr.x1 - 120), pr.x0)
     box = fitz.Rect(x0, y0, min(max(rect.x1, x0 + 120), pr.x1), y0 + h)
+    box = box * page.derotation_matrix
+    rot = page.rotation
+    before = set(page.get_contents())
     try:
-        _fit_textbox(page, box, text, CAPTION_PT, "helv", GRAY)
+        _fit_textbox(page, box, text, CAPTION_PT, "helv", GRAY, rotate=rot)
     except ValueError:
         # Never let a caption failure be invisible; shorten rather than drop it.
-        _fit_textbox(page, box, text[:60] + "...", CAPTION_PT, "helv", GRAY, min_fontsize=4.0)
+        _fit_textbox(
+            page, box, text[:60] + "...", CAPTION_PT, "helv", GRAY, min_fontsize=4.0, rotate=rot
+        )
+    for xref in page.get_contents():
+        if xref not in before:
+            _mark(page.parent, xref)
 
 
 def _credits_pages(doc, entries: list[str], missing_note: str) -> int:
@@ -420,6 +485,7 @@ def _credits_pages(doc, entries: list[str], missing_note: str) -> int:
     def new_page(n):
         nonlocal page, y, pages
         page = doc.new_page(width=last.width, height=last.height)
+        _mark(page.parent, page.xref)
         pages += 1
         title = "Image credits" + (f" (cont. {n})" if n > 1 else "")
         used = _fit_textbox(
