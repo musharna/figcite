@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`match.by_dhash` no longer reports a margin of 999.** A corpus
+  row whose perceptual hash had a different width from the query's (a
+  hand-edited `dhash`, or one from another hash size) counted as comparable,
+  and `hamming`'s "cannot compare" sentinel was ranked as its distance. When
+  it was the runner-up, the Match reported margin 999, wider than a 64-bit
+  hash can be. Such rows are now left out of the comparison.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit
