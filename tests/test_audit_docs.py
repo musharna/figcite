@@ -892,10 +892,6 @@ def test_the_manifest_flag_names_a_plain_stem(tmp_path, own_store, capsys):
     assert sorted(os.listdir(tmp_path / "out")) == ["credits.csv", "credits.json"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`apply --manifest` is documented as a 'path stem' but loses a dotted stem's last part: talk.cited -> talk.csv/.json",
-)
 def test_the_manifest_flag_keeps_a_dotted_stem_whole(tmp_path, own_store, capsys):
     """`--help`: "--manifest MANIFEST  path stem for the .csv/.json
     manifest". The stem `talk.cited` -- the name apply's own default gives --

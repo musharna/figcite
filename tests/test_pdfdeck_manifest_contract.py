@@ -206,6 +206,40 @@ def test_both_manifest_files_are_written_whole(tmp_path):
     assert (tmp_path / "credits.json").read_text(encoding="utf-8") == EXPECTED_JSON
 
 
+def test_a_dotted_stem_is_kept_whole_and_the_decks_own_suffix_is_swapped(tmp_path):
+    """`apply --manifest talk.cited` hands the stem through as given; cutting
+    any suffix wrote talk.csv / talk.json, over the user's own files. The
+    deck's path (apply's default) still has its `.pdf` swapped."""
+    (tmp_path / "talk.csv").write_text("sample,area\nA1,4.2\n", encoding="utf-8")
+
+    # Positive control: the default, the cited PDF's own path.
+    assert pdfdeck._write_manifest(tmp_path / "paper.cited.pdf", _rows()) == {
+        "csv": str(tmp_path / "paper.cited.csv"),
+        "json": str(tmp_path / "paper.cited.json"),
+    }
+
+    assert pdfdeck._write_manifest(tmp_path / "talk.cited", _rows()) == {
+        "csv": str(tmp_path / "talk.cited.csv"),
+        "json": str(tmp_path / "talk.cited.json"),
+    }
+    assert (tmp_path / "talk.csv").read_text(encoding="utf-8") == "sample,area\nA1,4.2\n"
+    # Either of the manifest's own two files names the pair, as the deck does.
+    for given in ("handout.csv", "handout.json"):
+        assert pdfdeck._write_manifest(tmp_path / given, _rows()) == {
+            "csv": str(tmp_path / "handout.csv"),
+            "json": str(tmp_path / "handout.json"),
+        }
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "handout.csv",
+        "handout.json",
+        "paper.cited.csv",
+        "paper.cited.json",
+        "talk.cited.csv",
+        "talk.cited.json",
+        "talk.csv",
+    ]
+
+
 def test_the_record_follows_the_row_fields_whatever_order_the_row_was_built_in(tmp_path):
     """The record is filtered out of the row and appended, so it is last in
     every JSON object. `apply` happens to build its rows with the record last

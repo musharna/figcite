@@ -537,11 +537,6 @@ def test_a_complete_environment_overrides_a_torn_credential_file(zconfig, monkey
     assert zotero.credentials() == ("env-key", "5", "group")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="cli.py:629 `zotero status` drops the NotConfigured reason (a 0640 file) and tells the user to set env vars instead",
-)
 def test_status_says_why_the_credential_file_was_refused(zconfig, capsys):
     """`configured()` turns every NotConfigured into False, so `status` cannot
     tell "you never configured it" from "your file is mode 640, run chmod".
