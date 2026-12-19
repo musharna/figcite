@@ -129,12 +129,6 @@ def _row(dh: str, doi: str) -> SimpleNamespace:
     return SimpleNamespace(doi=doi, pmcid="PMC1", label="Figure 1", dhash=dh)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="match.by_dhash: a runner-up row whose dhash cannot be compared scores "
-    "hamming's 999 sentinel, and the Match reports margin 999.0 (above the 64-bit maximum)",
-)
 def test_the_dhash_margin_never_exceeds_the_width_of_the_hash(tmp_path):
     query = _figure(tmp_path / "q.png", 3).read_bytes()
     dh = dhash_bytes(query)
