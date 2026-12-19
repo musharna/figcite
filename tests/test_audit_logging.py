@@ -335,10 +335,6 @@ def _raises(exc):
     return boom
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.main prints only str(e); an exception with no message prints a bare 'error: '",
-)
 def test_the_top_level_error_line_names_the_exception_type(monkeypatch, capsys):
     # Positive control: the message is printed, then the traceback hint. Only
     # the message is pinned, not the format around it: naming the type

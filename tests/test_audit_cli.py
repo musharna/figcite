@@ -244,12 +244,6 @@ def test_grab_refuses_a_rect_that_is_not_numbers_like_one_of_the_wrong_length(
 # ------------------------------------------------- whereis on a missing file
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="whereis on a path that does not exist prints the KeyError repr "
-    "`error: \"unrecognized ref 'nope.png'\"` instead of saying the image is "
-    "missing (cli.py:226 -> service.py:701-702)",
-)
 def test_whereis_names_a_missing_image_as_missing(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     _png(tmp_path / "fig.png")
