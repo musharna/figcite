@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import unicodedata
 from contextlib import contextmanager
@@ -55,12 +56,34 @@ API_VERSION = "3"
 TIMEOUT = 30
 PAGE = 100
 
+
+def _env_hours(name: str, default: float) -> float:
+    """The number of hours in environment variable `name`, or `default` when
+    it is unset or empty.
+
+    Read at import, by `clipboard`'s watcher as well as by `cli`'s commands,
+    and `float()`'s own message does not say which variable it was given, so a
+    value that is not a number is reported on stderr by the variable's name and
+    the default is used instead.
+    """
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        print(f"figcite: {name}={raw!r} is not a number of hours; using {default}", file=sys.stderr)
+        return default
+
+
 # A local library snapshot. Kept beside the CrossRef cache so `FIGCITE_CACHE`
-# relocates both together.
-CACHE_DIR = Path(os.environ.get("FIGCITE_ZOTERO_CACHE", _CROSSREF_CACHE.parent / "zotero"))
+# relocates both together. A variable set but empty is unset, as everywhere
+# else in figcite: read with `get(name, default)` it was `Path("")`, the
+# current directory.
+CACHE_DIR = Path(os.environ.get("FIGCITE_ZOTERO_CACHE") or _CROSSREF_CACHE.parent / "zotero")
 # Refresh the snapshot when it is older than this. A reference library changes
 # slowly; a stale hit is still a real hit, and `figcite zotero sync` forces it.
-DEFAULT_TTL_HOURS = float(os.environ.get("FIGCITE_ZOTERO_TTL_HOURS", "168"))
+DEFAULT_TTL_HOURS = _env_hours("FIGCITE_ZOTERO_TTL_HOURS", 168.0)
 
 
 class NotConfigured(RuntimeError):
@@ -92,7 +115,7 @@ class NoCredentials(NotConfigured):
 # world-readable copy of a live credential. This file is written 0600 instead,
 # and `credentials()` complains if the mode is ever loosened.
 CONFIG_FILE = Path(
-    os.environ.get("FIGCITE_ZOTERO_CONFIG", Path.home() / ".config" / "figcite" / "zotero.json")
+    os.environ.get("FIGCITE_ZOTERO_CONFIG") or Path.home() / ".config" / "figcite" / "zotero.json"
 )
 
 
@@ -166,17 +189,16 @@ def credentials() -> tuple[str, str, str]:
     file so background processes -- the clipboard watcher above all -- can
     resolve without inheriting anyone's exports.
     """
-    f_key, f_lib, f_typ = _from_file()
-    key = os.environ.get("FIGCITE_ZOTERO_API_KEY") or os.environ.get("ZOTERO_API_KEY") or f_key
-    lib = (
-        os.environ.get("FIGCITE_ZOTERO_LIBRARY_ID") or os.environ.get("ZOTERO_LIBRARY_ID") or f_lib
-    )
-    typ = (
-        os.environ.get("FIGCITE_ZOTERO_LIBRARY_TYPE")
-        or os.environ.get("ZOTERO_LIBRARY_TYPE")
-        or f_typ
-        or "user"
-    ).lower()
+    e_key = os.environ.get("FIGCITE_ZOTERO_API_KEY") or os.environ.get("ZOTERO_API_KEY")
+    e_lib = os.environ.get("FIGCITE_ZOTERO_LIBRARY_ID") or os.environ.get("ZOTERO_LIBRARY_ID")
+    e_typ = os.environ.get("FIGCITE_ZOTERO_LIBRARY_TYPE") or os.environ.get("ZOTERO_LIBRARY_TYPE")
+    # The file is read only for what the environment leaves out: when the
+    # environment names all three, a torn or unreadable file is not consulted,
+    # so it cannot block the one-run override it is the reason for.
+    f_key, f_lib, f_typ = (None, None, None) if e_key and e_lib and e_typ else _from_file()
+    key = e_key or f_key
+    lib = e_lib or f_lib
+    typ = (e_typ or f_typ or "user").lower()
     if not key or not lib:
         raise NoCredentials(
             "no Zotero credentials. Run `figcite zotero configure --api-key ... "
@@ -199,10 +221,13 @@ def configured() -> bool:
 # ------------------------------------------------------------------ matching
 
 _PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
+# A four-digit year, 1000-2099. Not 19xx/20xx only: a library holds works
+# printed before 1900, and their year is as much a year as any other.
+_YEAR = r"(?:1\d|20)\d{2}"
 _WS = re.compile(r"\s+")
 # Zotero's own attachment naming: "Harris et al. - 2020 - Array programming.pdf"
 _ZOTERO_FILENAME = re.compile(
-    r"^(?P<who>.{2,80}?)\s+-\s+(?P<year>(19|20)\d{2})\s+-\s+(?P<title>.+)\Z"
+    r"^(?P<who>.{2,80}?)\s+-\s+(?P<year>" + _YEAR + r")\s+-\s+(?P<title>.+)\Z"
 )
 
 
@@ -242,7 +267,11 @@ def normalize_title(s: str) -> str:
 # spaced dash itself ("Deep learning – a primer - Nature Methods"), and a lazy
 # head cut at the first one, dropping the subtitle with the site name and
 # offering "Deep learning" -- a different paper's exact title.
-_TAB_TAIL = re.compile(r"^(?P<head>.+)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})\Z")
+# `(?<!\s)`: the blanks before the separator are taken from where their run
+# starts. Without it, a run of blanks with no separator after it was re-scanned
+# from every head end inside it -- O(n^2) in the run. The cut is unchanged: the
+# head is stripped, and a head ending inside the run ends at the same separator.
+_TAB_TAIL = re.compile(r"^(?P<head>.+)(?<!\s)\s+[|–—\-·]\s+(?P<tail>[^|]{1,60})\Z")
 # Long enough for the real journal names -- "Proceedings of the National Academy
 # of Sciences" is seven words, and a five-word cap silently dropped it. The
 # exact-and-unique requirement is what keeps the bar high, not this number: a
@@ -330,6 +359,15 @@ def _get(path: str, key: str, **params) -> requests.Response:
             headers={"Zotero-API-Key": key, "Zotero-API-Version": API_VERSION},
             timeout=TIMEOUT,
         )
+    except requests.exceptions.InvalidHeader:
+        # requests refuses a header value before sending it and quotes the
+        # value it refused. The one header value here that can be refused is
+        # the API key, so its message is not passed on, nor chained: it would
+        # put a live key in stderr, watch.log and pending.json.
+        raise LookupUnavailable(
+            "Zotero request failed: the API key cannot be sent as an HTTP header "
+            "(it holds leading whitespace, a line break or a control character)"
+        ) from None
     except Exception as e:
         raise LookupUnavailable(f"Zotero request failed: {e}") from e
     if r.status_code == 403:
@@ -521,7 +559,8 @@ def library(max_age_hours: Optional[float] = None) -> list[dict[str, Any]]:
 
 
 def _year(item: dict) -> Optional[int]:
-    m = re.search(r"(19|20)\d{2}", item.get("date") or "")
+    # `(?<!\d)`: a year starts a run of digits ("20200115", "11/20/1998").
+    m = re.search(r"(?<!\d)" + _YEAR, item.get("date") or "")
     return int(m.group(0)) if m else None
 
 

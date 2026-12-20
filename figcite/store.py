@@ -9,10 +9,12 @@ from typing import Iterator, Optional
 
 from .provenance import Record, hamming
 
-DATA_DIR = Path(os.environ.get("FIGCITE_HOME", Path.home() / ".local" / "share" / "figcite"))
+# A variable set but empty is unset, as everywhere else in figcite: read with
+# `get(name, default)` it was `Path("")`, the current directory.
+DATA_DIR = Path(os.environ.get("FIGCITE_HOME") or Path.home() / ".local" / "share" / "figcite")
 MANIFEST = DATA_DIR / "manifest.jsonl"
 STAGING = DATA_DIR / "staging"
-LIBRARY = Path(os.environ.get("FIGCITE_LIBRARY", DATA_DIR / "library"))
+LIBRARY = Path(os.environ.get("FIGCITE_LIBRARY") or DATA_DIR / "library")
 
 
 def _ensure() -> None:

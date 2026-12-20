@@ -8,6 +8,37 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A Zotero API key that cannot be sent is no longer printed.** A key with
+  a trailing carriage return (`--api-key "$(cat key.txt)"` from a Windows
+  file) was refused by `requests` with a message that quoted it, and figcite
+  passed that message on to `figcite zotero configure`'s stderr, the
+  watcher's line in `watch.log` and `pending.json`. The error now says the
+  key cannot be sent as a header, without saying what it is.
+- **Environment credentials work beside a broken Zotero config file.**
+  Setting `FIGCITE_ZOTERO_API_KEY`, `FIGCITE_ZOTERO_LIBRARY_ID` and
+  `FIGCITE_ZOTERO_LIBRARY_TYPE` for one run still failed with "could not
+  read zotero.json" when that file was cut short; when the environment
+  names all three, the file is no longer read.
+- **Zotero items dated before 1900 keep their year.** An item dated 1859
+  had no year in its short cite or candidate, and a Zotero attachment
+  named "Darwin - 1859 - On the Origin of Species.pdf" was searched with
+  its author and year; years from 1000 on are now read.
+- **A long run of spaces in a browser tab title no longer stalls Zotero
+  matching.** Splitting the site name off a tab title took time quadratic
+  in a run of blanks with no separator after it.
+- **An empty `FIGCITE_HOME`, `FIGCITE_LIBRARY`, `FIGCITE_ZOTERO_CACHE` or
+  `FIGCITE_ZOTERO_CONFIG` means the default, not the current directory.** A
+  variable exported but empty was read as `Path("")`, which is `.`: with
+  `FIGCITE_HOME=""` the manifest, staging folder and library were written into
+  whatever folder the shell stood in, and with `FIGCITE_ZOTERO_CONFIG=""` the
+  current directory was read as the credential file, so complete credentials
+  from the environment were refused with `Is a directory: '.'`. Empty is now
+  unset, as it already was for the Zotero credential variables.
+- **A `FIGCITE_ZOTERO_TTL_HOURS` that is not a number is reported by name.**
+  `figcite zotero status` failed with `could not convert string to float`, and
+  nothing said which setting held the value. figcite now prints
+  `FIGCITE_ZOTERO_TTL_HOURS='…' is not a number of hours; using 168.0` on
+  stderr and carries on with the default; an empty value is the default.
 - **`figcite corpus build --limit N` reports every DOI.** On reaching the
   limit the build stopped, so the DOIs after that point got no outcome and
   the printed tally no longer added up to the DOI count it announced. Every
