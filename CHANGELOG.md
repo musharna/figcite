@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite bib --check` says when ghostcite cannot start.** A ghostcite on
+  PATH whose interpreter is gone (a pipx shim after a Python upgrade) crashed
+  the check with "No such file or directory" naming the ghostcite file that
+  is there. It is now an error that names ghostcite, says it could not be
+  started, and suggests `pipx reinstall ghostcite`; the .bib is still written.
 - **Stopping `figcite ui` with Ctrl-C closes its listening socket.** Ctrl-C
   is the only way the UI stops, and nothing closed the server when it did, so
   the socket stayed open until the collector found it and

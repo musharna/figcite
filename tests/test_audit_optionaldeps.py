@@ -380,13 +380,6 @@ def test_bib_check_without_ghostcite_fails_naming_it_and_still_writes_the_bib(
     assert out == "wrote refs.bib\n\nghostcite: 1 entr(ies), 1 with a DOI, 0 finding(s)\n"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bibtex.run_ghostcite: a ghostcite whose interpreter is gone (a pipx shim "
-    "after a Python upgrade) escapes as FileNotFoundError saying the existing "
-    "ghostcite file does not exist",
-    raises=Reproduced,
-)
 def test_a_ghostcite_that_cannot_start_is_an_error_naming_it(tmp_path, monkeypatch):
     """`run_ghostcite` answers every way the checker fails to give a verdict
     with a RuntimeError naming ghostcite (not on PATH; output not JSON). A
