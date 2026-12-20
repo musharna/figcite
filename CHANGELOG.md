@@ -8,6 +8,17 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite autostart install` and `start` work for a Windows user name
+  with an apostrophe.** The Startup folder's path was pasted into a
+  PowerShell single-quoted string without doubling its quotes, so for
+  `C:\Users\O'Brien` the start command did not parse and the watcher never
+  started. A typographic quote (`’`) did the same. Quotes are now doubled,
+  as PowerShell reads them.
+- **Re-running `figcite autostart install` no longer starts a second
+  watcher beside an orphaned one.** `install` checked only for a running
+  supervisor, so a watcher that had outlived its supervisor got a second
+  one started next to it. `start` already refused that case. `install` now
+  uses the same check.
 - **`figcite bib --check` says when ghostcite cannot start.** A ghostcite on
   PATH whose interpreter is gone (a pipx shim after a Python upgrade) crashed
   the check with "No such file or directory" naming the ghostcite file that
