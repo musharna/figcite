@@ -496,12 +496,7 @@ def test_cite_keys_stay_unique_and_brace_free_past_twenty_six_collisions():
 # ------------------------------------------------------- zotero: the year range
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="zotero._year matches (19|20)\\d{2} only, so an item dated 1899 has year "
-    "None and its short cite loses the year",
-)
+# Was a strict xfail until the fix landed: zotero._year matches (19|20)\d{2} only, so an item dated 1899 has year None
 def test_a_zotero_date_before_1900_is_still_a_year():
     # Positive controls: the forms Zotero's `date` field holds.
     assert zotero._year({"date": "2019-05-23"}) == 2019

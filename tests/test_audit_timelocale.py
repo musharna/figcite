@@ -374,12 +374,7 @@ def test_zotero_reads_the_year_out_of_every_common_date_form(date):
     assert zotero._short_cite(_zitem(date)) == "Darwin 2020"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="zotero._year only matches 19xx/20xx, so a work dated before 1900 has no "
-    "year in its short cite or candidate",
-)
+# Was a strict xfail until the fix landed: zotero._year only matches 19xx/20xx, so a work dated before 1900 has no year
 def test_a_zotero_item_dated_before_1900_keeps_its_year():
     with control():  # the same item a century later
         assert zotero._short_cite(_zitem("1959-11-24")) == "Darwin 1959"
@@ -390,12 +385,7 @@ def test_a_zotero_item_dated_before_1900_keeps_its_year():
     assert zotero._candidate(_zitem("1859-11-24"), "exact-title")["year"] == 1859
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Zotero's attachment name '<who> - <year> - <title>.pdf' is only cut for a "
-    "19xx/20xx year, so a pre-1900 paper's title is searched with its author and year",
-)
+# Was a strict xfail until the fix landed: Zotero's attachment name is only cut for a 19xx/20xx year
 def test_the_title_is_cut_from_a_zotero_file_name_of_a_pre_1900_paper():
     with control():  # the same paper a century later
         assert (

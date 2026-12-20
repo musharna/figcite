@@ -431,10 +431,8 @@ def test_a_credit_with_a_very_long_url_does_not_fail_the_whole_deck(tmp_path):
 # ------------------------------------------------------------------- zotero
 
 
-@known_bug(
-    "zotero._year only reads years matching (19|20)\\d{2}, so a library item dated "
-    "1866 gets year None and a short cite with no year"
-)
+# Was a strict xfail until the fix landed: zotero._year only reads years matching
+# (19|20)\d{2}, so a library item dated 1866 gets year None and a short cite with no year
 def test_a_zotero_item_dated_before_1900_keeps_its_year(monkeypatch):
     """Classics are in real libraries. CrossRef's `_year` reads any year; Zotero's does not."""
     items = [
@@ -469,10 +467,9 @@ def test_a_zotero_item_dated_before_1900_keeps_its_year(monkeypatch):
     bug_unless(got == [(1866, "Mendel 1866")], f"an 1866 item reads as {got}")
 
 
-@known_bug(
-    "zotero.title_from_pdf_name only splits '<creators> - <year> - <title>' for "
-    "years 1900-2099, so an 1866 attachment is searched by its whole file name"
-)
+# Was a strict xfail until the fix landed: zotero.title_from_pdf_name only splits
+# '<creators> - <year> - <title>' for years 1900-2099, so an 1866 attachment is searched by its
+# whole file name
 def test_a_zotero_attachment_name_from_before_1900_yields_its_title():
     # Positive control: the same shape with a year the pattern accepts.
     assert (
