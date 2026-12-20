@@ -566,10 +566,6 @@ def _filed_capture(char: str, candidates=CANDIDATES) -> str:
     return f"filed:{char * 64}"
 
 
-@known_bug(
-    "service.confirm(pick=-1) on a filed capture reads candidates[-1] and files the "
-    "LAST candidate as a confirmed citation instead of refusing the index"
-)
 def test_a_negative_pick_on_a_filed_capture_is_refused(works):
     """`/api/confirm` takes `pick` from the client and `figcite confirm --pick`
     takes any int. Python reads -1 as "the last one", so a typo'd or hostile
@@ -601,10 +597,6 @@ CAPTURE = {
 }
 
 
-@known_bug(
-    "service.confirm(pick=-1) on a staged capture reads candidates[-1] and files it "
-    "under the LAST candidate's DOI instead of refusing the index"
-)
 def test_a_negative_pick_on_a_staged_capture_is_refused(works, tmp_path, monkeypatch):
     staging = tmp_path / "staging"
     staging.mkdir()

@@ -1004,6 +1004,32 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   and kept on the page. A narrow image near the right edge gets its caption
   moved left, so the caption's left edge no longer lines up with the image's.
   Figures wholly on the page are captioned exactly as before.
+- **A candidate number of -1 is refused, not read as the last candidate.**
+  `figcite confirm` already refused `--pick -1`, but the web UI's Confirm
+  (and anything else calling figcite's confirm directly) took -1 as "the last
+  candidate" and filed the capture under a DOI nobody picked. It is now
+  answered with "no candidate -1".
+- **Two confirms of one filed capture no longer both succeed.** In
+  `figcite ui`, confirming a filed capture (`m0`, ...) from two tabs at once
+  told both that their citation was filed, and the manifest kept whichever
+  wrote last. The second is now refused as "no pending item", as it already
+  was for a capture still in staging.
+- **A confirm stopped after filing no longer leaves the capture pending.**
+  If clearing the staging folder failed after a capture was filed (a file
+  held open by the watcher or a virus scanner) or was cut short by Ctrl-C,
+  the capture stayed in `figcite pending`, and confirming it again filed a
+  second copy of the image. It now leaves the queue once it is filed. Its
+  leftover files stay in the staging folder, beside a `.filing.json`, until
+  removed by hand.
+- **Skip in `figcite ui` always moves a card to the back.** Skipping a card
+  that had been skipped before left it in front of cards skipped since, so
+  once every card had been skipped, Skip did nothing.
+- **Dismissed captures that record only a local time are listed in capture
+  order too.** The earlier fix sorted on the UTC time alone, so captures
+  with only the local time each line shows were still listed by content
+  hash. They now take their place by that time. The `dN` numbers of such
+  dismissals change once; run `figcite pending` before
+  `figcite dismiss --undo dN`.
 
 ### Packaging
 

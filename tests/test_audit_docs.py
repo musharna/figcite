@@ -576,10 +576,6 @@ def test_the_readme_resolve_lines_confirm_and_dismiss(own_store, crossref_api, c
     assert [r.dismissed for r in store.all_records().values()] == ["", "", ""]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="service.dismissed_items says 'newest capture last' but sorts by sha256, so d0/d1 follow the hash",
-)
 def test_dismissed_captures_are_listed_newest_capture_last(own_store):
     """`service.dismissed_items` docstring: "Captures resolved as not
     attributable, newest capture last." The `dN` that `--undo` takes is an
