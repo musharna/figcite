@@ -460,7 +460,7 @@ class _Box:
         self.fits_at = set(fits_at)
         self.tried: list[float] = []
 
-    def insert_textbox(self, rect, text, fontsize, fontname, color):
+    def insert_textbox(self, rect, text, fontsize, fontname, color, rotate=0):
         self.tried.append(fontsize)
         assert len(self.tried) < 20, f"no floor reached: tried {self.tried}"
         return 3.0 if fontsize in self.fits_at else -1.0

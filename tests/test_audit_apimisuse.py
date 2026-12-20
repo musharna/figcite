@@ -562,12 +562,6 @@ def _pdf_counts(path: Path) -> tuple[int, int, int]:
         doc.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="pdfdeck.apply run on its own output draws every caption again and appends "
-    "a second credits page; deck.apply (and the README) replace their own",
-)
 def test_pdf_apply_twice_does_not_stack_captions_or_credits(home, tmp_path):
     pdf = _pdf_with_image(tmp_path, _textured(tmp_path / "fig.png"))
     _register_pdf_image(pdf)

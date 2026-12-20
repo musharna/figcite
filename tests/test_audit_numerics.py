@@ -411,12 +411,6 @@ def _captioned_pdf(tmp_path: Path, img: Path, rotation: int):
     return image, cap
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="pdfdeck._caption: on a /Rotate 90 page the caption box is laid out in "
-    "unrotated coordinates, so it is drawn sideways along the image's side, not under it",
-)
 def test_a_pdf_caption_sits_under_the_image_on_a_rotated_page(tmp_path):
     img = _tagged(tmp_path)
 

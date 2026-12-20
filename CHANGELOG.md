@@ -8,6 +8,18 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite apply` on a PDF it already cited no longer stacks a second
+  copy.** The README says `apply` is idempotent, and on a `.pptx` it is, but
+  re-running it on a cited PDF drew every caption again over the first and
+  appended a second credits page. The captions and credits pages `apply`
+  adds to a PDF are now marked, and a re-run takes them off before drawing
+  new ones. A PDF cited by an earlier figcite carries no mark, so the first
+  re-run on it still stacks once.
+- **A PDF caption on a rotated page sits under the image, reading across.**
+  On a page with `/Rotate` (a landscape page exported as a turned portrait
+  one), the caption was laid out as if the page were not turned, so it was
+  drawn sideways along the image's side. It is now placed under the image
+  as the page is shown, and turned with the page.
 - **`figcite grab` answers a rect or dpi MuPDF cannot take with an error that
   names it** (issue #19). A finite `--rect` coordinate past the range of a C
   float (`0,0,1,1e300`, or `1e38` with `--frac`, which the page size scales)
