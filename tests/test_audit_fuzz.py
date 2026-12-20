@@ -869,11 +869,8 @@ def test_clean_browser_title_gives_back_the_searchable_title(title, suffix, unre
     assert clipboard.clean_browser_title(unread + title + suffix) == title
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="clean_browser_title keeps ' — Mozilla Firefox Private Browsing', which reaches CrossRef search",
-)
+# Was a strict xfail until the fix landed: clean_browser_title kept ' — Mozilla Firefox
+# Private Browsing', which reached CrossRef search
 def test_a_private_window_title_is_searched_without_the_browser_name(monkeypatch):
     asked = []
     monkeypatch.setattr(
