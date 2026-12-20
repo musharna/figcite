@@ -11,7 +11,7 @@ import io
 import json
 import os
 import threading
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
@@ -252,20 +252,25 @@ def _filing_note(png: Path) -> Path:
 
 
 def _filed_form(rec: Record) -> str:
-    """A record as JSON, less what `finalize` fills in (the output's hashes)."""
-    d = asdict(rec)
-    d.pop("sha256", None)
-    d.pop("dhash", None)
-    return json.dumps(d, sort_keys=True, ensure_ascii=False)
+    """A record as the manifest writes it, less what `finalize` fills in (the
+    output's hashes, blanked).
+
+    `Record.to_json`, not a `json.dumps` of its own: that is the one writer
+    that makes a record's text safe for UTF-8 (a lone surrogate escaped, a
+    split pair refused with ValueError), and a second writer without it
+    raised UnicodeEncodeError on the note, before anything was filed.
+    """
+    return replace(rec, sha256="", dhash="").to_json()
 
 
 def _was_filed(png: Path, records: dict[str, Record]) -> bool:
     """Whether `confirm` already filed this staged capture into the manifest."""
-    note = _filing_note(png)
+    # Compared as text: both sides are `to_json`, which is canonical, and
+    # parsing the note would turn an escaped lone surrogate back into a raw
+    # one that no record's form holds.
     try:
-        want = json.loads(note.read_text(encoding="utf-8"))
-        want = json.dumps(want, sort_keys=True, ensure_ascii=False)
-    except (OSError, ValueError, RecursionError):
+        want = _filing_note(png).read_text(encoding="utf-8")
+    except (OSError, ValueError):
         return False
     return any(r.confirmed and _filed_form(r) == want for r in records.values())
 

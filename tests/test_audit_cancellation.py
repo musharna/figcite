@@ -512,6 +512,79 @@ def test_a_confirm_that_started_before_another_was_interrupted_does_not_file_aga
     assert len(list(store.LIBRARY.glob("*.png"))) == 1
 
 
+def _stage_like(capture: Path, name: str) -> str:
+    """Another capture beside `staged_capture`, with its own pixels and pending file."""
+    png = capture.with_name(f"{name}.png")
+    Image.new("RGB", (40, 30), (len(name) * 7 % 256, 60, 200)).save(png)
+    png.with_name(f"{name}.pending.json").write_text(
+        json.dumps(
+            {
+                "png": str(png),
+                "capture": {"process": "acrord32", "title": name},
+                "inference": {"kind": "clipboard-from-pdf", "doi": None, "candidates": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return f"staged:{png.name}"
+
+
+def test_the_filing_note_holds_any_text_the_manifest_can(staged_capture, monkeypatch):
+    """`confirm` writes a note naming the record before it files it. The note
+    is written as the manifest writes a record: a lone surrogate in the text
+    (a browser's JS string can carry one) is escaped, where a `json.dumps` of
+    its own raised UnicodeEncodeError before anything was filed, and a split
+    pair is refused with the ValueError `store.put` gives, leaving no note.
+
+    The surrogate is in `note=`, which the image carries only inside the
+    record's own JSON; `embed`'s PNG text chunks for the citation and title
+    are a separate writer, not exercised here.
+    """
+
+    def confirm_interrupted(ref: str, note: str) -> tuple[Path, Record]:
+        """Confirm with the clean-up stopped, so the filing note stays to be read."""
+        with monkeypatch.context() as mp:
+            mp.setattr(service, "_clear_staged", lambda png, dest: _raise(KeyboardInterrupt))
+            with pytest.raises(KeyboardInterrupt):
+                service.confirm(ref, cite="Okafor 2020", note=note)
+        (rec,) = [r for r in store.all_records().values() if r.note == note]
+        return staged_capture.with_name(ref.split(":", 1)[1][:-4] + ".filing.json"), rec
+
+    # Positive control: ordinary (non-ASCII) text. The note names the record as
+    # filed, field for field, its text raw; only the two hashes `finalize`
+    # fills in are left out of it (blank, or absent), and it keeps the filed
+    # capture out of the queue.
+    plain = _stage_like(staged_capture, "clip-20261215-101113-AB12CD35")
+    note, rec = confirm_interrupted(plain, "Müller's figure 2")
+    assert "Müller's figure 2" in note.read_text(encoding="utf-8")
+    hashes = ("sha256", "dhash")
+    written = json.loads(note.read_text(encoding="utf-8"))
+    assert all(written.get(k, "") == "" for k in hashes), written
+    assert {k: v for k, v in written.items() if k not in hashes} == {
+        k: v for k, v in json.loads(rec.to_json()).items() if k not in hashes
+    }
+    assert plain not in [i.ref for i in service.pending_items()]
+
+    # A lone surrogate: filed, escaped in the note, and out of the queue too,
+    # so a retry is refused rather than filed a second time.
+    lone = _stage_like(staged_capture, "clip-20261215-101114-AB12CD36")
+    note, rec = confirm_interrupted(lone, "figure \ud835 2")
+    assert "figure \\ud835 2" in note.read_text(encoding="utf-8")
+    assert lone not in [i.ref for i in service.pending_items()]
+    with pytest.raises(KeyError, match="no pending item"):
+        service.confirm(lone, cite="Okafor 2020", note="figure \ud835 2")
+    assert len([r for r in store.all_records().values() if r.confirmed]) == 2
+
+    # A split pair has no JSON form that reads back as itself: refused before
+    # filing, no note left behind for it, and the capture still pending.
+    split = _stage_like(staged_capture, "clip-20261215-101115-AB12CD37")
+    with pytest.raises(ValueError, match="as two characters"):
+        service.confirm(split, cite="Okafor 2020", note="figure \ud83d\ude00 2")
+    assert not staged_capture.with_name("clip-20261215-101115-AB12CD37.filing.json").exists()
+    assert split in [i.ref for i in service.pending_items()]
+    assert len([r for r in store.all_records().values() if r.confirmed]) == 2
+
+
 def _raise(exc):
     raise exc
 
