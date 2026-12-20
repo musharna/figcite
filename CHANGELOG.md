@@ -8,6 +8,15 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite whereis` on an image that is not there says so.** A path to a
+  missing file was reported as `error: "unrecognized ref 'fig.png'"`, as if
+  the name were bad syntax; it now reads `error: no such file: fig.png`. The
+  web UI's Where is tab still answers such a path with the same 400.
+- **The top-level `error:` line prints the message, never a repr, and never
+  nothing.** An error that reached figcite's last-resort handler as a
+  KeyError printed its message in quotes, and one raised with no message at
+  all (a `MemoryError` decoding a huge image) printed a bare `error: `. The
+  quotes are gone, and an empty message is replaced by the error's type.
 - **`figcite autostart install` and `start` work for a Windows user name
   with an apostrophe.** The Startup folder's path was pasted into a
   PowerShell single-quoted string without doubling its quotes, so for

@@ -654,11 +654,6 @@ def test_main_keeps_the_traceback_one_variable_away(iso, tmp_path, capsys, monke
     assert _run(capsys, "pending")[0] == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.main prints str(KeyError), so `figcite whereis <missing file>` shows "
-    "the message wrapped in repr quotes: error: \"unrecognized ref '...'\"",
-)
 def test_a_keyerror_reaching_main_prints_its_message_not_its_repr(
     iso, tmp_path, capsys, monkeypatch
 ):

@@ -545,13 +545,6 @@ def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
 # ---------------------------------------------------- an image that is not there
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.cmd_whereis/service.whereis: a path that does not exist is "
-    "reported as `error: \"unrecognized ref 'x.png'\"` (a KeyError repr), never "
-    "as a missing file",
-    raises=Reproduced,
-)
 def test_whereis_on_an_image_that_does_not_exist_says_so(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
 
