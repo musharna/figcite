@@ -470,10 +470,6 @@ def test_xmp_packet_golden():
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="provenance._xmp_packet writes C0 controls raw, so a pasted citation makes the XMP not XML",
-)
 def test_xmp_packet_with_a_pasted_line_break_is_still_xml():
     """Office copies a soft line break as a vertical tab (U+000B), which XML
     1.0 cannot hold escaped or not. `deck._xml_text` already reads such

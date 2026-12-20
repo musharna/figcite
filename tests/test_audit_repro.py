@@ -480,11 +480,15 @@ def test_deck_apply_content_is_identical_at_two_different_times(tmp_path, monkey
     assert z1.read("ppt/slides/slide1.xml") != z3.read("ppt/slides/slide1.xml")
 
 
-# MuPDF writes the trailer's second /ID element as hex (`<...>`) or as a
-# literal string (`(...)`), whichever is shorter for the random bytes it drew:
-# about one save in fifty comes out literal, a byte shorter. Both forms are
-# matched, or the comparison below fails at random.
-_TRAILER_ID = re.compile(rb"/ID\[(<[0-9A-Fa-f]*>)(<[0-9A-Fa-f]*>|\((?:\\.|[^\\)])*\))\]")
+# MuPDF writes EACH /ID element as hex (`<...>`) or as a literal string
+# (`(...)`), whichever is shorter for its bytes: about one in fifty comes out
+# literal, a byte shorter. The second element is drawn fresh on every save;
+# the first is kept from the input, whose own save drew it the same way, so
+# either can be literal. MuPDF's draws repeat within a process, so which save
+# meets a literal one depends on how many saves ran before it: matching only a
+# hex first element failed in some full-suite orders and passed alone.
+_PDF_STRING = rb"<[0-9A-Fa-f]*>|\((?:\\.|[^\\)])*\)"
+_TRAILER_ID = re.compile(rb"/ID\[(" + _PDF_STRING + rb")(?:" + _PDF_STRING + rb")\]", re.DOTALL)
 
 
 def _split_trailer(pdf: bytes) -> tuple[bytes, bytes]:
@@ -522,6 +526,20 @@ def test_the_trailer_split_reads_both_id_forms():
     )
     other_first = hexed.replace(b"<6EC3B73F", b"<00C3B73F")
     assert _split_trailer(other_first) != _split_trailer(hexed)
+
+    # A literal FIRST element, as MuPDF wrote it into an input PDF (seen in a
+    # full-suite run): it is kept, only the second element is blanked, and a
+    # different literal first element still compares unequal.
+    first_literal = (
+        b"x\ntrailer\n<</Size 16/Root 1 0 R/ID[(\\021U\\)&WgI7%lM\\302\\213\\302\\225H)"
+        b"<15D32786D3156C3FA965B12ADDD24EAE>]>>\nstartxref\n61843\n%%EOF\n"
+    )
+    assert _split_trailer(first_literal) == (
+        b"x",
+        b"\ntrailer\n<</Size 16/Root 1 0 R/ID[(\\021U\\)&WgI7%lM\\302\\213\\302\\225H)]>>"
+        b"\nstartxref\n61843\n%%EOF\n",
+    )
+    assert _split_trailer(first_literal.replace(b"WgI7", b"WgI8")) != _split_trailer(first_literal)
 
 
 def test_pdfdeck_apply_differs_only_in_the_trailer_id(tmp_path):

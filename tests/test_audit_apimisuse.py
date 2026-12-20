@@ -205,12 +205,6 @@ def test_put_refuses_a_record_with_no_sha_and_a_second_put_wins(home):
     assert (got.citation, got.confirmed) == ("second", True)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="store.put writes a Record whose fields were set to the wrong type after "
-    "construction; iter_records then drops that line and the record is lost silently",
-)
 def test_put_of_a_record_mutated_to_a_wrong_type_is_refused_or_kept(home):
     sha = "cd" * 32
     good = Record(sha256="ef" * 32, citation="kept", year=2020)
@@ -234,12 +228,6 @@ def test_put_of_a_record_mutated_to_a_wrong_type_is_refused_or_kept(home):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="provenance.embed writes a PNG chunk and sidecar from a Record mutated to a "
-    "wrong type; read_embedded and read_sidecar then return None for that file",
-)
 def test_embed_of_a_record_mutated_to_a_wrong_type_is_refused_or_readable(tmp_path):
     src = _textured(tmp_path / "src.png")
     ok = provenance.embed(
