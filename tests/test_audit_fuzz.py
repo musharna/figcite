@@ -678,11 +678,6 @@ def test_s3_prefix_picks_the_newest_numbered_version(monkeypatch, versions, nois
     assert pmc.s3_prefix("PMC7") is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="s3_prefix tests a version with str.isdigit(), which passes '²' that int() rejects",
-)
 def test_s3_prefix_skips_a_version_that_is_a_digit_but_not_a_number(monkeypatch):
     monkeypatch.setattr(pmc, "_get", lambda url, **kw: _listing("PMC1.1/", "PMC1.2/"))
     assert pmc.s3_prefix("PMC1") == "PMC1.2/"

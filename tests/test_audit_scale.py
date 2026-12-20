@@ -435,10 +435,6 @@ def _s3_listing(keys, token=None):
     ).encode()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pmc.image_urls reads only the first S3 ListObjectsV2 page (1,000 keys) and ignores IsTruncated, so figures listed after it are never indexed",
-)
 def test_figure_urls_are_read_past_the_first_thousand_keys(monkeypatch):
     def serve(pages):
         asked: list[str] = []
