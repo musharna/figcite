@@ -79,6 +79,7 @@ def _call(rect, text, min_fontsize=5.0):
         "fontname": "helv",
         "color": (0.4, 0.4, 0.4),
         "min_fontsize": min_fontsize,
+        "rotate": 0,
     }
 
 

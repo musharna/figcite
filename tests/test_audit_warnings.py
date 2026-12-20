@@ -411,11 +411,8 @@ class _ShortWait(subprocess.Popen):
         return super().wait(timeout=None if timeout is None else min(timeout, 2.0))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="clipboard._stop terminates a watcher that ignores stdin EOF but never reaps it",
-)
+# Was a strict xfail until the fix landed: clipboard._stop terminated a watcher that ignored
+# stdin EOF but never reaped it
 def test_stop_reaps_a_watcher_it_had_to_terminate():
     """clipboard._stop (figcite/clipboard.py:544-563).
 
@@ -449,11 +446,6 @@ def test_stop_reaps_a_watcher_it_had_to_terminate():
 # ------------------------------------------------------------ the local web UI
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="web.serve never closes its listening socket when Ctrl-C ends serve_forever",
-)
 def test_ui_closes_its_socket_on_ctrl_c(monkeypatch, capsys):
     """`figcite ui` -> web.serve (figcite/web.py:406-438).
 

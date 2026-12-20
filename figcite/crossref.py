@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import sys
 import threading
 import time
 from pathlib import Path
@@ -22,7 +23,9 @@ import requests
 
 from .provenance import Record, now_stamps
 
-CACHE = Path(os.environ.get("FIGCITE_CACHE", Path.home() / ".cache" / "figcite" / "crossref"))
+# A variable set but empty is unset, as everywhere else in figcite: read with
+# `get(name, default)` it was `Path("")`, the current directory.
+CACHE = Path(os.environ.get("FIGCITE_CACHE") or Path.home() / ".cache" / "figcite" / "crossref")
 MAILTO = os.environ.get("FIGCITE_MAILTO", "advertisingemailhaha@gmail.com")
 UA = f"figcite/0.1 (https://github.com/; mailto:{MAILTO})"
 TIMEOUT = 25
@@ -36,9 +39,30 @@ class LookupUnavailable(RuntimeError):
     """
 
 
+def _env_seconds(name: str, default: float) -> float:
+    """The number of seconds in environment variable `name`, or `default`
+    when it is unset or empty.
+
+    Read at import, and `cli` imports this module before `main` can present
+    an error, so a value that is not a number cannot raise: it is reported on
+    stderr by the variable's name and the default is used instead.
+    """
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        print(
+            f"figcite: {name}={raw!r} is not a number of seconds; using {default}",
+            file=sys.stderr,
+        )
+        return default
+
+
 # CrossRef advertises x-rate-limit-limit=1 per 1s. A tight loop over a reading
 # list blows straight through it and every 429 would read as "no DOI".
-_MIN_INTERVAL = float(os.environ.get("FIGCITE_CROSSREF_MIN_INTERVAL", "1.05"))
+_MIN_INTERVAL = _env_seconds("FIGCITE_CROSSREF_MIN_INTERVAL", 1.05)
 _last_call = 0.0
 # `figcite ui` runs lookups on a ThreadingHTTPServer's threads, with no lock
 # of its own around them (web.py, round-4 I1). Reading `_last_call`, waiting
@@ -168,6 +192,21 @@ def _is_work_for(cached: Any, doi: str) -> bool:
     return isinstance(cached, dict) and str(cached.get("DOI", "")).lower() == doi.lower()
 
 
+# A lone surrogate: `json.loads` returns one for an unpaired `\ud835` escape,
+# and UTF-8 has no encoding for it.
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _json_utf8(work: dict[str, Any]) -> str:
+    """`work` as JSON text UTF-8 can hold: its text as it is, but each lone
+    surrogate written back as the `\\uXXXX` escape it was read from. Outside
+    strings `json.dumps` writes ASCII only, so every one is inside a string,
+    where the escape is the same character. Written raw, it raised
+    UnicodeEncodeError and left an empty cache file."""
+    text = json.dumps(work, ensure_ascii=False)
+    return _SURROGATE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
 def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     """The CrossRef work for `doi`, or None when CrossRef has none.
 
@@ -207,7 +246,7 @@ def fetch_work(doi: str, *, use_cache: bool = True) -> Optional[dict[str, Any]]:
     except Exception as e:
         raise RuntimeError(f"CrossRef's reply for {doi} is not a work: {e}") from e
     CACHE.mkdir(parents=True, exist_ok=True)
-    cf.write_text(json.dumps(msg, ensure_ascii=False), encoding="utf-8")
+    cf.write_text(_json_utf8(msg), encoding="utf-8")
     return msg
 
 
@@ -251,6 +290,18 @@ def _year(msg: dict) -> Optional[int]:
         except Exception:
             continue
     return None
+
+
+# An element tag: CrossRef serves titles as JATS/HTML markup, with face
+# elements inline (`<i>`, `<sub>`, `<scp>`, `<jats:italic>`, `<mml:math>`).
+# A `<` that does not open a name (`p < 0.05`) is text and is left alone.
+_MARKUP_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9:._-]*(?:\s[^<>]*)?/?>")
+
+
+def _title(msg: dict) -> str:
+    """The work's title as text, with CrossRef's inline markup read out of it:
+    copied as served, a slide credit said `Role of <i>E. coli</i>`."""
+    return _MARKUP_TAG.sub("", (msg.get("title") or [""])[0])
 
 
 def _authors(msg: dict) -> list[str]:
@@ -360,7 +411,7 @@ def format_citation(msg: dict) -> tuple[str, str]:
     else:
         who = f"{auth[0]} et al."
         short_who = f"{auth[0].split(',')[0]} et al."
-    title = (msg.get("title") or [""])[0]
+    title = _title(msg)
     cont = (msg.get("container-title") or [""])[0]
     vol = msg.get("volume")
     pages = msg.get("page")
@@ -414,7 +465,7 @@ def record_from_doi(
         short_cite=short,
         authors=_authors(msg),
         year=_year(msg),
-        title=(msg.get("title") or [""])[0],
+        title=_title(msg),
         container=(msg.get("container-title") or [""])[0],
         license_url=lic,
         reuse=reuse,

@@ -866,7 +866,7 @@ def test_audit_reports_coverage_and_changes_nothing(tmp_path, own_store, capsys)
         f"{src}: 4 picture(s), 1 with provenance, 0 unconfirmed, 2 substantive but unsourced"
     )
     assert out.splitlines()[1:] == [
-        f"  slide   1  {'Picture 1':28} ok  Author0 2020 [embedded-metadata]",
+        f"  slide   1  {'Picture 1':28} ok  Author0 2020 [manifest-sha256]",
         f"  slide   2  {'Picture 1':28} NO SOURCE    [no match]",
         f"  slide   3  {'Picture 1':28} NO SOURCE    [no match]",
         f"  slide   4  {'Picture 1':28} NO SOURCE   decorative [no match]",
@@ -892,10 +892,6 @@ def test_the_manifest_flag_names_a_plain_stem(tmp_path, own_store, capsys):
     assert sorted(os.listdir(tmp_path / "out")) == ["credits.csv", "credits.json"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`apply --manifest` is documented as a 'path stem' but loses a dotted stem's last part: talk.cited -> talk.csv/.json",
-)
 def test_the_manifest_flag_keeps_a_dotted_stem_whole(tmp_path, own_store, capsys):
     """`--help`: "--manifest MANIFEST  path stem for the .csv/.json
     manifest". The stem `talk.cited` -- the name apply's own default gives --
@@ -978,10 +974,6 @@ def test_a_pdf_gets_captions_credits_and_manifest_as_the_readme_shows(tmp_path, 
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="README: apply is idempotent; on a PDF a re-run stacks a second caption and a second credits page",
-)
 def test_reapplying_to_a_cited_pdf_does_not_stack(tmp_path, own_store, capsys):
     """README: "`apply` is idempotent -- re-running replaces its own captions
     and credits slide rather than stacking a second copy", and "`audit` and

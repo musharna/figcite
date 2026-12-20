@@ -56,7 +56,7 @@ def test_audit_counts_a_linked_picture_as_unsourced(tmp_path, monkeypatch):
     report = deck.audit(src)
 
     rows = [(r["shape"], r["matched_by"], r["record"] is None) for r in report["rows"]]
-    assert rows[0][1:] == ("embedded-metadata", False)  # positive control
+    assert rows[0][1:] == ("manifest-sha256", False)  # positive control
     assert rows[1][0] == "linked"
     assert rows[1][1].startswith("unreadable image (") and rows[1][2]
     assert (report["pictures"], report["tagged"], report["untagged_substantive"]) == (2, 1, 1)

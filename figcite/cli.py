@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import subprocess
@@ -12,7 +13,7 @@ from typing import Any, Optional, TypeVar
 from . import store
 from ._actions import finalize as _finalize_no_print
 from ._actions import record_for as _record_for
-from .crossref import record_from_doi, search_bibliographic
+from .crossref import normalize_doi, record_from_doi, search_bibliographic
 from .provenance import Record, now_stamps
 
 
@@ -600,6 +601,9 @@ def cmd_register(a) -> int:
             captured_utc=u,
             captured_local=loc,
             confirmed=True,
+            # Your own figure can still be redrawn from someone else's: the
+            # credit was dropped here, so the slide never said so.
+            adapted_from=normalize_doi(a.adapted_from) if a.adapted_from else None,
             note=a.note or "",
         )
     else:
@@ -674,7 +678,12 @@ def cmd_zotero_configure(a) -> int:
 def cmd_zotero_status(a) -> int:
     from . import zotero
 
-    if not zotero.configured():
+    # credentials(), not configured(): the bool cannot tell "nothing was ever
+    # set" from "your file is mode 644, run chmod 600", and this screen is
+    # where a user finds out which.
+    try:
+        _key, lib, typ = zotero.credentials()
+    except zotero.NoCredentials:
         print("Zotero: NOT CONFIGURED")
         print(
             "  set FIGCITE_ZOTERO_API_KEY, FIGCITE_ZOTERO_LIBRARY_ID and\n"
@@ -682,7 +691,10 @@ def cmd_zotero_status(a) -> int:
             "resolution"
         )
         return 1
-    _key, lib, typ = zotero.credentials()
+    except zotero.NotConfigured as e:
+        print("Zotero: NOT CONFIGURED")
+        print(f"  {e}")
+        return 1
     print(f"Zotero: configured  -> {typ}s/{lib}")
     try:
         items = zotero.library()
@@ -728,8 +740,15 @@ def _records_for_bib(source: Optional[str]):
     if p.suffix.lower() == ".json":
         # The .json half of an apply manifest: authoritative about what actually
         # went into that deck, including images later removed from the store.
-        data = json.loads(p.read_text(encoding="utf-8"))
-        return [Record.from_dict(r["record"]) for r in data if r.get("record")]
+        # Named in the error: a bare "Expecting value: line 1 column 1" said
+        # nothing of which file, or that it was read as an apply manifest.
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(data, list) or not all(isinstance(r, dict) for r in data):
+                raise ValueError("expected the JSON list of rows `figcite apply` writes")
+            return [Record.from_dict(r["record"]) for r in data if r.get("record")]
+        except ValueError as e:
+            raise ValueError(f"could not read {p} as an apply manifest: {e}") from e
     if _is_pdf(p):
         from .pdfdeck import audit as pdf_audit
 
@@ -1088,7 +1107,11 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="?",
         help="a .pptx, a .pdf, an apply-manifest .json, or omit for the whole store",
     )
-    b.add_argument("-o", "--out", help="write here (default: <source>.bib)")
+    b.add_argument(
+        "-o",
+        "--out",
+        help="write here (default: <source>.bib; stdout for a .json manifest or the whole store)",
+    )
     b.add_argument(
         "--include-unconfirmed",
         action="store_true",
@@ -1138,6 +1161,24 @@ def build_parser() -> argparse.ArgumentParser:
 TRACEBACK_ENV = "FIGCITE_TRACEBACK"
 
 
+def _error_text(e: BaseException) -> str:
+    """The words `main` prints after "error: " for an exception it caught.
+
+    `str(e)` is not the message for every exception. KeyError's `__str__` is
+    the repr of its argument, so `figcite whereis staged:x` printed
+    `error: "no staged capture 'staged:x'"`, quotes and all; the commands
+    that catch KeyError themselves print `e.args[0]` for that reason. And an
+    exception raised with no message at all -- `MemoryError()` out of a
+    decoder -- left a bare "error: " that names nothing. The type is added
+    only then: a message that says what failed stays exactly as raised.
+    """
+    if isinstance(e, KeyError) and len(e.args) == 1:
+        text = str(e.args[0])
+    else:
+        text = str(e)
+    return text or type(e).__name__
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """Run a command, and make sure nothing reaches the terminal as a crash.
 
@@ -1164,11 +1205,18 @@ def main(argv: Optional[list[str]] = None) -> int:
     FigciteUserError base class instead of per-command handlers -- is the
     bigger fix and is not this one.
     """
+    # A report is not worth a crash over one character the terminal's code
+    # page lacks: `apply` printed U+26A0 to a cp1252 stdout (Windows, output
+    # redirected) and exited 1 after the deck was already written. Only a
+    # stream left at the default strict handling is changed.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
+            stream.reconfigure(errors="backslashreplace")
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
     except Exception as e:  # NOT BaseException: Ctrl-C is not an error
-        print(f"error: {e}", file=sys.stderr)
+        print(f"error: {_error_text(e)}", file=sys.stderr)
         if os.environ.get(TRACEBACK_ENV):
             traceback.print_exc()
         else:

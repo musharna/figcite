@@ -205,12 +205,6 @@ def test_put_refuses_a_record_with_no_sha_and_a_second_put_wins(home):
     assert (got.citation, got.confirmed) == ("second", True)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="store.put writes a Record whose fields were set to the wrong type after "
-    "construction; iter_records then drops that line and the record is lost silently",
-)
 def test_put_of_a_record_mutated_to_a_wrong_type_is_refused_or_kept(home):
     sha = "cd" * 32
     good = Record(sha256="ef" * 32, citation="kept", year=2020)
@@ -234,12 +228,6 @@ def test_put_of_a_record_mutated_to_a_wrong_type_is_refused_or_kept(home):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="provenance.embed writes a PNG chunk and sidecar from a Record mutated to a "
-    "wrong type; read_embedded and read_sidecar then return None for that file",
-)
 def test_embed_of_a_record_mutated_to_a_wrong_type_is_refused_or_readable(tmp_path):
     src = _textured(tmp_path / "src.png")
     ok = provenance.embed(
@@ -574,12 +562,6 @@ def _pdf_counts(path: Path) -> tuple[int, int, int]:
         doc.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="pdfdeck.apply run on its own output draws every caption again and appends "
-    "a second credits page; deck.apply (and the README) replace their own",
-)
 def test_pdf_apply_twice_does_not_stack_captions_or_credits(home, tmp_path):
     pdf = _pdf_with_image(tmp_path, _textured(tmp_path / "fig.png"))
     _register_pdf_image(pdf)
@@ -606,12 +588,8 @@ def _near_record(blob: bytes) -> Record:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="deck.match_picture reads the caller's manifest for the sha256 pass but "
-    "store.find_similar (the global store) for the dhash pass",
-)
+# Was a strict xfail until the fix landed: deck.match_picture reads the caller's manifest for the
+# sha256 pass but store.find_similar (the global store) for the dhash pass
 def test_match_picture_uses_only_the_manifest_it_was_given(home, tmp_path):
     from pptx import Presentation
 
@@ -629,12 +607,8 @@ def test_match_picture_uses_only_the_manifest_it_was_given(home, tmp_path):
     assert (rec, how) == (None, "no match")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="pdfdeck.match_image reads the caller's manifest for the sha256 pass but "
-    "store.find_similar (the global store) for the dhash pass",
-)
+# Was a strict xfail until the fix landed: pdfdeck.match_image reads the caller's manifest for the
+# sha256 pass but store.find_similar (the global store) for the dhash pass
 def test_match_image_uses_only_the_manifest_it_was_given(home, tmp_path):
     blob = _textured(tmp_path / "fig.png").read_bytes()
     near = _near_record(blob)

@@ -73,7 +73,7 @@ def test_text_is_still_tried_at_exactly_the_minimum_font_size():
     try:
         tried = []
 
-        def fake_insert(rect, text, fontsize=None, fontname=None, color=None):
+        def fake_insert(rect, text, fontsize=None, fontname=None, color=None, rotate=0):
             tried.append(fontsize)
             return 0.0 if fontsize == 8.0 else -1.0  # fits ONLY at the floor
 
@@ -130,7 +130,7 @@ def test_text_that_fits_exactly_is_accepted():
     try:
         calls = []
 
-        def fake_insert(rect, text, fontsize=None, fontname=None, color=None):
+        def fake_insert(rect, text, fontsize=None, fontname=None, color=None, rotate=0):
             calls.append(fontsize)
             return 0.0  # fits exactly, nothing left over
 
@@ -152,7 +152,7 @@ def test_a_negative_return_steps_the_font_down_rather_than_vanishing():
     try:
         calls = []
 
-        def fake_insert(rect, text, fontsize=None, fontname=None, color=None):
+        def fake_insert(rect, text, fontsize=None, fontname=None, color=None, rotate=0):
             calls.append(fontsize)
             return 1.0 if len(calls) > 2 else -1.0
 

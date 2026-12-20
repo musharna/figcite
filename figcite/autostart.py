@@ -177,6 +177,32 @@ def vbs_quote(s: str) -> str:
     return '"' + s.replace('"', '""') + '"'
 
 
+# What PowerShell reads as a single quote: the apostrophe and the four
+# typographic quotes. Inside a single-quoted literal one of them doubled is
+# that character; alone, it ends the literal.
+_PS_QUOTES = re.compile("['\u2018\u2019\u201a\u201b]")
+
+
+def _ps_literal(s: str) -> str:
+    """Render a Python string as a PowerShell single-quoted string literal.
+
+    The Startup folder lives under the user's profile, and an apostrophe is
+    legal in a Windows user name. Pasted between single quotes as-is, the
+    quote in `C:\\Users\\O'Brien\\...` ended the literal early: PowerShell
+    rejected the line, so the watcher never started -- or, with a crafted
+    name, ran the rest of the path as PowerShell.
+    """
+    return "'" + _PS_QUOTES.sub(lambda m: m.group() * 2, s) + "'"
+
+
+def _start_command(vbs_win: str) -> str:
+    """The PowerShell line that starts the launcher at `vbs_win`, hidden."""
+    return (
+        f"Start-Process wscript.exe -ArgumentList {_ps_literal(vbs_quote(vbs_win))} "
+        "-WindowStyle Hidden; Write-Output STARTED"
+    )
+
+
 def vbs_source(hours: float = DEFAULT_HOURS) -> str:
     """A hidden, self-restarting launcher.
 
@@ -254,11 +280,8 @@ def install(hours: float = DEFAULT_HOURS, start_now: bool = True) -> dict:
     vbs_wsl.write_bytes(source)
 
     started = False
-    if start_now and not supervisor_processes():
-        r = _ps(
-            "Start-Process wscript.exe -ArgumentList "
-            f"'{vbs_quote(vbs_win)}' -WindowStyle Hidden; Write-Output STARTED"
-        )
+    if start_now and not _already_running():
+        r = _ps(_start_command(vbs_win))
         started = "STARTED" in r.stdout
     return {
         "ok": vbs_wsl.exists(),
@@ -347,27 +370,31 @@ def supervisor_processes() -> list[dict]:
     return _enumerate(_MATCH_SUPERVISOR, "supervisor processes")
 
 
+def _already_running() -> bool:
+    """Whether a supervisor OR a watcher is alive -- the guard before any start.
+
+    The thing that must not be duplicated is the watcher, and a watcher can
+    outlive the supervisor that spawned it. Guarding on supervisors alone let
+    three accumulate, which then raced on identical capture filenames and
+    destroyed a real capture. The PowerShell side now holds a mutex so this
+    cannot happen even if something bypasses this check -- the guard belongs
+    at the layer that owns the resource -- but reporting it here honestly is
+    what makes the duplicate visible instead of silent. `install` and `start`
+    both ask this one question: `install` once carried its own copy that
+    checked supervisors alone, and started a second one beside an orphan.
+    """
+    return bool(supervisor_processes() or watcher_processes())
+
+
 def start() -> dict:
     """Start the installed launcher now, without waiting for the next logon."""
     p = installed_path()
     if p is None:
         raise RuntimeError("not installed; run `figcite autostart install` first")
-    # Check for a live WATCHER too, not just a supervisor.
-    #
-    # The thing that must not be duplicated is the watcher, and a watcher can
-    # outlive the supervisor that spawned it. Guarding on supervisors alone let
-    # three accumulate, which then raced on identical capture filenames and
-    # destroyed a real capture. The PowerShell side now holds a mutex so this
-    # cannot happen even if something bypasses this check -- the guard belongs
-    # at the layer that owns the resource -- but reporting it here honestly is
-    # what makes the duplicate visible instead of silent.
-    if supervisor_processes() or watcher_processes():
+    if _already_running():
         return {"ok": True, "already_running": True}
     vbs_win = _startup_dir_win() + "\\" + VBS_NAME
-    r = _ps(
-        "Start-Process wscript.exe -ArgumentList "
-        f"'{vbs_quote(vbs_win)}' -WindowStyle Hidden; Write-Output STARTED"
-    )
+    r = _ps(_start_command(vbs_win))
     return {
         "ok": "STARTED" in r.stdout,
         "already_running": False,

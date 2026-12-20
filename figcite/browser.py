@@ -30,9 +30,13 @@ import requests
 
 from .crossref import LookupUnavailable, fetch_work, normalize_doi, throttled_get
 
-FIREFOX_SUFFIX = re.compile(r"\s+[-—–]\s+Mozilla Firefox(\s+Private Browsing)?\s*$")
+# `(?<!\s)`: a match starts only where a run of blanks starts. Without it a run
+# of blanks with no suffix after it was re-scanned from every offset inside it,
+# O(n^2), as in clipboard._BROWSER_TAIL. The answer is unchanged: a match from
+# inside a run also matches from the run's start, which `re.sub` takes first.
+FIREFOX_SUFFIX = re.compile(r"(?<!\s)\s+[-—–]\s+Mozilla Firefox(\s+Private Browsing)?\s*$")
 BROWSER_SUFFIX = re.compile(
-    r"\s+[-—–]\s+(Google Chrome|Microsoft\s*Edge|Brave|Opera|Vivaldi|Chromium)\s*$"
+    r"(?<!\s)\s+[-—–]\s+(Google Chrome|Microsoft\s*Edge|Brave|Opera|Vivaldi|Chromium)\s*$"
 )
 # Which browsers' history this module can actually open. The suffix regex above
 # normalises six browsers' window titles, and clipboard.BROWSERS lists six, but
@@ -65,11 +69,15 @@ CONTENT_ATTR = re.compile(r"""content\s*=\s*["']([^"']+)["']""", re.I)
 # slash after them (".../full/"), and the slash must not hide the suffix: it
 # was anchored at the very end, so "10.3389/x/full/" kept "/full" as part of
 # a DOI CrossRef does not have.
-URL_DOI_TAIL = re.compile(
-    r"(?:/(?:full|abstract|pdf|epdf|meta|full-text|article-info|supplementary)|"
-    r"\.(?:pdf|full|long|abstract)|v\d+)+/*$",
-    re.I,
+#
+# `full-text` is listed before `full` so a run of views reads the same from
+# the left as the end-anchored match reads it (see `_strip_url_doi_tail`).
+_URL_DOI_VIEW = (
+    r"/(?:full-text|full|abstract|pdf|epdf|meta|article-info|supplementary)|"
+    r"\.(?:pdf|full|long|abstract)|v\d+"
 )
+URL_DOI_TAIL = re.compile(rf"(?:{_URL_DOI_VIEW})+/*$", re.I)
+_URL_DOI_VIEW_RUN = re.compile(rf"(?:{_URL_DOI_VIEW})++", re.I)
 
 FETCH_TIMEOUT = 20
 UA = "figcite/0.1 (+local provenance tool)"
@@ -93,7 +101,10 @@ def _query_history(db: Path, sql: str, params: tuple) -> list[tuple]:
     anything else is a bug here and propagates as itself.
     """
     try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        # The path is quoted into the URI: written raw, a `#` or `?` in it
+        # (a TMPDIR can hold either) ended the path there, cut `mode=ro` off,
+        # and SQLite created and opened that shorter path read-write.
+        con = sqlite3.connect(f"{Path(db).absolute().as_uri()}?mode=ro", uri=True)
         try:
             return con.execute(sql, params).fetchall()
         finally:
@@ -242,9 +253,25 @@ def lookup_by_time(db: Path, when_epoch: float, window_s: int = 180) -> Optional
 # --------------------------------------------------------------- url -> doi
 
 
+def _strip_url_doi_tail(d: str) -> str:
+    """`URL_DOI_TAIL.sub("", d)`, scanning each run of views once.
+
+    `URL_DOI_TAIL.sub` was tried from every offset inside a run of views that
+    stopped short of the end ("v1v1...v1x"), re-reading the rest of the run
+    from each: O(n^2). No view starts inside another, and each one ends where
+    the next must begin, so a run reads one way from its first view; the
+    leftmost tail match can only start where the LAST run starts.
+    """
+    run = None
+    for run in _URL_DOI_VIEW_RUN.finditer(d):
+        pass
+    m = URL_DOI_TAIL.match(d, run.start()) if run else None
+    return d[: m.start()] + d[m.end() :] if m else d
+
+
 def _clean_doi_from_url(raw: str) -> str:
     d = unquote(raw)
-    d = URL_DOI_TAIL.sub("", d)
+    d = _strip_url_doi_tail(d)
     return normalize_doi(d.rstrip("/.,;"))
 
 

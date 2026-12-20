@@ -302,10 +302,6 @@ def test_a_world_readable_config_is_refused_with_the_fix_and_without_the_key(zot
     assert KEY not in str(ei.value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`figcite zotero status` says NOT CONFIGURED for a refused config file and drops why",
-)
 def test_zotero_status_says_why_a_config_file_was_refused(zot, capsys):
     cfg = zotero.save_credentials(KEY, LIB)
     zot.body = []
@@ -335,10 +331,6 @@ def _raises(exc):
     return boom
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.main prints only str(e); an exception with no message prints a bare 'error: '",
-)
 def test_the_top_level_error_line_names_the_exception_type(monkeypatch, capsys):
     # Positive control: the message is printed, then the traceback hint. Only
     # the message is pinned, not the format around it: naming the type
@@ -402,10 +394,8 @@ def _watch_once(tmp_path, monkeypatch, enrich_error) -> None:
     assert C.watch(max_hours=1.0) == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="watch.log's '(inference failed: ...)' line prints only str(e); a messageless error is blank",
-)
+# Was a strict xfail until the fix landed: watch.log's '(inference failed: ...)' line
+# printed only str(e); a messageless error was blank
 def test_the_watch_log_names_the_type_of_a_failed_inference(tmp_path, monkeypatch, capsys):
     name = "clip-20261215-101112-AB12CD34.png"
 
@@ -427,10 +417,8 @@ def test_the_watch_log_names_the_type_of_a_failed_inference(tmp_path, monkeypatc
     assert "MemoryError" in lines[2], f"nothing says what failed: {lines[2]!r}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="auto_finalize logs and records only str(e) when the citation lookup fails",
-)
+# Was a strict xfail until the fix landed: auto_finalize logged and recorded only str(e)
+# when the citation lookup failed
 def test_a_failed_citation_lookup_names_its_type_in_the_log_and_the_record(
     tmp_path, monkeypatch, capsys
 ):

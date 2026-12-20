@@ -207,10 +207,6 @@ def test_format_citation_golden_table():
         assert crossref.format_citation(msg) == want, msg
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="format_citation copies CrossRef's JATS inline markup (<i>, <sub>) into the citation",
-)
 def test_format_citation_reads_crossref_inline_markup_as_text():
     """CrossRef serves titles with JATS face markup (`<i>`, `<sub>`, `<scp>`),
     and `format_citation` copies it verbatim, so the credit on a slide reads
@@ -229,6 +225,32 @@ def test_format_citation_reads_crossref_inline_markup_as_text():
     marked = dict(plain, title=["Role of <i>E. coli</i> in H<sub>2</sub>O"])
     full, _short = crossref.format_citation(marked)
     assert full == "Li, Xia (2019). Role of E. coli in H2O. J. Bacteriol.", full
+
+
+def test_record_from_doi_title_is_text_like_its_citation(monkeypatch):
+    """The record's `title` (what `figcite bib` writes) is read from the same
+    CrossRef field as the citation, and must not keep the markup the citation
+    drops. A `<` that opens no element is part of the title."""
+    works = {
+        "10.1/marked": {
+            "DOI": "10.1/marked",
+            "issued": {"date-parts": [[2019]]},
+            "title": ["Role of <i>E. coli</i> in H<sub>2</sub>O"],
+        },
+        "10.1/plain": {
+            "DOI": "10.1/plain",
+            "issued": {"date-parts": [[2019]]},
+            "title": ["Effect sizes at p < 0.05 and n > 3"],
+        },
+    }
+    monkeypatch.setattr(crossref, "fetch_work", lambda doi, **kw: works[doi])
+    # Positive control: a title with a bare `<` and `>` is kept whole.
+    plain = crossref.record_from_doi("10.1/plain", confirmed=True)
+    assert plain.title == "Effect sizes at p < 0.05 and n > 3"
+    assert plain.citation == "Anon. (2019). Effect sizes at p < 0.05 and n > 3."
+    marked = crossref.record_from_doi("10.1/marked", confirmed=True)
+    assert marked.title == "Role of E. coli in H2O", marked.title
+    assert marked.citation == "Anon. (2019). Role of E. coli in H2O.", marked.citation
 
 
 # ------------------------------------------------------------------- BibTeX
@@ -448,10 +470,6 @@ def test_xmp_packet_golden():
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="provenance._xmp_packet writes C0 controls raw, so a pasted citation makes the XMP not XML",
-)
 def test_xmp_packet_with_a_pasted_line_break_is_still_xml():
     """Office copies a soft line break as a vertical tab (U+000B), which XML
     1.0 cannot hold escaped or not. `deck._xml_text` already reads such
@@ -823,10 +841,8 @@ def _tagged_jpeg(tmp_path: Path) -> tuple[Path, Record]:
     return dest, store.get(_sha(dest))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="deck.match_picture prefers a JPEG's thin EXIF record (unconfirmed) over its confirmed sha256 match",
-)
+# Was a strict xfail until the fix landed: deck.match_picture prefers a JPEG's thin EXIF record
+# (unconfirmed) over its confirmed sha256 match
 def test_a_tagged_jpeg_in_a_deck_is_credited_as_confirmed(home, tmp_path):
     """`figcite tag` embeds a JPEG's citation in EXIF and files the full,
     confirmed record under the file's sha256. Placed in a deck unchanged,
@@ -857,10 +873,8 @@ def test_a_tagged_jpeg_in_a_deck_is_credited_as_confirmed(home, tmp_path):
     assert rep["entries"] == [credit], rep["entries"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.match_image prefers a JPEG's thin EXIF record (unconfirmed) over its confirmed sha256 match",
-)
+# Was a strict xfail until the fix landed: pdfdeck.match_image prefers a JPEG's thin EXIF record
+# (unconfirmed) over its confirmed sha256 match
 def test_a_tagged_jpeg_in_a_pdf_is_credited_as_confirmed(home, tmp_path):
     """The PDF route has the same order: PyMuPDF keeps a JPEG's bytes, EXIF
     and all, and `match_image` returns the EXIF-only record before it looks
