@@ -8,6 +8,17 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A browser snip reads the Firefox history it copied when the temp
+  directory's path holds a `#` or `?`.** The copy was opened through a
+  SQLite address that took the path as written, so `.../hist#1/places.sqlite`
+  opened `.../hist` instead, created it read-write, and reported the history
+  as unreadable. The path is now quoted into the address.
+- **Stripping a browser's name off a window title, and a publisher's view
+  (`/full`, `.pdf`, `v2`) off a DOI in an address, take time linear in the
+  text.** A title with a long run of spaces and no browser suffix, or an
+  address with a long run of view-like segments that did not end the
+  address, was re-scanned from every position in the run (seconds for a few
+  thousand characters, with the capture waiting on it).
 - **`figcite watch` survives a non-English Windows and a non-ASCII user
   name.** Windows PowerShell wrote the watcher's output in the console's OEM
   code page, which figcite read as UTF-8: one localized message (a French
