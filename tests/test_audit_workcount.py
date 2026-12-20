@@ -773,12 +773,6 @@ def test_lz4_decoding_a_valid_block_produces_exactly_the_declared_bytes(monkeypa
     assert _PeakBytearray.peak == len(expected)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="session_tabs.lz4_block_decompress decodes past the size the mozlz4 header "
-    "declares: a block whose match overruns it is expanded in full (~255x the input) "
-    "before being cut down, instead of being refused as corrupt",
-)
 def test_lz4_decoding_never_produces_more_than_the_declared_size(monkeypatch):
     monkeypatch.setattr(session_tabs, "bytearray", _PeakBytearray, raising=False)
 

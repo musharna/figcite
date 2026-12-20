@@ -8,6 +8,12 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A damaged Firefox session store can no longer make figcite expand it
+  far past its declared size.** The session-store decoder copied every
+  repeat the file described in full and only then cut the result to the size
+  the file's header declares, so a 64 KiB store whose header said 16 bytes
+  took about 16 MiB of memory to read, and a larger one proportionally more.
+  Decoding now stops at the declared size.
 - **A corpus build indexes every figure of an article with more than 1,000
   files.** The S3 listing of an article's files answers 1,000 keys a page,
   and only the first page was read, so a figure listed after it was never
