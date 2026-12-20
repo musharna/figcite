@@ -26,7 +26,6 @@ import tracemalloc
 import urllib.parse
 from types import SimpleNamespace
 
-import pytest
 import requests
 from PIL import Image
 from pptx import Presentation
