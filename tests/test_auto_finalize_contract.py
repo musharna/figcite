@@ -348,7 +348,9 @@ def test_a_grounded_doi_is_cited_and_one_crossref_cannot_find_is_filed_as_a_trai
     png, pending = stage(env, PREPRINT_CAPTURE, PREPRINT_INFERENCE, (30, 200, 30))
     dest2, log = file_capture(env, png, pending)
 
-    failure = f"DOI not found in CrossRef: {PREPRINT_DOI}"
+    # Named by its type as well as its message, so a messageless error still
+    # says what failed.
+    failure = f"LookupError: DOI not found in CrossRef: {PREPRINT_DOI}"
     assert dest2 == store.LIBRARY / "clip-20261209-093112-5E6F7A8B--20261209T093112.png"
     trail = {
         **BLANK,

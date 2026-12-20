@@ -270,14 +270,7 @@ def test_the_contact_address_is_the_one_in_figcite_mailto(tmp_path):
     [
         pytest.param("FIGCITE_HOME"),
         pytest.param("FIGCITE_LIBRARY"),
-        pytest.param(
-            "FIGCITE_CACHE",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="crossref.py:23 FIGCITE_CACHE='' puts the CrossRef cache in '.' and Zotero's in './zotero'",
-            ),
-        ),
+        pytest.param("FIGCITE_CACHE"),
         pytest.param("FIGCITE_ZOTERO_CACHE"),
     ],
 )
@@ -343,22 +336,8 @@ def test_an_empty_config_path_does_not_block_credentials_from_the_environment(tm
 @pytest.mark.parametrize(
     "value",
     [
-        pytest.param(
-            "abc",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="crossref.py:39 a non-numeric FIGCITE_CROSSREF_MIN_INTERVAL crashes every command at import with a traceback that does not name it",
-            ),
-        ),
-        pytest.param(
-            "",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="crossref.py:39 an empty FIGCITE_CROSSREF_MIN_INTERVAL crashes every command, even --help, at import",
-            ),
-        ),
+        pytest.param("abc"),
+        pytest.param(""),
     ],
 )
 def test_a_bad_crossref_interval_is_reported_by_name_not_dumped(tmp_path, value):
@@ -501,11 +480,6 @@ def test_a_complete_environment_overrides_a_torn_credential_file(zconfig, monkey
     assert zotero.credentials() == ("env-key", "5", "group")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="cli.py:629 `zotero status` drops the NotConfigured reason (a 0640 file) and tells the user to set env vars instead",
-)
 def test_status_says_why_the_credential_file_was_refused(zconfig, capsys):
     """`configured()` turns every NotConfigured into False, so `status` cannot
     tell "you never configured it" from "your file is mode 640, run chmod".

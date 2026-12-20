@@ -244,12 +244,6 @@ def test_grab_refuses_a_rect_that_is_not_numbers_like_one_of_the_wrong_length(
 # ------------------------------------------------- whereis on a missing file
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="whereis on a path that does not exist prints the KeyError repr "
-    "`error: \"unrecognized ref 'nope.png'\"` instead of saying the image is "
-    "missing (cli.py:226 -> service.py:701-702)",
-)
 def test_whereis_names_a_missing_image_as_missing(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     _png(tmp_path / "fig.png")
@@ -275,12 +269,6 @@ def _manifest_help() -> str:
     return next(a.help for a in apply._actions if "--manifest" in a.option_strings)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="apply --manifest is documented as a 'path stem', but a stem with a dot "
-    "loses its last part: `--manifest talk.cited` writes (over) talk.csv/talk.json "
-    "(cli.py:1073, deck.py:412)",
-)
 def test_apply_manifest_is_the_stem_its_help_says(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     _deck_with_one_picture(tmp_path / "talk.pptx")
@@ -314,12 +302,6 @@ def _bib_out_help() -> str:
     return next(a.help for a in bib._actions if "--out" in a.option_strings)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bib --help says -o defaults to <source>.bib, but for an apply-manifest "
-    ".json source (one of the three sources its help lists) nothing is written and "
-    "the BibTeX goes to stdout (cli.py:1044 vs cli.py:701)",
-)
 def test_bib_out_help_matches_where_a_manifest_source_goes(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     prs = Presentation()
@@ -378,12 +360,6 @@ def _figcite(cwd: Path, *argv, **env) -> subprocess.CompletedProcess:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="apply prints U+26A0 for an unsourced picture; on a cp1252 stdout (Windows "
-    "with output redirected) that raises UnicodeEncodeError after the deck is written, "
-    "so the command exits 1 and the rest of its report is lost (cli.py:866)",
-)
 def test_apply_reports_on_a_windows_code_page_stdout(tmp_path):
     _deck_with_one_picture(tmp_path / "talk.pptx")
 
@@ -415,11 +391,6 @@ def test_apply_reports_on_a_windows_code_page_stdout(tmp_path):
 # ------------------------------------------------- register --this-work
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="register --this-work drops --adapted-from without a word, so the "
-    "'[figure adapted from ...]' credit never reaches the slides (cli.py:547-556)",
-)
 def test_register_this_work_keeps_adapted_from(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
@@ -478,12 +449,6 @@ def _tally(out: str) -> dict[str, int]:
     return {m[1]: int(m[2]) for m in re.finditer(r"^  (\S+) +(\d+)$", out, re.M)}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="corpus build --limit N stops at the Nth paper with `break`, so the DOIs "
-    "after it get no outcome and the printed tally no longer adds up to the DOI "
-    "count it announced (corpus.py:145-146)",
-)
 def test_corpus_build_limit_accounts_for_every_doi(monkeypatch, capsys):
     dois = ["10.5555/one", "10.5555/two", "10.5555/three"]
     _europe_pmc(monkeypatch, dois)

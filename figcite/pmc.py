@@ -227,7 +227,8 @@ def s3_prefix(pmcid: str) -> str | None:
     versioned = []
     for pfx in re.findall(r"<Prefix>([^<]+)</Prefix>", xml):
         tail = pfx.rstrip("/").rsplit(".", 1)[-1]
-        if tail.isdigit():
+        # isdecimal, not isdigit: isdigit also passes "²" and "①", which int() rejects.
+        if tail.isdecimal():
             versioned.append((int(tail), pfx))
     if not versioned:
         return None
@@ -243,14 +244,23 @@ def image_urls(pmcid: str) -> dict[str, str]:
     prefix = s3_prefix(pmcid)
     if prefix is None:
         return {}
-    url = f"{S3_BUCKET}/?list-type=2&prefix={urllib.parse.quote(prefix)}"
-    xml = _get(url).decode("utf8", "replace")
+    base = f"{S3_BUCKET}/?list-type=2&prefix={urllib.parse.quote(prefix)}"
+    url = base
     out: dict[str, str] = {}
-    for key in re.findall(r"<Key>([^<]+)</Key>", xml):
-        name = key.rsplit("/", 1)[-1]
-        if name.lower().endswith(IMAGE_SUFFIXES):
-            out[name] = f"{S3_BUCKET}/{urllib.parse.quote(key)}"
-    return out
+    # ListObjectsV2 returns at most 1,000 keys a reply. A truncated reply
+    # (IsTruncated true) carries a NextContinuationToken for the next page, and
+    # only a truncated one does; stopping at the first page would drop every
+    # figure listed after it.
+    while True:
+        xml = _get(url).decode("utf8", "replace")
+        for key in re.findall(r"<Key>([^<]+)</Key>", xml):
+            name = key.rsplit("/", 1)[-1]
+            if name.lower().endswith(IMAGE_SUFFIXES):
+                out[name] = f"{S3_BUCKET}/{urllib.parse.quote(key)}"
+        token = re.search(r"<NextContinuationToken>([^<]+)</NextContinuationToken>", xml)
+        if token is None:
+            return out
+        url = f"{base}&continuation-token={urllib.parse.quote(token.group(1), safe='')}"
 
 
 def licence_of(pmcid: str) -> str:

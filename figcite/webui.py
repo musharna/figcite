@@ -451,6 +451,11 @@ const REUSE = {
   // this entry is deleted.
   unknown: ["no licence recorded", "warn"],
 };
+// No inherited members: with Object.prototype behind it, REUSE["__proto__"]
+// (or "constructor", "toString") is not a miss but a function or an object,
+// which badgeFor() returned and deckRow() failed to destructure, so the
+// whole deck table threw for one such verdict string.
+Object.setPrototypeOf(REUSE, null);
 
 function badgeFor(r) {
   // Own work has no third-party licence to ask about, and a warn-colored

@@ -369,11 +369,6 @@ def _start_literal(script: str) -> str | None:
     return m.group(1).replace("''", "'") if m else None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="autostart.install (and start) put the Startup path into a PowerShell "
-    "single-quoted string without doubling its quotes, so O'Brien's watcher never starts",
-)
 def test_the_start_command_quotes_the_startup_path_for_powershell(monkeypatch, tmp_path):
     """`[Environment]::GetFolderPath('Startup')` lives under the user's
     profile, and an apostrophe is legal in a Windows user name. The path is
@@ -389,6 +384,8 @@ def test_the_start_command_quotes_the_startup_path_for_powershell(monkeypatch, t
         autostart, "win_to_wsl", lambda p: str(tmp_path / "Startup" / autostart.VBS_NAME)
     )
     monkeypatch.setattr(autostart, "supervisor_processes", lambda: [])
+    # install's guard asks about watchers too, so stub that probe as well.
+    monkeypatch.setattr(autostart, "watcher_processes", lambda: [])
     scripts: list[str] = []
 
     def ps(script, timeout=120):
@@ -420,11 +417,6 @@ def _places(path: Path, rows) -> Path:
     return path
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="browser._query_history builds 'file:{db}?mode=ro' without quoting the path, so "
-    "a '#' or '?' in it opens (and creates) another file read-write",
-)
 def test_history_is_read_from_the_named_file_and_only_read(tmp_path):
     """The history copy lives under the temp dir, and a temp dir is whatever
     TMPDIR says. In a SQLite URI `#` starts a fragment and `?` the query, so

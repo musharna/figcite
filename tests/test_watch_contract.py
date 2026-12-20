@@ -63,12 +63,13 @@ PENDING = {
 }
 
 # How PowerShell must be started: a pipe each way, its error stream merged
-# into its output, and that output read as text.
+# into its output, and that output read as UTF-8 text (the script sets
+# PowerShell's output encoding to UTF-8; the locale's is not what it writes).
 PIPES = {
     "stdin": subprocess.PIPE,
     "stdout": subprocess.PIPE,
     "stderr": subprocess.STDOUT,
-    "text": True,
+    "encoding": "utf-8",
 }
 
 IGNORED = "    IGNORED a malformed capture announcement (the watcher's stdout was corrupted): "
@@ -405,7 +406,7 @@ def test_powershell_is_a_real_process_read_and_written_on_real_pipes(rig, tmp_pa
     test's fake `Popen` ignored its arguments. Here a real child process stands
     in for powershell.exe, so each argument is checked by what it does:
     `stdin=PIPE` is how a handback reaches the watcher, `stdout=PIPE` and
-    `text=True` are how its lines are read, and `stderr=STDOUT` is how
+    `encoding="utf-8"` are how its lines are read, and `stderr=STDOUT` is how
     PowerShell's own error text reaches the log instead of nowhere."""
     fake = tmp_path / "fake-powershell"
     fake.mkdir()
@@ -581,7 +582,7 @@ def test_a_failed_inference_is_reported_and_the_next_capture_is_still_filed(rig)
     assert s.printed == [
         rig.banner("8.0"),
         f"  captured {CLIP}",
-        "    (inference failed: Zotero lookup errored: 503 Server Error)",
+        "    (inference failed: RuntimeError: Zotero lookup errored: 503 Server Error)",
         f"  captured {CLIP2}",
     ]
     assert rig.enrich.calls == [((str(first),), {}), ((str(second),), {})]

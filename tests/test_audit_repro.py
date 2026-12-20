@@ -9,10 +9,10 @@ carries a positive control that shows the check can fail: a changed input
 changes the output, the hash seed really reached the child process, or a
 nearer figure wins whatever the order.
 
-Two tests are strict xfails. They reproduce one bug: `corpus.all_rows` reads
-the figure index with no ORDER BY, so the order rows come back in is the
-order they were indexed in, and two answers built on it change with that
-order while the corpus holds exactly the same rows.
+Two tests were strict xfails until `corpus.all_rows` gained an ORDER BY. They
+reproduced one bug: read with no ORDER BY, rows came back in the order they
+were indexed in, and two answers built on them changed with that order while
+the corpus held exactly the same rows.
 """
 
 from __future__ import annotations
@@ -273,7 +273,7 @@ def test_written_files_are_byte_identical_across_processes_and_hash_seeds(tmp_pa
     # The deck carries the embedded PNG byte for byte, and the manifest names it.
     assert runs["0"]["deck_members"]["ppt/media/image1.png"] == png
     assert runs["0"]["deck_csv"].splitlines()[1] == (
-        "1,1,Picture 1,embedded-metadata,True,10.1234/repro.1,Müller 2020,"
+        "1,1,Picture 1,manifest-sha256,True,10.1234/repro.1,Müller 2020,"
         f"Müller A (2020). Repro. J 1: 1.,,unknown,False,,pdf-crop,{png},"
         "2020-06-01T12:00:00-04:00"
     )
@@ -480,11 +480,15 @@ def test_deck_apply_content_is_identical_at_two_different_times(tmp_path, monkey
     assert z1.read("ppt/slides/slide1.xml") != z3.read("ppt/slides/slide1.xml")
 
 
-# MuPDF writes the trailer's second /ID element as hex (`<...>`) or as a
-# literal string (`(...)`), whichever is shorter for the random bytes it drew:
-# about one save in fifty comes out literal, a byte shorter. Both forms are
-# matched, or the comparison below fails at random.
-_TRAILER_ID = re.compile(rb"/ID\[(<[0-9A-Fa-f]*>)(<[0-9A-Fa-f]*>|\((?:\\.|[^\\)])*\))\]")
+# MuPDF writes EACH /ID element as hex (`<...>`) or as a literal string
+# (`(...)`), whichever is shorter for its bytes: about one in fifty comes out
+# literal, a byte shorter. The second element is drawn fresh on every save;
+# the first is kept from the input, whose own save drew it the same way, so
+# either can be literal. MuPDF's draws repeat within a process, so which save
+# meets a literal one depends on how many saves ran before it: matching only a
+# hex first element failed in some full-suite orders and passed alone.
+_PDF_STRING = rb"<[0-9A-Fa-f]*>|\((?:\\.|[^\\)])*\)"
+_TRAILER_ID = re.compile(rb"/ID\[(" + _PDF_STRING + rb")(?:" + _PDF_STRING + rb")\]", re.DOTALL)
 
 
 def _split_trailer(pdf: bytes) -> tuple[bytes, bytes]:
@@ -522,6 +526,20 @@ def test_the_trailer_split_reads_both_id_forms():
     )
     other_first = hexed.replace(b"<6EC3B73F", b"<00C3B73F")
     assert _split_trailer(other_first) != _split_trailer(hexed)
+
+    # A literal FIRST element, as MuPDF wrote it into an input PDF (seen in a
+    # full-suite run): it is kept, only the second element is blanked, and a
+    # different literal first element still compares unequal.
+    first_literal = (
+        b"x\ntrailer\n<</Size 16/Root 1 0 R/ID[(\\021U\\)&WgI7%lM\\302\\213\\302\\225H)"
+        b"<15D32786D3156C3FA965B12ADDD24EAE>]>>\nstartxref\n61843\n%%EOF\n"
+    )
+    assert _split_trailer(first_literal) == (
+        b"x",
+        b"\ntrailer\n<</Size 16/Root 1 0 R/ID[(\\021U\\)&WgI7%lM\\302\\213\\302\\225H)]>>"
+        b"\nstartxref\n61843\n%%EOF\n",
+    )
+    assert _split_trailer(first_literal.replace(b"WgI7", b"WgI8")) != _split_trailer(first_literal)
 
 
 def test_pdfdeck_apply_differs_only_in_the_trailer_id(tmp_path):
@@ -618,11 +636,6 @@ def test_whereis_names_the_nearer_figure_whatever_the_index_order(tmp_path, corp
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="corpus.all_rows has no ORDER BY, so whereis names whichever tied figure was indexed first",
-)
 def test_whereis_answer_does_not_depend_on_index_order(tmp_path, corpus_dir):
     """The same figure filed under two papers (a reprint, which a PMC corpus
     holds routinely) sits at the same distance from the query. Two corpora
@@ -667,11 +680,6 @@ def test_duplicates_lists_every_reprint_whatever_the_index_order(tmp_path, corpu
     assert sorted(o["doi"] for o in rev["others"]) == ["10.1/p2", "10.1/p3"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="corpus.all_rows has no ORDER BY, so duplicates lists other papers in index order",
-)
 def test_duplicates_report_does_not_depend_on_index_order(tmp_path, corpus_dir):
     """Same rows, built in opposite orders: the report must be the same list,
     not the same set in a different order (CLI output, the web UI and the

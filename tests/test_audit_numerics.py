@@ -129,12 +129,6 @@ def _row(dh: str, doi: str) -> SimpleNamespace:
     return SimpleNamespace(doi=doi, pmcid="PMC1", label="Figure 1", dhash=dh)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="match.by_dhash: a runner-up row whose dhash cannot be compared scores "
-    "hamming's 999 sentinel, and the Match reports margin 999.0 (above the 64-bit maximum)",
-)
 def test_the_dhash_margin_never_exceeds_the_width_of_the_hash(tmp_path):
     query = _figure(tmp_path / "q.png", 3).read_bytes()
     dh = dhash_bytes(query)
@@ -330,12 +324,8 @@ def test_a_caption_goes_under_a_grouped_picture_where_it_is_drawn(tmp_path):
     assert (cap.left, cap.top, cap.width) == (Inches(1), Inches(5) + GAP, Inches(4))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="deck._add_caption: a picture that overhangs the slide's foot gets "
-    "top = pic bottom - cap_h, still below the slide, so the caption is never shown",
-)
+# Was a strict xfail until the fix landed: deck._add_caption: a picture that overhangs the slide's
+# foot gets top = pic bottom - cap_h, still below the slide, so the caption is never shown
 def test_a_caption_stays_on_the_slide_when_the_picture_overhangs_it(tmp_path):
     img = _tagged(tmp_path)
     prs = Presentation()
@@ -361,12 +351,8 @@ def test_a_caption_stays_on_the_slide_when_the_picture_overhangs_it(tmp_path):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="deck._add_caption: placement ignores pic.rotation, so a 6x2 in picture "
-    "turned 90 degrees (drawn 2x6 in) gets its caption across the middle of the image",
-)
+# Was a strict xfail until the fix landed: deck._add_caption: placement ignores pic.rotation, so a
+# 6x2 in picture turned 90 degrees (drawn 2x6 in) gets its caption across the middle of the image
 def test_a_caption_goes_under_a_rotated_picture_as_drawn(tmp_path):
     img = _tagged(tmp_path)
 
@@ -419,12 +405,6 @@ def _captioned_pdf(tmp_path: Path, img: Path, rotation: int):
     return image, cap
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="pdfdeck._caption: on a /Rotate 90 page the caption box is laid out in "
-    "unrotated coordinates, so it is drawn sideways along the image's side, not under it",
-)
 def test_a_pdf_caption_sits_under_the_image_on_a_rotated_page(tmp_path):
     img = _tagged(tmp_path)
 
