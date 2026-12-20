@@ -54,7 +54,9 @@ def test_the_deck_screen_gets_a_thumbnail_ref_for_an_embedded_match(tmp_path, mo
     from pptx.util import Inches
 
     dst, written = _tagged_png(tmp_path)
-    monkeypatch.setattr(store, "all_records", lambda: {written.sha256: written})
+    # A tagged file the store does not hold (tagged on another machine): a
+    # filed one matches by sha256 first and never reaches the embedded route.
+    monkeypatch.setattr(store, "all_records", lambda: {})
     prs = Presentation()
     s = prs.slides.add_slide(prs.slide_layouts[6])
     s.shapes.add_picture(str(dst), Inches(1), Inches(1), width=Inches(4))

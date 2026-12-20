@@ -149,10 +149,8 @@ def _deck_of(tmp_path, blobs: list[bytes]):
     return out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="deck.match_picture ignores the manifest it is handed and re-reads the whole manifest via store.find_similar for every picture with no sha256 hit",
-)
+# Was a strict xfail until the fix landed: deck.match_picture ignores the manifest it is handed and
+# re-reads the whole manifest via store.find_similar for every picture with no sha256 hit
 def test_deck_audit_reads_the_manifest_once_however_many_pictures_miss(tmp_path, monkeypatch):
     blobs = [_noise_png(100 + i) for i in range(6)]
     queries = [dhash_bytes(b) for b in blobs]
@@ -180,10 +178,8 @@ def test_deck_audit_reads_the_manifest_once_however_many_pictures_miss(tmp_path,
     assert len(reads) == 1, f"{len(reads)} full manifest reads for a 6-picture deck"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.match_image ignores the manifest it is handed and re-reads the whole manifest via store.find_similar for every image with no sha256 hit",
-)
+# Was a strict xfail until the fix landed: pdfdeck.match_image ignores the manifest it is handed and
+# re-reads the whole manifest via store.find_similar for every image with no sha256 hit
 def test_pdf_audit_reads_the_manifest_once_however_many_images_miss(tmp_path, monkeypatch):
     def pdf_of(blobs, name):
         doc = fitz.open()

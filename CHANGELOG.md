@@ -8,6 +8,25 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A tagged JPEG in a deck or PDF is credited as the confirmed record it
+  is.** `figcite tag` files a JPEG's whole record under its sha256 but can
+  fit only the citation into its EXIF, which reads back unconfirmed. The deck
+  and PDF matchers read the EXIF first and stopped there, so a figure the
+  user had confirmed was credited "SOURCE UNCONFIRMED". The manifest's sha256
+  match is now tried first; embedded metadata still answers for a file the
+  manifest does not hold.
+- **`figcite audit` reads the manifest once per deck or PDF.** Every picture
+  with no sha256 match re-read and re-parsed the whole manifest for its
+  perceptual lookup, and a PDF re-encodes every image, so a 60-image PDF
+  parsed the manifest 61 times. The perceptual lookup also searched the
+  global store rather than the manifest the caller handed the matcher; it
+  now searches that manifest.
+- **A caption goes under a picture as it is drawn on the slide.** `apply`
+  placed a caption from a picture's unrotated box, so a picture turned 90
+  degrees got its caption across its middle, and a picture running off the
+  foot of the slide got a caption below the slide, where it is never shown.
+  A caption now goes under the picture's rotated outline and is kept on the
+  slide.
 - **Citations read CrossRef's title markup as text.** CrossRef serves titles
   with inline JATS/HTML markup, and the citation and the record's title kept
   it, so a slide credit read `Role of <i>E. coli</i> in H<sub>2</sub>O`. The

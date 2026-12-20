@@ -254,10 +254,10 @@ def test_the_default_perceptual_cut_off_is_six_bits():
     far = _filed_at(dh, 7, "seven")
 
     assert hamming(dh, far.dhash) == 7
-    assert pdfdeck.match_image(blob, {}) == (None, "no match")
+    assert pdfdeck.match_image(blob, store.all_records()) == (None, "no match")
 
     near = _filed_at(dh, 6, "six")
-    rec, how = pdfdeck.match_image(blob, {})
+    rec, how = pdfdeck.match_image(blob, store.all_records())
 
     assert how == "manifest-dhash(d=6)"
     assert asdict(rec) == {
@@ -274,8 +274,8 @@ def test_a_caller_s_cut_off_is_the_one_applied():
     blob = _figure_png(43)
     filed = _filed_at(dhash_bytes(blob), 5, "five")
 
-    assert pdfdeck.match_image(blob, {}, fuzzy_distance=3) == (None, "no match")
-    rec, how = pdfdeck.match_image(blob, {}, fuzzy_distance=5)
+    assert pdfdeck.match_image(blob, store.all_records(), fuzzy_distance=3) == (None, "no match")
+    rec, how = pdfdeck.match_image(blob, store.all_records(), fuzzy_distance=5)
 
     assert how == "manifest-dhash(d=5)"
     assert asdict(rec) == {

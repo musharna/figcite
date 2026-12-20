@@ -866,7 +866,7 @@ def test_audit_reports_coverage_and_changes_nothing(tmp_path, own_store, capsys)
         f"{src}: 4 picture(s), 1 with provenance, 0 unconfirmed, 2 substantive but unsourced"
     )
     assert out.splitlines()[1:] == [
-        f"  slide   1  {'Picture 1':28} ok  Author0 2020 [embedded-metadata]",
+        f"  slide   1  {'Picture 1':28} ok  Author0 2020 [manifest-sha256]",
         f"  slide   2  {'Picture 1':28} NO SOURCE    [no match]",
         f"  slide   3  {'Picture 1':28} NO SOURCE    [no match]",
         f"  slide   4  {'Picture 1':28} NO SOURCE   decorative [no match]",
