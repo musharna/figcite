@@ -12,6 +12,7 @@ import json
 import os
 import threading
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -100,8 +101,9 @@ class ConfirmResult:
 
 def pending_items() -> list[PendingItem]:
     out: list[PendingItem] = []
+    records = store.all_records()
 
-    for rec in store.all_records().values():
+    for rec in records.values():
         # `dismissed` sits beside `confirmed` rather than inside it: both are
         # terminal, but only one of them means "this carries provenance".
         if rec.confirmed or rec.dismissed or rec.source_kind != "clipboard":
@@ -141,6 +143,8 @@ def pending_items() -> list[PendingItem]:
 
     for it in clipboard.list_pending():
         png = Path(it["png"])
+        if _was_filed(png, records):
+            continue
         cap = _obj(it.get("capture"))
         inf = _obj(it.get("inference"))
         error = inf.get("error")
@@ -158,7 +162,15 @@ def pending_items() -> list[PendingItem]:
                 error=error if isinstance(error, str) else None,
             )
         )
-    out.sort(key=lambda i: i.ref in _skipped)
+    # Skipped items go behind the rest, filed before staged as everywhere in
+    # the queue, each kind in the order it was skipped: `_skipped` lists the
+    # last skip last, so a repeat Skip puts an item behind everything of its
+    # kind skipped since.
+    skipped_at = {ref: n for n, ref in enumerate(_skipped, 1)}
+    kinds = {"filed": 0, "staged": 1}
+    out.sort(
+        key=lambda i: (1, kinds[i.kind], skipped_at[i.ref]) if i.ref in skipped_at else (0, 0, 0)
+    )
     # After the sort, because skipping moves an item to the back of the queue
     # and therefore renumbers everything behind it.
     filed_n = staged_n = 0
@@ -205,12 +217,68 @@ def _context_of(cap: dict[str, Any]) -> str:
     return " - ".join(str(b) for b in bits)
 
 
+def _parse_time(value) -> Optional[float]:
+    """An ISO 8601 stamp in epoch seconds, or None when it cannot be read."""
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def _captured_at(rec: Record) -> Optional[float]:
+    """When a filed capture was taken, as far as the record says.
+
+    `captured_utc` first; a record may carry only `captured_local` (or the
+    capture's own `captured_local`, which its context line shows), and
+    reading that alone as "no time" left such captures in hash order.
+    """
+    cap = _obj((rec.source_detail or {}).get("clipboard_capture"))
+    for stamp in (rec.captured_utc, _text(cap.get("captured_local")), rec.captured_local):
+        t = _parse_time(stamp)
+        if t is not None:
+            return t
+    return None
+
+
+# Written beside a staged capture just before `confirm` files it, holding the
+# record it is about to file. Filing is the manifest append; clearing staging
+# comes after it and can fail or be interrupted, so until it finishes this
+# note is what tells the queue that the capture is already filed.
+_FILING_SUFFIX = ".filing.json"
+
+
+def _filing_note(png: Path) -> Path:
+    return Path(str(png)[:-4] + _FILING_SUFFIX)
+
+
+def _filed_form(rec: Record) -> str:
+    """A record as JSON, less what `finalize` fills in (the output's hashes)."""
+    d = asdict(rec)
+    d.pop("sha256", None)
+    d.pop("dhash", None)
+    return json.dumps(d, sort_keys=True, ensure_ascii=False)
+
+
+def _was_filed(png: Path, records: dict[str, Record]) -> bool:
+    """Whether `confirm` already filed this staged capture into the manifest."""
+    note = _filing_note(png)
+    try:
+        want = json.loads(note.read_text(encoding="utf-8"))
+        want = json.dumps(want, sort_keys=True, ensure_ascii=False)
+    except (OSError, ValueError, RecursionError):
+        return False
+    return any(r.confirmed and _filed_form(r) == want for r in records.values())
+
+
 def skip(ref: str) -> None:
     # Check-then-act on a process-global list, so it is shared state like the
     # manifest is. Nothing here does I/O, so holding the lock costs nothing.
     with _WRITE_LOCK:
-        if ref not in _skipped:
-            _skipped.append(ref)
+        # Moved to the end, not only added: the queue orders skipped items by
+        # when they were last skipped, so skipping again means "later again".
+        if ref in _skipped:
+            _skipped.remove(ref)
+        _skipped.append(ref)
 
 
 def _filed_record(ref: str) -> Record:
@@ -265,12 +333,17 @@ def dismissed_items() -> list[PendingItem]:
     than no reason. `pending` reports the count and these are addressable as
     `d0, d1, ...` for `--undo`.
     """
+
     # By capture time, the ref breaking a tie: `--undo dN` numbers into this
     # list, and sorting by the ref alone (a sha256) put captures in no order
-    # a person could predict.
+    # a person could predict. A capture with no readable time sorts first.
+    def key(r: Record):
+        t = _captured_at(r)
+        return (t is not None, t or 0.0, r.sha256)
+
     recs = sorted(
         (r for r in store.all_records().values() if r.dismissed and not r.confirmed),
-        key=lambda r: (r.captured_utc or "", r.sha256),
+        key=key,
     )
     return [
         PendingItem(
@@ -334,12 +407,9 @@ def confirm(
     inf = _obj(raw.get("inference"))
 
     if pick is not None:
-        try:
-            # The list the item shows (`pending_items` reads it the same way),
-            # so a pick counts in the numbering the user was shown.
-            doi = _candidates(inf.get("candidates"))[pick]["doi"]
-        except (KeyError, IndexError, TypeError):
-            raise KeyError(f"no candidate {pick} on {ref}")
+        # The list the item shows (`pending_items` reads it the same way),
+        # so a pick counts in the numbering the user was shown.
+        doi = _picked_doi(_candidates(inf.get("candidates")), pick, ref)
     elif own_work:
         cite = "This work"
     elif doi is None and cite is None:
@@ -387,9 +457,37 @@ def confirm(
         # -- the same KeyError an unknown ref raises, which the CLI and the
         # web route already turn into "no such pending item".
         _raw_staged(ref)
-        dest = finalize(png, rec, out)
+        if _was_filed(png, store.all_records()):
+            # Filed by an earlier confirm whose clean-up did not finish.
+            raise KeyError(f"no pending item {ref!r}")
+        # The note goes down before filing, so that whatever stops this call
+        # after `finalize` has appended the record -- a clean-up that fails,
+        # a Ctrl-C -- leaves the capture marked filed, not pending: filing it
+        # again would make a second library file and record for one image.
+        # A note whose record never reached the manifest marks nothing.
+        note_path = _filing_note(png)
+        note_path.write_text(_filed_form(rec), encoding="utf-8")
+        try:
+            dest = finalize(png, rec, out)
+        except BaseException:
+            note_path.unlink(missing_ok=True)
+            raise
         _clear_staged(png, dest)
     return ConfirmResult(record=rec, path=dest)
+
+
+def _picked_doi(candidates: list[dict], pick, ref: str):
+    """The DOI of candidate number `pick`, counting from 0 at the first.
+
+    A position, not a Python index: -1 would otherwise read the LAST
+    candidate and confirm a DOI the user never chose.
+    """
+    try:
+        if pick < 0:
+            raise IndexError(pick)
+        return candidates[pick]["doi"]
+    except (KeyError, IndexError, TypeError):
+        raise KeyError(f"no candidate {pick} on {ref}")
 
 
 def _said(value) -> bool:
@@ -414,13 +512,15 @@ def _raw_staged(ref: str) -> dict:
 
 
 def _clear_staged(png: Path, dest: Path) -> None:
-    """Exactly the deletions cmd_confirm performed, no more."""
+    """Exactly the deletions cmd_confirm performed, no more -- and, last, the
+    note `confirm` wrote, which marks the capture filed until the rest is gone."""
     for suffix in (".pending.json", ".capture.json"):
         p = Path(str(png)[:-4] + suffix)
         if p.exists():
             p.unlink()
     if png.exists() and not _same_file(png, dest):
         png.unlink()
+    _filing_note(png).unlink(missing_ok=True)
 
 
 def _same_file(a: Path, b: Path) -> bool:
@@ -450,10 +550,7 @@ def _confirm_filed(item, *, doi, pick=None, cite=None, own_work=False, adapted_f
     a button rather than the service grow one.
     """
     if pick is not None:
-        try:
-            doi = item.candidates[pick]["doi"]
-        except (IndexError, KeyError, TypeError):
-            raise KeyError(f"no candidate {pick} on {item.ref}")
+        doi = _picked_doi(item.candidates, pick, item.ref)
     elif own_work:
         cite = "This work"
     if not _said(doi) and not _said(cite):
@@ -476,6 +573,15 @@ def _confirm_filed(item, *, doi, pick=None, cite=None, own_work=False, adapted_f
     rec.sha256, rec.dhash = target.sha256, target.dhash
     rec.captured_utc, rec.captured_local = target.captured_utc, target.captured_local
     with _WRITE_LOCK:
+        # Re-checked under the lock, as the staged path re-resolves its ref:
+        # `item` was read before a CrossRef call that can take a minute, and a
+        # confirm that landed meanwhile must not be overwritten by this one.
+        # A dismissal that landed meanwhile is not checked for: it records the
+        # absence of a source and `--undo` reverses it, so a citation someone
+        # accepted replaces it (tests/test_audit_concurrency.py).
+        current = store.get(target.sha256)
+        if current is None or current.confirmed:
+            raise KeyError(f"no pending item {item.ref!r}")
         store.put(rec)
     # No path: the bytes were already in the library, so nothing was filed here
     # and there is no new file for the caller to point the user at.

@@ -367,12 +367,6 @@ def _filed_with_candidates(sha: str) -> None:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="service.confirm(pick=-1) indexes the candidate list from the end and "
-    "confirms the last candidate instead of answering 'no candidate -1'",
-)
 @pytest.mark.parametrize("kind", ["staged", "filed"])
 def test_confirm_with_a_negative_pick_is_refused(home, staging, crossref_stub, kind):
     cands = [{"doi": "10.1/a"}, {"doi": "10.1/b"}]
