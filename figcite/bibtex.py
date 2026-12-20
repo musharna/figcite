@@ -252,12 +252,22 @@ def run_ghostcite(bib_path: str | Path, timeout: int = 600) -> dict:
             f"{GHOSTCITE} is not on PATH; install it with `pipx install ghostcite` "
             f"(a missing checker is not a clean bibliography)"
         )
-    r = subprocess.run(
-        [exe, "--json", str(bib_path)],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        r = subprocess.run(
+            [exe, "--json", str(bib_path)],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except OSError as e:
+        # The OS refused to start it. For a script whose #! interpreter is gone
+        # (a pipx shim after a Python upgrade) the kernel reports ENOENT against
+        # the script itself, so the raw error names a file that does exist.
+        raise RuntimeError(
+            f"{GHOSTCITE} at {exe} is on PATH but could not be started "
+            f"({e.strerror or e}); if it is a script, its #! interpreter may be "
+            f"gone (after a Python upgrade, `pipx reinstall ghostcite`)"
+        ) from e
     import json
 
     try:

@@ -476,7 +476,7 @@ def test_a_deck_audit_row_ref_resolves_to_the_filed_image(tmp_path):
 
     rep = service.audit(_deck(tmp_path / "d.pptx", [filed, loose]))
     assert [(r["status"], r["matched_by"], r["ref"]) for r in rep["rows"]] == [
-        ("ok", "embedded-metadata", f"sha:{rec.sha256}"),
+        ("ok", "manifest-sha256", f"sha:{rec.sha256}"),
         ("no-source", "no match", ""),
     ]
     assert service._resolve_ref_to_path(rep["rows"][0]["ref"]) == filed
@@ -494,13 +494,9 @@ def test_a_deck_audit_row_ref_resolves_to_the_filed_image(tmp_path):
     "ext",
     [
         "png",
-        pytest.param(
-            "jpg",
-            marks=_bug(
-                "deck.match_picture trusts a JPEG's EXIF citation (confirmed=False, no DOI) "
-                "over the confirmed manifest record for the same sha256"
-            ),
-        ),
+        # Was a strict xfail until the fix landed: deck.match_picture trusts a JPEG's EXIF citation
+        # (confirmed=False, no DOI) over the confirmed manifest record for the same sha256
+        "jpg",
     ],
 )
 def test_a_confirmed_figure_inserted_as_filed_is_credited_in_the_deck(tmp_path, ext):
@@ -541,13 +537,9 @@ def test_a_confirmed_figure_inserted_as_filed_is_credited_in_the_deck(tmp_path, 
     "fmt",
     [
         "PNG",
-        pytest.param(
-            "JPEG",
-            marks=_bug(
-                "pdfdeck.match_image trusts a JPEG's EXIF citation (confirmed=False, no DOI) "
-                "over the confirmed manifest record for the same sha256"
-            ),
-        ),
+        # Was a strict xfail until the fix landed: pdfdeck.match_image trusts a JPEG's EXIF citation
+        # (confirmed=False, no DOI) over the confirmed manifest record for the same sha256
+        "JPEG",
     ],
 )
 def test_a_confirmed_figure_is_matched_confirmed_out_of_a_pdf(tmp_path, fmt):

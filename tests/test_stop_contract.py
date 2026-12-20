@@ -21,9 +21,10 @@ from figcite import clipboard
 
 
 class _Proc:
-    def __init__(self, exits: bool, stdin=True):
+    def __init__(self, exits: bool, stdin=True, ignores_sigterm=False):
         self.events: list = []
         self.exits = exits
+        self.ignores_sigterm = ignores_sigterm
         if stdin:
             proc = self
 
@@ -37,6 +38,10 @@ class _Proc:
 
     def wait(self, timeout=None):
         self.events.append(("wait", timeout))
+        if "kill" in self.events:
+            return -9
+        if "terminate" in self.events and not self.ignores_sigterm:
+            return -15
         if not self.exits:
             raise subprocess.TimeoutExpired("powershell.exe", timeout)
         return 0
@@ -44,17 +49,25 @@ class _Proc:
     def terminate(self):
         self.events.append("terminate")
 
+    def kill(self):
+        self.events.append("kill")
+
 
 def test_the_watcher_is_given_fifteen_seconds_and_killed_only_if_it_stays():
     exits, stays, no_stdin = _Proc(exits=True), _Proc(exits=False), _Proc(True, stdin=False)
+    deaf = _Proc(exits=False, ignores_sigterm=True)
 
     clipboard._stop(exits)
     clipboard._stop(stays)
     clipboard._stop(no_stdin)
+    clipboard._stop(deaf)
 
     assert exits.events == ["close", ("wait", 15)]
-    assert stays.events == ["close", ("wait", 15), "terminate"]
+    # Terminated, then waited for, so it is reaped rather than left a zombie.
+    assert stays.events == ["close", ("wait", 15), "terminate", ("wait", 5)]
     assert no_stdin.events == [("wait", 15)]
+    # One that outlives SIGTERM too is killed, and then reaped.
+    assert deaf.events == ["close", ("wait", 15), "terminate", ("wait", 5), "kill", ("wait", None)]
 
 
 def test_a_real_watcher_that_ignores_its_stdin_is_terminated_after_the_wait(monkeypatch):
@@ -81,7 +94,7 @@ def test_a_real_watcher_that_ignores_its_stdin_is_terminated_after_the_wait(monk
             child.kill()
             child.wait()
 
-    assert waited == [15]
+    assert waited == [15, 5]  # the grace period, then the reap after SIGTERM
     assert code == -signal.SIGTERM  # terminated, not exited
 
     # Positive control: a child that exits when its stdin closes is waited

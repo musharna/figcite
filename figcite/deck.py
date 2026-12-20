@@ -1,9 +1,12 @@
 """Read and write provenance inside a .pptx.
 
 Matching an image on a slide back to a record is tried in three passes:
-  1. metadata still embedded in the media bytes
-  2. exact sha256 against the manifest
+  1. exact sha256 against the manifest
+  2. metadata still embedded in the media bytes
   3. perceptual dhash against the manifest (catches PowerPoint recompression)
+
+The manifest's record goes first: a JPEG's EXIF carries only a citation and
+reads back unconfirmed, while the manifest holds the whole, newest record.
 
 Pass 3 results are reported as fuzzy and treated as unconfirmed.
 """
@@ -12,6 +15,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 from dataclasses import asdict
 from pathlib import Path
@@ -156,18 +160,18 @@ def match_picture(
         blob = shape.image.blob
     except Exception as e:
         return None, f"unreadable image ({e})"
-    rec = read_embedded(blob)
-    if rec is not None and (rec.doi or rec.citation):
-        return rec, "embedded-metadata"
     manifest = store.all_records() if manifest is None else manifest
     sha = sha256_bytes(blob)
     if sha in manifest:
         return manifest[sha], "manifest-sha256"
+    rec = read_embedded(blob)
+    if rec is not None and (rec.doi or rec.citation):
+        return rec, "embedded-metadata"
     try:
         dh = dhash_bytes(blob)
     except Exception:
         return None, "no match (image could not be hashed)"
-    hit = store.find_similar(dh, max_distance=fuzzy_distance)
+    hit = store.find_similar(dh, max_distance=fuzzy_distance, manifest=manifest)
     if hit:
         rec, dist = hit
         fuzzy = Record.from_dict(asdict(rec))
@@ -262,9 +266,20 @@ def _add_caption(slide, pic, text: str, index: int, prs) -> None:
     # The caption is added at slide level, so it takes the picture's SLIDE box,
     # which for a picture inside a moved or resized group is not its own.
     left, pic_top, width, pic_h = _slide_box(pic)
+    # PowerPoint turns a picture about its centre, so the box it is drawn in
+    # is the bounding box of the rotated one; the stored box is the unrotated
+    # one, and a caption placed from it lands across a turned picture.
+    turn = math.radians(pic.rotation or 0.0)
+    cos, sin = abs(math.cos(turn)), abs(math.sin(turn))
+    drawn_w, drawn_h = width * cos + pic_h * sin, width * sin + pic_h * cos
+    left, pic_top = round(left + (width - drawn_w) / 2), round(pic_top + (pic_h - drawn_h) / 2)
+    width, pic_h = round(drawn_w), round(drawn_h)
     top = pic_top + pic_h + gap
-    if top + cap_h > prs.slide_height:  # no room below: sit on the image
-        top = pic_top + pic_h - cap_h
+    if top + cap_h > prs.slide_height:
+        # No room below: sit on the foot of the image as shown, which for a
+        # picture that runs off the slide is the slide's own foot.
+        top = min(pic_top + pic_h, prs.slide_height) - cap_h
+    top = max(top, 0)
     tb = slide.shapes.add_textbox(Emu(left), Emu(top), Emu(width), cap_h)
     tb.name = f"{CAPTION_PREFIX}-{index}"
     tf = tb.text_frame
@@ -479,7 +494,12 @@ def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
     # As `apply` does for the deck: a manifest directory that does not exist
     # yet failed the command after the cited deck had already been written.
     path.parent.mkdir(parents=True, exist_ok=True)
-    stem = path.with_suffix("")
+    # `path` is the deck the manifest describes (apply's default), one of the
+    # manifest's own two files, or the stem `apply --manifest` documents. Only
+    # the first two carry a suffix to swap: cutting any suffix turned the stem
+    # `talk.cited` into `talk`, and the manifest landed on the user's own
+    # talk.csv / talk.json.
+    stem = path.with_suffix("") if path.suffix.lower() in (".pptx", ".csv", ".json") else path
     csv_path = str(stem) + ".csv"
     json_path = str(stem) + ".json"
     cols = [

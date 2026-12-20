@@ -43,6 +43,10 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
     Corrupt input raises ValueError: a back-offset that points before the
     output, or a block that ends inside a length escape or an offset. A block
     that ends inside its literals returns the bytes that survived.
+
+    `expected` (the size the mozLz4 header declares) bounds the work, not just
+    the answer: no copy runs past it, and decoding stops once it is reached, so
+    a block whose match lengths claim far more never gets expanded.
     """
     out = bytearray()
     pos = 0
@@ -51,7 +55,7 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
     def truncated(part: str) -> ValueError:
         return ValueError(f"truncated LZ4 block: {part} at byte {pos} runs past its {n} bytes")
 
-    while pos < n:
+    while pos < n and len(out) < expected:
         token = src[pos]
         pos += 1
 
@@ -65,11 +69,11 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
                 lit_len += b
                 if b != 255:
                     break
-        out += src[pos : pos + lit_len]
+        out += src[pos : pos + min(lit_len, expected - len(out))]
         pos += lit_len
 
         # The final sequence of a block is literals with no match following.
-        if pos >= n:
+        if pos >= n or len(out) >= expected:
             break
 
         if pos + 1 >= n:
@@ -92,10 +96,10 @@ def lz4_block_decompress(src: bytes, expected: int) -> bytes:
         match_len += 4  # the minimum encodable match
 
         start = len(out) - offset
-        for i in range(match_len):
+        for i in range(min(match_len, expected - len(out))):
             out.append(out[start + i])
 
-    return bytes(out[:expected])
+    return bytes(out)
 
 
 def read_mozlz4(path) -> bytes:

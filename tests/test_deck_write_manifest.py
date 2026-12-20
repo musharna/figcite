@@ -137,13 +137,14 @@ EXPECTED_JSON = """\
 ]"""
 
 
-@pytest.mark.parametrize("given", ["talk", "talk.pptx"])
+@pytest.mark.parametrize("given", ["talk", "talk.pptx", "talk.csv"])
 def test_the_manifest_is_written_whole(tmp_path, given):
     """Both files, byte for byte, where the return value says they are.
 
-    `given` is a bare stem (what `--manifest talk` passes) or the deck's own
-    path (`talk.pptx`); either way the files are `talk.csv` and `talk.json`
-    beside it, and nothing else is written.
+    `given` is a bare stem (what `--manifest talk` passes), the deck's own
+    path (`talk.pptx`) or one of the manifest's own files (`talk.csv`); each
+    way the files are `talk.csv` and `talk.json` beside it, and nothing else
+    is written.
     """
     got = deck._write_manifest(str(tmp_path / given), _rows())
 

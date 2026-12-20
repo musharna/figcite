@@ -623,6 +623,16 @@ def _on_white(im: Image.Image) -> Image.Image:
     return flat.convert("RGB")
 
 
+class _NotARef(KeyError):
+    """`_resolve_ref_to_path` was handed a string in none of the ref forms.
+
+    Still a KeyError, so every caller that maps an unknown ref to a refusal
+    (the web routes answer 400) is unchanged. It exists so `whereis`, which
+    takes a ref OR a path, can tell "not a ref" -- i.e. a path to a file that
+    is not there -- from a ref that names nothing.
+    """
+
+
 def _resolve_ref_to_path(ref: str) -> Path:
     """Look `ref` up and return the path THAT LOOKUP found -- never a path
     built out of `ref`'s own characters.
@@ -672,7 +682,7 @@ def _resolve_ref_to_path(ref: str) -> Path:
                 return Path(original)
             raise
 
-    raise KeyError(f"unrecognized ref {ref!r}")
+    raise _NotARef(f"unrecognized ref {ref!r}")
 
 
 def _library_path_for(sha: str) -> Path:
@@ -899,7 +909,14 @@ def whereis(ref_or_path) -> dict:
     """
     path = Path(ref_or_path)
     if not path.exists():
-        path = _resolve_ref_to_path(str(ref_or_path))
+        try:
+            path = _resolve_ref_to_path(str(ref_or_path))
+        except _NotARef:
+            # Not a ref, so it was a path, and nothing is there. Reported as
+            # "unrecognized ref 'fig.png'" this blamed the syntax for a file
+            # that is missing. Still a KeyError: the web route's 400 for a
+            # bad `ref` is the same refusal as before.
+            raise KeyError(f"no such file: {ref_or_path}") from None
     blob = path.read_bytes()
 
     rows = corpus.read_all()
