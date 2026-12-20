@@ -8,6 +8,6 @@ pdf2doi==1.7
 pydfdoi==0.1.4
 metapub==0.7.5
 citation-url==0.2.2
-imagehash==4.3.2
+imagehash==5.0.3
 c2pa-python==0.39.1
 scikit-image==0.26.0
