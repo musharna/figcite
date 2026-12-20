@@ -116,7 +116,12 @@ def by_dhash(query_bytes: bytes, rows) -> Verdict:
             "this image is too smooth to identify: its perceptual hash has no "
             "gradients to compare, so any 'match' would name a figure at random"
         )
-    comparable = [r for r in rows if can_compare_dhash(r.dhash)]
+    # Comparable means comparable WITH THIS QUERY, not merely well-formed:
+    # `hamming` also refuses a hash of another width (a hand-edited row, or one
+    # from another hash size) and answers its 999 sentinel, which is not a
+    # distance. Ranked as one, it became the runner-up and the Match reported
+    # a margin of 999 -- wider than a 64-bit hash can be.
+    comparable = [r for r in rows if can_compare_dhash(r.dhash) and len(r.dhash) == len(dh)]
     if not comparable:
         return CouldNotDecide("no corpus figure has a comparable perceptual hash")
     scored = sorted(((hamming(dh, r.dhash), r) for r in comparable), key=lambda t: t[0])

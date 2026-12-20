@@ -26,7 +26,6 @@ import tracemalloc
 import urllib.parse
 from types import SimpleNamespace
 
-import pytest
 import requests
 from PIL import Image
 from pptx import Presentation
@@ -149,10 +148,8 @@ def _deck_of(tmp_path, blobs: list[bytes]):
     return out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="deck.match_picture ignores the manifest it is handed and re-reads the whole manifest via store.find_similar for every picture with no sha256 hit",
-)
+# Was a strict xfail until the fix landed: deck.match_picture ignores the manifest it is handed and
+# re-reads the whole manifest via store.find_similar for every picture with no sha256 hit
 def test_deck_audit_reads_the_manifest_once_however_many_pictures_miss(tmp_path, monkeypatch):
     blobs = [_noise_png(100 + i) for i in range(6)]
     queries = [dhash_bytes(b) for b in blobs]
@@ -180,10 +177,8 @@ def test_deck_audit_reads_the_manifest_once_however_many_pictures_miss(tmp_path,
     assert len(reads) == 1, f"{len(reads)} full manifest reads for a 6-picture deck"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfdeck.match_image ignores the manifest it is handed and re-reads the whole manifest via store.find_similar for every image with no sha256 hit",
-)
+# Was a strict xfail until the fix landed: pdfdeck.match_image ignores the manifest it is handed and
+# re-reads the whole manifest via store.find_similar for every image with no sha256 hit
 def test_pdf_audit_reads_the_manifest_once_however_many_images_miss(tmp_path, monkeypatch):
     def pdf_of(blobs, name):
         doc = fitz.open()
@@ -439,10 +434,6 @@ def _s3_listing(keys, token=None):
     ).encode()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pmc.image_urls reads only the first S3 ListObjectsV2 page (1,000 keys) and ignores IsTruncated, so figures listed after it are never indexed",
-)
 def test_figure_urls_are_read_past_the_first_thousand_keys(monkeypatch):
     def serve(pages):
         asked: list[str] = []
@@ -482,10 +473,6 @@ def test_figure_urls_are_read_past_the_first_thousand_keys(monkeypatch):
     assert len(asked) == 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="corpus.build breaks out of its loop at --limit, so every DOI after that point gets no outcome at all, though the build promises one per DOI",
-)
 def test_a_limited_corpus_build_still_accounts_for_every_doi(monkeypatch):
     dois = [f"10.5555/oa.{i}" for i in range(5)]
     recs = [
@@ -587,10 +574,6 @@ def test_a_large_session_store_yields_every_open_tab_in_order(tmp_path):
     assert session_tabs.open_tabs(bad) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="session_tabs.lz4_block_decompress builds the whole output before truncating to the declared size, so a block that expands past it allocates without bound",
-)
 def test_lz4_output_is_bounded_by_the_declared_size(tmp_path):
     # Positive control: literals, then an overlapping match (offset 1), then
     # trailing literals -- decoded exactly, at the declared size.

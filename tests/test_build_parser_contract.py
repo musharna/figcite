@@ -689,7 +689,8 @@ HELP = {
 
         options:
           -h, --help            show this help message and exit
-          -o, --out OUT         write here (default: <source>.bib)
+          -o, --out OUT         write here (default: <source>.bib; stdout for a .json
+                                manifest or the whole store)
           --include-unconfirmed
                                 also emit machine-guessed figure-to-DOI links (off:
                                 they are the ghost citations this is meant to prevent,

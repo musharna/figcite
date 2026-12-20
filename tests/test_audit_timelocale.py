@@ -570,12 +570,8 @@ def test_the_ps_standin_writes_oem_bytes_unless_told_otherwise(ps_standin, monke
     assert utf8 == "C:\\Users\\José\r\n".encode("utf-8")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="_win_userprofile decodes powershell.exe's OEM-code-page stdout as UTF-8 and "
-    "swallows the error, so a non-ASCII Windows user name reads as 'no interop'",
-)
+# Was a strict xfail until the fix landed: _win_userprofile decoded powershell.exe's
+# OEM-code-page stdout as UTF-8, so a non-ASCII Windows user name read as 'no interop'
 def test_a_windows_profile_with_a_non_ascii_user_name_is_read(ps_standin, monkeypatch):
     with control():  # an ASCII user name
         monkeypatch.setenv("FAKE_USERPROFILE", r"C:\Users\ada")
@@ -585,12 +581,8 @@ def test_a_windows_profile_with_a_non_ascii_user_name_is_read(ps_standin, monkey
     assert clipboard._win_userprofile() == r"C:\Users\José"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="watch() decodes the watcher's OEM-code-page stdout as UTF-8, so one non-ASCII "
-    "line (a localized Windows error) raises UnicodeDecodeError and kills the watcher",
-)
+# Was a strict xfail until the fix landed: watch() decoded the watcher's OEM-code-page stdout
+# as UTF-8, so one non-ASCII line raised UnicodeDecodeError and killed the watcher
 def test_the_watcher_survives_a_line_of_localized_windows_text(
     ps_standin, monkeypatch, tmp_path, capsys
 ):

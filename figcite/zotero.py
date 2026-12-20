@@ -72,6 +72,13 @@ class NotConfigured(RuntimeError):
     """
 
 
+class NoCredentials(NotConfigured):
+    """Nothing configured at all: no key or library id from the environment or
+    the file. Every other NotConfigured is something set that was refused (a
+    file of the wrong mode, unreadable, or of the wrong shape), and the person
+    who set it needs that reason, not the setup advice."""
+
+
 # Credentials on disk, mode 0600.
 #
 # Environment variables alone are not enough, and the reason is specific and was
@@ -170,7 +177,7 @@ def credentials() -> tuple[str, str, str]:
     lib = e_lib or f_lib
     typ = (e_typ or f_typ or "user").lower()
     if not key or not lib:
-        raise NotConfigured(
+        raise NoCredentials(
             "no Zotero credentials. Run `figcite zotero configure --api-key ... "
             "--library-id ... --type group`, or set FIGCITE_ZOTERO_API_KEY and "
             "FIGCITE_ZOTERO_LIBRARY_ID"

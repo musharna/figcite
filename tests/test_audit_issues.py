@@ -88,15 +88,6 @@ def _positive_controls(pdf, tmp_path, *, frac):
     assert str(exc.value) == f"rect coordinates must be finite numbers, not {inf_rect}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OverflowError,
-    reason=(
-        "issue #19: pdfgrab.crop lets a finite rect past C-float range reach MuPDF, "
-        "which raises OverflowError (fz_make_rect) instead of ValueError; the fuzz "
-        "property fails and the nightly mutmut run aborts"
-    ),
-)
 @pytest.mark.parametrize(
     "rect, frac, dpi",
     [
@@ -115,14 +106,6 @@ def test_crop_rect_past_float_range_is_a_valueerror(pdf, tmp_path, rect, frac, d
     assert not out.exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=pymupdf.mupdf.FzErrorLimit,
-    reason=(
-        "pdfgrab.crop checks only dpi > 0, so a dpi too large to render "
-        "(--dpi 1000000) raises MuPDF's FzErrorLimit, not ValueError"
-    ),
-)
 def test_crop_dpi_too_large_to_render_is_a_valueerror(pdf, tmp_path):
     # Found while reading the code path of issue #19: the same contract ("a
     # crop is a PNG or a ValueError"), one argument over. The fuzz property
@@ -161,15 +144,6 @@ def _grab(pdf, out, rect, capsys):
     return rc, capsys.readouterr()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "issue #19 via the CLI: `figcite grab --rect 0,0,1,1e300` prints "
-        "\"error: in method 'fz_make_rect', argument 4 of type 'float'\", "
-        "which names nothing the user typed"
-    ),
-)
 def test_grab_with_rect_past_float_range_names_the_rect(pdf, tmp_path, capsys, monkeypatch):
     monkeypatch.delenv(cli.TRACEBACK_ENV, raising=False)
     hint = f"  ({cli.TRACEBACK_ENV}=1 for the full traceback)\n"

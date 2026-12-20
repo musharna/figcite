@@ -38,7 +38,9 @@ def test_without_the_pymupdf_name_the_fitz_name_is_used(monkeypatch, tmp_path):
     assert mod.discover_doi(tmp_path / "p.pdf") == ("10.1038/nature12373", "text of page 1")
     assert mod.crop(tmp_path / "p.pdf", 1, tmp_path / "c.png", dpi=72)["pixels"] == [288, 36]
 
-    # Neither name: the ImportError reaches the caller, not a half-loaded module.
+    # Neither name: the ImportError reaches the caller, not a half-loaded
+    # module, and names PyMuPDF, the package to install, not its `fitz` alias
+    # (tests/test_audit_optionaldeps.py).
     monkeypatch.setitem(sys.modules, "fitz", None)
-    with pytest.raises(ImportError, match="fitz"):
+    with pytest.raises(ImportError, match="pymupdf"):
         _load_fresh()

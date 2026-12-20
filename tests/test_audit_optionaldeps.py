@@ -380,13 +380,6 @@ def test_bib_check_without_ghostcite_fails_naming_it_and_still_writes_the_bib(
     assert out == "wrote refs.bib\n\nghostcite: 1 entr(ies), 1 with a DOI, 0 finding(s)\n"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bibtex.run_ghostcite: a ghostcite whose interpreter is gone (a pipx shim "
-    "after a Python upgrade) escapes as FileNotFoundError saying the existing "
-    "ghostcite file does not exist",
-    raises=Reproduced,
-)
 def test_a_ghostcite_that_cannot_start_is_an_error_naming_it(tmp_path, monkeypatch):
     """`run_ghostcite` answers every way the checker fails to give a verdict
     with a RuntimeError naming ghostcite (not on PATH; output not JSON). A
@@ -459,13 +452,6 @@ def test_zotero_status_with_no_config_file_is_not_configured_and_with_one_is(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.cmd_zotero_status: zotero.configured() swallows NotConfigured, so a "
-    "config file that is world-readable or unreadable is reported as NOT CONFIGURED "
-    "with advice to set env vars, and the reason (e.g. 'chmod 600') is never shown",
-    raises=Reproduced,
-)
 @pytest.mark.parametrize("problem", ["mode-644", "truncated-json"])
 def test_zotero_status_says_why_an_existing_config_file_cannot_be_used(
     problem, tmp_path, monkeypatch, capsys
@@ -520,13 +506,6 @@ for mod in ("figcite.pdfgrab", "figcite.pdfdeck"):
 """
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pdfgrab/pdfdeck: with PyMuPDF absent, the `import fitz` fallback reports "
-    "\"No module named 'fitz'\" for every command, and `pip install fitz` is an "
-    "unrelated package",
-    raises=Reproduced,
-)
 def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
     pdf = tmp_path / "paper.pdf"
     import pymupdf
@@ -566,13 +545,6 @@ def test_without_pymupdf_the_error_names_pymupdf_not_its_fitz_alias(tmp_path):
 # ---------------------------------------------------- an image that is not there
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cli.cmd_whereis/service.whereis: a path that does not exist is "
-    "reported as `error: \"unrecognized ref 'x.png'\"` (a KeyError repr), never "
-    "as a missing file",
-    raises=Reproduced,
-)
 def test_whereis_on_an_image_that_does_not_exist_says_so(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
 

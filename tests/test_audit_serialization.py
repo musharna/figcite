@@ -39,7 +39,6 @@ import re
 import sqlite3
 import stat
 from dataclasses import asdict
-from xml.etree.ElementTree import ParseError
 
 import pytest
 import requests
@@ -193,13 +192,6 @@ def test_manifest_refuses_a_record_without_a_sha256_and_writes_nothing(home):
     assert list(store.iter_records()) == [_full_record()]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeEncodeError,
-    reason="Record.to_json (ensure_ascii=False) cannot be written as UTF-8 when a field "
-    "holds a lone surrogate: store.put and write_sidecar raise, and write_sidecar "
-    "leaves a 0-byte sidecar",
-)
 def test_a_record_holding_a_lone_surrogate_round_trips_through_manifest_and_sidecar(home, tmp_path):
     """`json.loads` turns an unpaired `\\ud835` escape -- legal JSON syntax --
     into a lone surrogate, so any JSON figcite reads (CrossRef, Zotero, the
@@ -272,12 +264,6 @@ def _xmp_title(path) -> str:
     return xmp["xmpmeta"]["RDF"]["Description"]["title"]["Alt"]["li"]["text"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ParseError,
-    reason="provenance._xmp_packet escapes & < > only, so a title or citation holding an "
-    "XML-illegal control character (e.g. U+000B) writes an XMP packet no XML parser accepts",
-)
 def test_png_xmp_packet_parses_for_a_title_with_a_control_character(tmp_path):
     """`figcite.deck._xml_text` already maps the characters XML cannot hold to
     a space before they reach a slide; the PNG's XMP packet has no such step,
@@ -349,13 +335,6 @@ def test_crossref_cache_round_trip_returns_the_fetched_work_unchanged(tmp_path, 
         crossref.fetch_work("10.1/ü", use_cache=False)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeEncodeError,
-    reason="crossref.fetch_work writes its cache with ensure_ascii=False, so a CrossRef "
-    "reply holding an unpaired \\uD8xx escape raises UnicodeEncodeError and leaves "
-    "a 0-byte cache file",
-)
 def test_crossref_reply_with_an_unpaired_surrogate_escape_is_returned_and_cached(
     tmp_path, monkeypatch
 ):

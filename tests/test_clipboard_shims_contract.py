@@ -52,8 +52,15 @@ class _Run:
 
 def _profile_call():
     return (
-        ([clipboard.PS_EXE, "-NoProfile", "-Command", "$env:USERPROFILE"],),
-        {"capture_output": True, "text": True, "timeout": 30},
+        (
+            [
+                clipboard.PS_EXE,
+                "-NoProfile",
+                "-Command",
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $env:USERPROFILE",
+            ],
+        ),
+        {"capture_output": True, "encoding": "utf-8", "timeout": 30},
     )
 
 

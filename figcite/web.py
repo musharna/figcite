@@ -495,10 +495,16 @@ def serve(port: int = 8765, open_browser: bool = False) -> int:
             file=sys.stderr,
         )
         return 2
-    print(f"figcite ui: http://{HOST}:{srv.server_address[1]}")
-    if open_browser:
-        import webbrowser
+    # Ctrl-C is the only way out of `serve_forever`, as a KeyboardInterrupt;
+    # closing in `finally` releases the listening socket on that exit too,
+    # rather than leaving it to the collector.
+    try:
+        print(f"figcite ui: http://{HOST}:{srv.server_address[1]}")
+        if open_browser:
+            import webbrowser
 
-        webbrowser.open(f"http://{HOST}:{srv.server_address[1]}")
-    srv.serve_forever()
+            webbrowser.open(f"http://{HOST}:{srv.server_address[1]}")
+        srv.serve_forever()
+    finally:
+        srv.server_close()
     return 0

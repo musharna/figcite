@@ -26,6 +26,210 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 - **A long run of spaces in a browser tab title no longer stalls Zotero
   matching.** Splitting the site name off a tab title took time quadratic
   in a run of blanks with no separator after it.
+- **`figcite corpus build --limit N` reports every DOI.** On reaching the
+  limit the build stopped, so the DOIs after that point got no outcome and
+  the printed tally no longer added up to the DOI count it announced. Every
+  DOI is reported now: an open-access paper the limit kept from being fetched
+  is `past-limit`, and the rest keep their own reasons (`not-open-access`,
+  ...).
+- **`figcite whereis` and the duplicate-figure report give the same answer
+  however the corpus was built.** The figure index was read in the order it
+  was built, so a figure filed under two papers at the same distance was
+  named after whichever was indexed first, and the other papers carrying a
+  figure (the deck audit's duplicate column) were listed in index order. The
+  index is now read in paper and label order.
+- **`figcite whereis` on an image that is not there says so.** A path to a
+  missing file was reported as `error: "unrecognized ref 'fig.png'"`, as if
+  the name were bad syntax; it now reads `error: no such file: fig.png`. The
+  web UI's Where is tab still answers such a path with the same 400.
+- **The top-level `error:` line prints the message, never a repr, and never
+  nothing.** An error that reached figcite's last-resort handler as a
+  KeyError printed its message in quotes, and one raised with no message at
+  all (a `MemoryError` decoding a huge image) printed a bare `error: `. The
+  quotes are gone, and an empty message is replaced by the error's type.
+- **`figcite autostart install` and `start` work for a Windows user name
+  with an apostrophe.** The Startup folder's path was pasted into a
+  PowerShell single-quoted string without doubling its quotes, so for
+  `C:\Users\O'Brien` the start command did not parse and the watcher never
+  started. A typographic quote (`’`) did the same. Quotes are now doubled,
+  as PowerShell reads them.
+- **Re-running `figcite autostart install` no longer starts a second
+  watcher beside an orphaned one.** `install` checked only for a running
+  supervisor, so a watcher that had outlived its supervisor got a second
+  one started next to it. `start` already refused that case. `install` now
+  uses the same check.
+- **`figcite bib --check` says when ghostcite cannot start.** A ghostcite on
+  PATH whose interpreter is gone (a pipx shim after a Python upgrade) crashed
+  the check with "No such file or directory" naming the ghostcite file that
+  is there. It is now an error that names ghostcite, says it could not be
+  started, and suggests `pipx reinstall ghostcite`; the .bib is still written.
+- **Stopping `figcite ui` with Ctrl-C closes its listening socket.** Ctrl-C
+  is the only way the UI stops, and nothing closed the server when it did, so
+  the socket stayed open until the collector found it and
+  `python -X dev -m figcite ui` ended with "ResourceWarning: unclosed
+  <socket.socket ...>". The server is now closed on that exit.
+- **`match.by_dhash` no longer reports a margin of 999.** A corpus
+  row whose perceptual hash had a different width from the query's (a
+  hand-edited `dhash`, or one from another hash size) counted as comparable,
+  and `hamming`'s "cannot compare" sentinel was ranked as its distance. When
+  it was the runner-up, the Match reported margin 999, wider than a 64-bit
+  hash can be. Such rows are now left out of the comparison.
+- **A damaged Firefox session store can no longer make figcite expand it
+  far past its declared size.** The session-store decoder copied every
+  repeat the file described in full and only then cut the result to the size
+  the file's header declares, so a 64 KiB store whose header said 16 bytes
+  took about 16 MiB of memory to read, and a larger one proportionally more.
+  Decoding now stops at the declared size.
+- **A corpus build indexes every figure of an article with more than 1,000
+  files.** The S3 listing of an article's files answers 1,000 keys a page,
+  and only the first page was read, so a figure listed after it was never
+  indexed. Every page is read now.
+- **An article with an S3 folder named like `PMC1.²/` is no longer reported
+  failed.** The version test passed digits such as `²` that are not numbers,
+  and reading one as a version number raised `ValueError`, so the build
+  marked the article failed; such a folder is skipped now and the newest
+  numbered version is used.
+- **`figcite apply` on a PDF it already cited no longer stacks a second
+  copy.** The README says `apply` is idempotent, and on a `.pptx` it is, but
+  re-running it on a cited PDF drew every caption again over the first and
+  appended a second credits page. The captions and credits pages `apply`
+  adds to a PDF are now marked, and a re-run takes them off before drawing
+  new ones. A PDF cited by an earlier figcite carries no mark, so the first
+  re-run on it still stacks once.
+- **A PDF caption on a rotated page sits under the image, reading across.**
+  On a page with `/Rotate` (a landscape page exported as a turned portrait
+  one), the caption was laid out as if the page were not turned, so it was
+  drawn sideways along the image's side. It is now placed under the image
+  as the page is shown, and turned with the page.
+- **`figcite grab` answers a rect or dpi MuPDF cannot take with an error that
+  names it** (issue #19). A finite `--rect` coordinate past the range of a C
+  float (`0,0,1,1e300`, or `1e38` with `--frac`, which the page size scales)
+  printed `error: in method 'fz_make_rect', argument 4 of type 'float'`, and a
+  `--dpi` whose image MuPDF refuses to allocate (`--dpi 1000000` on a whole
+  page) printed `error: code=5: Overly large image`. A crop whose edge, at
+  that dpi, lands past pixel 16,777,216 (where MuPDF clamps pixel
+  coordinates) rendered an image cut short at that pixel and reported
+  success, or, lying wholly past it, failed with `Invalid bandwriter header
+  dimensions/setup`. All of these are now refused before rendering, naming
+  the rect, or the dpi and the pixels it would reach. The same refusal is what the nightly fuzz property expected, so the
+  mutation run that aborted on it can check mutants again.
+- **With PyMuPDF not installed, figcite says `No module named 'pymupdf'`**,
+  not `No module named 'fitz'` (the alias it falls back to for PyMuPDF 1.23),
+  which pointed at `pip install fitz`, an unrelated package.
+- **A browser snip reads the Firefox history it copied when the temp
+  directory's path holds a `#` or `?`.** The copy was opened through a
+  SQLite address that took the path as written, so `.../hist#1/places.sqlite`
+  opened `.../hist` instead, created it read-write, and reported the history
+  as unreadable. The path is now quoted into the address.
+- **Stripping a browser's name off a window title, and a publisher's view
+  (`/full`, `.pdf`, `v2`) off a DOI in an address, take time linear in the
+  text.** A title with a long run of spaces and no browser suffix, or an
+  address with a long run of view-like segments that did not end the
+  address, was re-scanned from every position in the run (seconds for a few
+  thousand characters, with the capture waiting on it).
+- **`figcite watch` survives a non-English Windows and a non-ASCII user
+  name.** Windows PowerShell wrote the watcher's output in the console's OEM
+  code page, which figcite read as UTF-8: one localized message (a French
+  "Accès refusé.") raised UnicodeDecodeError and ended the watcher, and a
+  user name such as "José" made every command that needs the Windows profile
+  report that WSL interop was off. The watcher and the profile lookup now ask
+  PowerShell for UTF-8.
+- **A watcher that was killed is no longer logged as a clean run.** When the
+  PowerShell watcher died of a signal (`Stop-Process -Force`, the OOM killer,
+  `wsl --shutdown`) without a WATCH_FAILED line, `figcite watch` printed
+  nothing about it and exited 0, so watch.log read like a watcher that had
+  reached its deadline. It now says which signal killed the watcher and exits
+  1. Ctrl-C is still a clean stop.
+- **Stopping a watcher that would not exit no longer leaves a zombie.**
+  `figcite watch` terminated a watcher that ignored the request to exit but
+  never waited for it, so the process lingered unreaped with its exit status
+  unread. It is now waited for, and killed if SIGTERM does not end it.
+- **watch.log says what failed when a capture's inference or citation lookup
+  raises.** The "(inference failed: ...)" and "(citation lookup failed, ...)"
+  lines, and the note filed on the record, printed only the error's message,
+  which is blank for an error such as MemoryError. They now name its type.
+- **A capture from a Firefox private window is searched by its page title.**
+  " — Mozilla Firefox Private Browsing" stayed on the title sent to CrossRef
+  search, so the search was for the paper's title plus the browser's name.
+- **A PNG's XMP packet is XML when a title or citation holds a control
+  character.** Office pastes a soft line break as a vertical tab (U+000B),
+  and `embed` wrote it into the XMP raw, so every XMP reader rejected the
+  whole packet, DOI and licence included. Characters XML cannot hold now
+  read as a space there, as they already did on a slide.
+- **A record holding a lone surrogate is stored instead of raising.** An
+  unpaired `\ud835` escape in JSON figcite reads (CrossRef, Zotero, the web
+  UI) became text no UTF-8 write accepts, so saving that record to the
+  manifest or a sidecar raised `UnicodeEncodeError`. It is now written as the
+  same escape and reads back unchanged. A high and a low surrogate side by
+  side as two characters, which no JSON reads back as two, is refused with
+  `ValueError` instead of being stored as the one character they encode.
+- **A record whose field was set to the wrong type is refused, not lost.**
+  Code that assigned, say, `rec.year = "2020"` after making a record had it
+  written to the manifest, a sidecar or a PNG, and then every read dropped it
+  without a word. Writing such a record now raises `ValueError`, and `embed`
+  raises before touching the image or its sidecar.
+- **`figcite apply --manifest talk.cited` writes `talk.cited.csv` and
+  `talk.cited.json`.** The flag is a path stem, but a stem with a dot lost
+  its last part, so the manifest landed on `talk.csv` / `talk.json` and
+  overwrote whatever the user kept under those names. Same for a PDF deck.
+- **`figcite apply` no longer fails after writing the deck when the terminal
+  cannot show ⚠.** On a Windows code-page stdout (output redirected) the
+  unsourced-picture warning raised an encoding error, so the command exited 1
+  with the rest of its report lost. A character the terminal cannot show is
+  now printed as an escape instead, for every command.
+- **`figcite register --this-work --adapted-from <DOI>` keeps the
+  adaptation credit.** It was dropped without a word, so the "[figure adapted
+  from ...]" line never reached the slides.
+- **`figcite bib --help` says where the BibTeX goes for a `.json` manifest
+  or the whole store:** stdout, not `<source>.bib` as the help claimed.
+- **`figcite bib` on a malformed apply-manifest `.json` names the file.** It
+  printed only "Expecting value: line 1 column 1 (char 0)" (or an
+  AttributeError for JSON of the wrong shape).
+- **`figcite zotero status` says why a config file was refused.** A key file
+  of mode 644, or one that could not be read, was reported with the
+  "set FIGCITE_ZOTERO_API_KEY ..." advice for an install that was never
+  configured; it now prints the reason, e.g. "Fix with: chmod 600 ...".
+- **`figcite ui`'s Deck tab renders a row whose licence verdict is a name
+  like `__proto__` or `constructor`.** The verdict-to-label map inherited
+  those names from JavaScript's Object, so such a verdict (from a
+  hand-edited sidecar, say) made the whole deck table fail to render. It now
+  shows as itself in warn styling, like any other unmapped verdict.
+- **A tagged JPEG in a deck or PDF is credited as the confirmed record it
+  is.** `figcite tag` files a JPEG's whole record under its sha256 but can
+  fit only the citation into its EXIF, which reads back unconfirmed. The deck
+  and PDF matchers read the EXIF first and stopped there, so a figure the
+  user had confirmed was credited "SOURCE UNCONFIRMED". The manifest's sha256
+  match is now tried first; embedded metadata still answers for a file the
+  manifest does not hold.
+- **`figcite audit` reads the manifest once per deck or PDF.** Every picture
+  with no sha256 match re-read and re-parsed the whole manifest for its
+  perceptual lookup, and a PDF re-encodes every image, so a 60-image PDF
+  parsed the manifest 61 times. The perceptual lookup also searched the
+  global store rather than the manifest the caller handed the matcher; it
+  now searches that manifest.
+- **A caption goes under a picture as it is drawn on the slide.** `apply`
+  placed a caption from a picture's unrotated box, so a picture turned 90
+  degrees got its caption across its middle, and a picture running off the
+  foot of the slide got a caption below the slide, where it is never shown.
+  A caption now goes under the picture's rotated outline and is kept on the
+  slide.
+- **Citations read CrossRef's title markup as text.** CrossRef serves titles
+  with inline JATS/HTML markup, and the citation and the record's title kept
+  it, so a slide credit read `Role of <i>E. coli</i> in H<sub>2</sub>O`. The
+  tags are now dropped (`Role of E. coli in H2O`); a `<` that opens no tag,
+  as in `p < 0.05`, is kept.
+- **A CrossRef reply holding a lone surrogate escape is returned and cached.**
+  A work whose JSON held an unpaired `\ud835` failed the lookup with a
+  UnicodeEncodeError and left an empty cache file. The cache stays UTF-8
+  text, with such a character written back as its `\u` escape.
+- **An empty `FIGCITE_CACHE` or `FIGCITE_CROSSREF_MIN_INTERVAL` is unset.**
+  `FIGCITE_CACHE=""` put the CrossRef cache in the current directory and the
+  Zotero snapshot in `./zotero`; an empty interval stopped every command,
+  `--help` included, with a traceback. Both now take their defaults.
+- **A non-numeric `FIGCITE_CROSSREF_MIN_INTERVAL` is reported by name.** It
+  stopped every command, `--help` included, with `could not convert string
+  to float` and nothing naming the setting. figcite now says which variable
+  holds the bad value and uses the default 1.05 s.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit

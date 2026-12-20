@@ -126,7 +126,7 @@ def test_install_writes_the_launcher_and_starts_it(windows, capsys):
         _installed(windows, "  started now; verify with `figcite autostart status`\n"),
         "",
     )
-    assert windows.kinds() == ["startup", "supervisors?", "start"]
+    assert windows.kinds() == ["startup", "supervisors?", "watchers?", "start"]
     assert _launcher(windows).read_text(encoding="ascii") == autostart.vbs_source(24.0)
     assert (store.DATA_DIR / "watch.log").exists()
 

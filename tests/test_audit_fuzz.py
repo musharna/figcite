@@ -678,11 +678,6 @@ def test_s3_prefix_picks_the_newest_numbered_version(monkeypatch, versions, nois
     assert pmc.s3_prefix("PMC7") is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="s3_prefix tests a version with str.isdigit(), which passes '²' that int() rejects",
-)
 def test_s3_prefix_skips_a_version_that_is_a_digit_but_not_a_number(monkeypatch):
     monkeypatch.setattr(pmc, "_get", lambda url, **kw: _listing("PMC1.1/", "PMC1.2/"))
     assert pmc.s3_prefix("PMC1") == "PMC1.2/"
@@ -869,11 +864,8 @@ def test_clean_browser_title_gives_back_the_searchable_title(title, suffix, unre
     assert clipboard.clean_browser_title(unread + title + suffix) == title
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="clean_browser_title keeps ' — Mozilla Firefox Private Browsing', which reaches CrossRef search",
-)
+# Was a strict xfail until the fix landed: clean_browser_title kept ' — Mozilla Firefox
+# Private Browsing', which reached CrossRef search
 def test_a_private_window_title_is_searched_without_the_browser_name(monkeypatch):
     asked = []
     monkeypatch.setattr(
@@ -933,11 +925,6 @@ def test_title_from_pdf_name_recovers_the_title_of_a_zotero_attachment(who, year
 _NBSP_RUN = " " * 6000  # a whitespace run HTML <title> does not collapse
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="strip_browser_suffix is quadratic in a whitespace run (unanchored \\s+ before the suffix)",
-)
 def test_strip_browser_suffix_costs_a_few_passes_not_n_squared():
     title = "Paper" + _NBSP_RUN + "x"
     assert browser.strip_browser_suffix(title + " - Mozilla Firefox") == title
@@ -962,11 +949,6 @@ def test_title_variants_costs_a_few_passes_not_n_squared():
     assert cost < _LINEAR_BUDGET, f"{cost:.0f} passes"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="doi_from_url_text (URL_DOI_TAIL) is quadratic in a run of version-like segments",
-)
 def test_doi_from_url_text_costs_a_few_passes_not_n_squared():
     assert (
         browser.doi_from_url_text("https://x.org/10.1234/abc" + "v1" * 3000 + "/full")

@@ -338,9 +338,11 @@ def test_install_writes_the_launcher_and_the_log_then_starts_it(monkeypatch, tmp
     rewritten, the log is kept, and nothing is started twice."""
     vbs, log, asked = _install_machine(monkeypatch, tmp_path)
     sup = _probe(autostart._MATCH_SUPERVISOR)
+    wat = _probe(autostart._MATCH_WATCHERS)
     seen = _ps_answers(
         monkeypatch,
         _cp(stdout=STARTUP + "\r\n"),
+        _cp(stdout="PROBE_OK\r\n"),
         _cp(stdout="PROBE_OK\r\n"),
         _cp(stdout="STARTED\r\n"),
         _cp(stdout=STARTUP + "\r\n"),
@@ -353,7 +355,7 @@ def test_install_writes_the_launcher_and_the_log_then_starts_it(monkeypatch, tmp
     assert vbs.read_bytes() == _expected_vbs(log, "1.5").encode("ascii")
     assert log.read_bytes() == b""
     assert asked == [VBS_WIN]
-    assert seen == [ASK_STARTUP, (sup, 120), (START_SCRIPT, 120)]
+    assert seen == [ASK_STARTUP, (sup, 120), (wat, 120), (START_SCRIPT, 120)]
 
     log.write_text("=== figcite watch session 2026-12-10T09:14:58+00:00 ===\n", encoding="utf-8")
     again = autostart.install(hours=1.5, start_now=True)
@@ -361,7 +363,7 @@ def test_install_writes_the_launcher_and_the_log_then_starts_it(monkeypatch, tmp
     assert again == {**got, "started": False}
     assert vbs.read_bytes() == _expected_vbs(log, "1.5").encode("ascii")
     assert log.read_text(encoding="utf-8").startswith("=== figcite watch session")
-    assert seen[3:] == [ASK_STARTUP, (sup, 120)]
+    assert seen[4:] == [ASK_STARTUP, (sup, 120)]
 
 
 def test_install_defaults_to_a_24h_deadline_and_starting_now(monkeypatch, tmp_path):
@@ -371,12 +373,15 @@ def test_install_defaults_to_a_24h_deadline_and_starting_now(monkeypatch, tmp_pa
     that does."""
     vbs, log, _ = _install_machine(monkeypatch, tmp_path)
     sup = _probe(autostart._MATCH_SUPERVISOR)
+    wat = _probe(autostart._MATCH_WATCHERS)
     seen = _ps_answers(
         monkeypatch,
         _cp(stdout=STARTUP),
         _cp(stdout="PROBE_OK"),
+        _cp(stdout="PROBE_OK"),
         _cp(stdout="STARTED"),
         _cp(stdout=STARTUP),
+        _cp(stdout="PROBE_OK"),
         _cp(stdout="PROBE_OK"),
         _cp(stdout="", stderr="The system cannot find the file specified.", returncode=1),
     )
@@ -387,7 +392,7 @@ def test_install_defaults_to_a_24h_deadline_and_starting_now(monkeypatch, tmp_pa
     assert vbs.read_bytes() == _expected_vbs(log, "24").encode("ascii")
 
     assert autostart.install()["started"] is False
-    assert seen == [ASK_STARTUP, (sup, 120), (START_SCRIPT, 120)] * 2
+    assert seen == [ASK_STARTUP, (sup, 120), (wat, 120), (START_SCRIPT, 120)] * 2
 
 
 def test_install_with_no_start_leaves_powershell_one_question(monkeypatch, tmp_path):
