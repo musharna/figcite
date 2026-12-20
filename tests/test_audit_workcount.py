@@ -485,7 +485,7 @@ def test_corpus_build_limit_stops_all_fetching_after_the_limit(monkeypatch):
 
     out = corpus.build(["10.1/a", "10.1/b"], limit=1)
 
-    assert [(o.doi, o.status) for o in out] == [("10.1/a", "indexed")]
+    assert [(o.doi, o.status) for o in out] == [("10.1/a", "indexed"), ("10.1/b", "past-limit")]
     assert corpus.status() == {"figures": 1, "papers": 1}
     assert len(calls) == 1 + 5  # lookup, then paper a's five requests
     assert not any("PMC2" in c for c in calls)

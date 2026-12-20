@@ -474,10 +474,6 @@ def test_figure_urls_are_read_past_the_first_thousand_keys(monkeypatch):
     assert len(asked) == 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="corpus.build breaks out of its loop at --limit, so every DOI after that point gets no outcome at all, though the build promises one per DOI",
-)
 def test_a_limited_corpus_build_still_accounts_for_every_doi(monkeypatch):
     dois = [f"10.5555/oa.{i}" for i in range(5)]
     recs = [
