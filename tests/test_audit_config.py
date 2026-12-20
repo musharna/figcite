@@ -268,31 +268,10 @@ def test_the_contact_address_is_the_one_in_figcite_mailto(tmp_path):
 @pytest.mark.parametrize(
     "var",
     [
-        pytest.param(
-            "FIGCITE_HOME",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="store.py:12 FIGCITE_HOME='' makes the data dir '.', the current directory",
-            ),
-        ),
-        pytest.param(
-            "FIGCITE_LIBRARY",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="store.py:15 FIGCITE_LIBRARY='' files tagged images into the current directory",
-            ),
-        ),
+        pytest.param("FIGCITE_HOME"),
+        pytest.param("FIGCITE_LIBRARY"),
         pytest.param("FIGCITE_CACHE"),
-        pytest.param(
-            "FIGCITE_ZOTERO_CACHE",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="zotero.py:54 FIGCITE_ZOTERO_CACHE='' puts the Zotero snapshot in the current directory",
-            ),
-        ),
+        pytest.param("FIGCITE_ZOTERO_CACHE"),
     ],
 )
 def test_an_empty_location_variable_is_the_default_not_the_current_directory(tmp_path, var):
@@ -301,11 +280,6 @@ def test_an_empty_location_variable_is_the_default_not_the_current_directory(tmp
     assert dump(tmp_path, **{var: ""}) == defaults(tmp_path / "home")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="store.py:12 with FIGCITE_HOME='' store.put writes manifest.jsonl into the current directory",
-)
 def test_an_empty_figcite_home_does_not_write_the_manifest_where_the_shell_stands(tmp_path):
     """What the previous test means for a user: the real `store.put`, run from
     some project folder with FIGCITE_HOME exported empty."""
@@ -334,11 +308,6 @@ def test_an_empty_figcite_home_does_not_write_the_manifest_where_the_shell_stand
     assert json.loads(default_manifest.read_text())["doi"] == "10.1234/x"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="zotero.py:81 FIGCITE_ZOTERO_CONFIG='' reads '.' as the credential file and refuses complete env credentials",
-)
 def test_an_empty_config_path_does_not_block_credentials_from_the_environment(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
@@ -389,11 +358,6 @@ def test_a_bad_crossref_interval_is_reported_by_name_not_dumped(tmp_path, value)
         assert (bad.returncode, bad.stdout) == (0, ok.stdout)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="zotero.py:57 a non-numeric FIGCITE_ZOTERO_TTL_HOURS fails `zotero status` with 'could not convert string to float' and no variable name",
-)
 def test_a_bad_zotero_ttl_is_reported_by_name(tmp_path):
     # The control: a valid value, and status runs to its usual answer.
     ok = run_cli(tmp_path, "zotero", "status", FIGCITE_ZOTERO_TTL_HOURS="2")

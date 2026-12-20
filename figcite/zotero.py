@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import unicodedata
 from contextlib import contextmanager
@@ -55,12 +56,34 @@ API_VERSION = "3"
 TIMEOUT = 30
 PAGE = 100
 
+
+def _env_hours(name: str, default: float) -> float:
+    """The number of hours in environment variable `name`, or `default` when
+    it is unset or empty.
+
+    Read at import, by `clipboard`'s watcher as well as by `cli`'s commands,
+    and `float()`'s own message does not say which variable it was given, so a
+    value that is not a number is reported on stderr by the variable's name and
+    the default is used instead.
+    """
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        print(f"figcite: {name}={raw!r} is not a number of hours; using {default}", file=sys.stderr)
+        return default
+
+
 # A local library snapshot. Kept beside the CrossRef cache so `FIGCITE_CACHE`
-# relocates both together.
-CACHE_DIR = Path(os.environ.get("FIGCITE_ZOTERO_CACHE", _CROSSREF_CACHE.parent / "zotero"))
+# relocates both together. A variable set but empty is unset, as everywhere
+# else in figcite: read with `get(name, default)` it was `Path("")`, the
+# current directory.
+CACHE_DIR = Path(os.environ.get("FIGCITE_ZOTERO_CACHE") or _CROSSREF_CACHE.parent / "zotero")
 # Refresh the snapshot when it is older than this. A reference library changes
 # slowly; a stale hit is still a real hit, and `figcite zotero sync` forces it.
-DEFAULT_TTL_HOURS = float(os.environ.get("FIGCITE_ZOTERO_TTL_HOURS", "168"))
+DEFAULT_TTL_HOURS = _env_hours("FIGCITE_ZOTERO_TTL_HOURS", 168.0)
 
 
 class NotConfigured(RuntimeError):
@@ -92,7 +115,7 @@ class NoCredentials(NotConfigured):
 # world-readable copy of a live credential. This file is written 0600 instead,
 # and `credentials()` complains if the mode is ever loosened.
 CONFIG_FILE = Path(
-    os.environ.get("FIGCITE_ZOTERO_CONFIG", Path.home() / ".config" / "figcite" / "zotero.json")
+    os.environ.get("FIGCITE_ZOTERO_CONFIG") or Path.home() / ".config" / "figcite" / "zotero.json"
 )
 
 

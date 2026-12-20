@@ -8,6 +8,19 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **An empty `FIGCITE_HOME`, `FIGCITE_LIBRARY`, `FIGCITE_ZOTERO_CACHE` or
+  `FIGCITE_ZOTERO_CONFIG` means the default, not the current directory.** A
+  variable exported but empty was read as `Path("")`, which is `.`: with
+  `FIGCITE_HOME=""` the manifest, staging folder and library were written into
+  whatever folder the shell stood in, and with `FIGCITE_ZOTERO_CONFIG=""` the
+  current directory was read as the credential file, so complete credentials
+  from the environment were refused with `Is a directory: '.'`. Empty is now
+  unset, as it already was for the Zotero credential variables.
+- **A `FIGCITE_ZOTERO_TTL_HOURS` that is not a number is reported by name.**
+  `figcite zotero status` failed with `could not convert string to float`, and
+  nothing said which setting held the value. figcite now prints
+  `FIGCITE_ZOTERO_TTL_HOURS='…' is not a number of hours; using 168.0` on
+  stderr and carries on with the default; an empty value is the default.
 - **`figcite corpus build --limit N` reports every DOI.** On reaching the
   limit the build stopped, so the DOIs after that point got no outcome and
   the printed tally no longer added up to the DOI count it announced. Every
