@@ -607,10 +607,6 @@ def test_watch_closes_the_watchers_output_pipe(tmp_path, monkeypatch, capsys):
 # ------------------------------------------------- the UI's listening socket
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="web.serve never calls server_close, so Ctrl-C leaves its listening socket open",
-)
 def test_serve_closes_its_socket_when_interrupted(monkeypatch, capsys):
     # Positive control: closing a server made the same way releases it.
     probe = web.make_server(0)

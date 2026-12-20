@@ -51,6 +51,9 @@ def test_a_working_bind_still_serves(monkeypatch):
         def serve_forever(self):
             served.append(True)
 
+        def server_close(self):
+            pass
+
     monkeypatch.setattr(web, "make_server", lambda port: FakeSrv())
     assert web.serve(port=0) == 0
     assert served, "serve_forever never ran on a healthy bind"

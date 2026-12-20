@@ -446,11 +446,6 @@ def test_stop_reaps_a_watcher_it_had_to_terminate():
 # ------------------------------------------------------------ the local web UI
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="web.serve never closes its listening socket when Ctrl-C ends serve_forever",
-)
 def test_ui_closes_its_socket_on_ctrl_c(monkeypatch, capsys):
     """`figcite ui` -> web.serve (figcite/web.py:406-438).
 

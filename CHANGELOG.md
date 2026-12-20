@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **Stopping `figcite ui` with Ctrl-C closes its listening socket.** Ctrl-C
+  is the only way the UI stops, and nothing closed the server when it did, so
+  the socket stayed open until the collector found it and
+  `python -X dev -m figcite ui` ended with "ResourceWarning: unclosed
+  <socket.socket ...>". The server is now closed on that exit.
 - **`match.by_dhash` no longer reports a margin of 999.** A corpus
   row whose perceptual hash had a different width from the query's (a
   hand-edited `dhash`, or one from another hash size) counted as comparable,
