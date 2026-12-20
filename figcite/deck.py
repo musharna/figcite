@@ -494,7 +494,12 @@ def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
     # As `apply` does for the deck: a manifest directory that does not exist
     # yet failed the command after the cited deck had already been written.
     path.parent.mkdir(parents=True, exist_ok=True)
-    stem = path.with_suffix("")
+    # `path` is the deck the manifest describes (apply's default), one of the
+    # manifest's own two files, or the stem `apply --manifest` documents. Only
+    # the first two carry a suffix to swap: cutting any suffix turned the stem
+    # `talk.cited` into `talk`, and the manifest landed on the user's own
+    # talk.csv / talk.json.
+    stem = path.with_suffix("") if path.suffix.lower() in (".pptx", ".csv", ".json") else path
     csv_path = str(stem) + ".csv"
     json_path = str(stem) + ".json"
     cols = [

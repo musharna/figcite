@@ -504,7 +504,10 @@ def _measure(text: str, width: float, fontsize: float, fontname: str = "helv") -
 
 
 def _write_manifest(path: str | Path, rows: list[dict]) -> dict:
-    stem = str(Path(path).with_suffix(""))
+    # The deck, one of the manifest's own files, or a stem kept whole: see
+    # deck._write_manifest (`--manifest talk.cited` lost `.cited`).
+    path = Path(path)
+    stem = str(path.with_suffix("") if path.suffix.lower() in (".pdf", ".csv", ".json") else path)
     cols = [
         "n",
         "page",
