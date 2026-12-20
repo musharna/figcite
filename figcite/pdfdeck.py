@@ -24,8 +24,13 @@ from typing import Any, Iterator, Optional
 try:
     # PyMuPDF's own name; see pdfgrab.py for why not its `fitz` alias.
     import pymupdf as fitz
-except ImportError:  # PyMuPDF older than 1.24, which pyproject still allows
-    import fitz  # noqa: TID251 -- PyMuPDF 1.23 has no other name
+except ImportError as no_pymupdf:  # PyMuPDF older than 1.24, which pyproject still allows
+    try:
+        import fitz  # noqa: TID251 -- PyMuPDF 1.23 has no other name
+    except ModuleNotFoundError as e:
+        if e.name != "fitz":
+            raise
+        raise no_pymupdf from None  # PyMuPDF absent: name it, not its alias (see pdfgrab.py)
 
 from . import store
 from .provenance import Record, dhash_bytes, read_embedded, sha256_bytes
