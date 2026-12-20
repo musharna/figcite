@@ -349,13 +349,6 @@ def test_crossref_cache_round_trip_returns_the_fetched_work_unchanged(tmp_path, 
         crossref.fetch_work("10.1/ü", use_cache=False)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeEncodeError,
-    reason="crossref.fetch_work writes its cache with ensure_ascii=False, so a CrossRef "
-    "reply holding an unpaired \\uD8xx escape raises UnicodeEncodeError and leaves "
-    "a 0-byte cache file",
-)
 def test_crossref_reply_with_an_unpaired_surrogate_escape_is_returned_and_cached(
     tmp_path, monkeypatch
 ):

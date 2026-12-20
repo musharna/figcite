@@ -8,6 +8,23 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **Citations read CrossRef's title markup as text.** CrossRef serves titles
+  with inline JATS/HTML markup, and the citation and the record's title kept
+  it, so a slide credit read `Role of <i>E. coli</i> in H<sub>2</sub>O`. The
+  tags are now dropped (`Role of E. coli in H2O`); a `<` that opens no tag,
+  as in `p < 0.05`, is kept.
+- **A CrossRef reply holding a lone surrogate escape is returned and cached.**
+  A work whose JSON held an unpaired `\ud835` failed the lookup with a
+  UnicodeEncodeError and left an empty cache file. The cache stays UTF-8
+  text, with such a character written back as its `\u` escape.
+- **An empty `FIGCITE_CACHE` or `FIGCITE_CROSSREF_MIN_INTERVAL` is unset.**
+  `FIGCITE_CACHE=""` put the CrossRef cache in the current directory and the
+  Zotero snapshot in `./zotero`; an empty interval stopped every command,
+  `--help` included, with a traceback. Both now take their defaults.
+- **A non-numeric `FIGCITE_CROSSREF_MIN_INTERVAL` is reported by name.** It
+  stopped every command, `--help` included, with `could not convert string
+  to float` and nothing naming the setting. figcite now says which variable
+  holds the bad value and uses the default 1.05 s.
 - **`figcite ui` shows the answer for the figure and deck in the box, not
   an earlier one.** Searching a second figure on the Where is tab before the
   first search had answered, or auditing a second deck before the first audit
