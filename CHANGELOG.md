@@ -10,7 +10,7 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 - **One long URL no longer fails a whole cited PDF.** `figcite apply` on a PDF
   measured a credit's run of characters with no spaces (a long URL, a title in
-  Chinese) as if it took one line. Past about 680 characters it stopped with
+  Chinese) as if it took one line. Past some 600 characters it stopped with
   "text does not fit" and wrote nothing; a shorter one was drawn below 9pt. It
   is now measured as it is drawn, and one longer than a page continues on the
   next page.
