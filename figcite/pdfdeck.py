@@ -545,17 +545,48 @@ def _split_to_fit(text: str, width: float, fontsize: float, room: float) -> tupl
     """The longest run of `text`'s leading words `_measure` fits in `room`, and the rest.
 
     `_measure` never shrinks as words are added, so the cut is found by
-    bisection. The head is "" when not even the first word fits.
+    bisection. A word wider than a line is drawn broken across lines, so it is
+    cut at one of those breaks when only some of its lines fit. The head is ""
+    when not even the first line fits.
     """
+
+    def most(n: int, head) -> int:
+        """The largest k up to n for which `head(k)` fits."""
+        lo, hi = 0, n
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if _measure(head(mid), width, fontsize) <= room:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
     words = text.split()
-    lo, hi = 0, len(words)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if _measure(" ".join(words[:mid]), width, fontsize) <= room:
-            lo = mid
-        else:
-            hi = mid - 1
-    return " ".join(words[:lo]), " ".join(words[lo:])
+    n = most(len(words), lambda k: " ".join(words[:k]))
+    head, rest = words[:n], words[n:]
+    if rest:
+        pieces = _pieces(rest[0], width, fontsize, _face(text, "helv")[1])
+        k = most(len(pieces) - 1, lambda k: " ".join([*head, "".join(pieces[:k])]))
+        if k:
+            head.append("".join(pieces[:k]))
+            rest[0] = "".join(pieces[k:])
+    return " ".join(head), " ".join(rest)
+
+
+def _pieces(word: str, width: float, fontsize: float, font) -> list[str]:
+    """`word` as `insert_textbox` puts it on lines: whole when a line holds it,
+    otherwise cut between characters, each line filled before the next."""
+    if font.text_length(word, fontsize=fontsize) <= width:
+        return [word]
+    pieces, cur = [""], 0.0
+    for c in word:
+        w = font.text_length(c, fontsize=fontsize)
+        if pieces[-1] and cur + w > width:
+            pieces.append("")
+            cur = 0.0
+        pieces[-1] += c
+        cur += w
+    return pieces
 
 
 def _measure(text: str, width: float, fontsize: float, fontname: str = "helv") -> float:
@@ -564,6 +595,13 @@ def _measure(text: str, width: float, fontsize: float, fontname: str = "helv") -
     _, font, text = _face(" ".join((text or "").split()), fontname)
     lines, cur = 1, 0.0
     for word in text.split():
+        # A word wider than a line (a long URL, a title in Chinese) takes as
+        # many lines as it is broken into; counted as one line, its box was too
+        # short at any font size and the whole deck failed.
+        *full, word = _pieces(word, width, fontsize, font)
+        if full:
+            lines += len(full) + (cur > 0)
+            cur = 0.0
         # PyMuPDF's stub says int; the C call takes a float and layout is in points.
         w = font.text_length(word + " ", fontsize=fontsize)  # pyright: ignore[reportArgumentType]
         if cur + w > width:

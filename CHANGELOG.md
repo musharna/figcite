@@ -8,6 +8,19 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **One long URL no longer fails a whole cited PDF.** `figcite apply` on a PDF
+  measured a credit's run of characters with no spaces (a long URL, a title in
+  Chinese) as if it took one line. Past about 680 characters it stopped with
+  "text does not fit" and wrote nothing; a shorter one was drawn below 9pt. It
+  is now measured as it is drawn, and one longer than a page continues on the
+  next page.
+- **`figcite grab` on a rect too small to hold a pixel says so.** A rect such
+  as `10,10,10.001,10.001` printed MuPDF's "Invalid bandwriter header
+  dimensions/setup"; the error now gives the crop's size in pixels and says to
+  raise the dpi or crop a larger rect.
+- **`figcite zotero status` with nothing configured names `figcite zotero
+  configure`.** It advised setting environment variables, which the clipboard
+  watcher does not see when they are exported from a shell.
 - **A Zotero API key that cannot be sent is no longer printed.** A key with
   a trailing carriage return (`--api-key "$(cat key.txt)"` from a Windows
   file) was refused by `requests` with a message that quoted it, and figcite

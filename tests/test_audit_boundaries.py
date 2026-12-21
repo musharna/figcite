@@ -5,13 +5,10 @@ collision, a DOI longer than a cache file name keeps, a `Retry-After` of
 `nan`, a sub-pixel crop, a credit longer than a page, a year before 1900,
 two filings inside one second, an index of -1 -- and compares exact values.
 
-The bugs this audit found are kept as `known_bug` tests: strict xfails that
-expect ONE exception type, `BugReproduced`, raised only by the assertion that
-reproduces the bug. Every other assertion in those tests is a positive control
-on the legitimate path next to the edge, and it is a plain `assert`: if a
-positive control breaks, the test FAILS rather than hiding inside the xfail.
-When a bug is fixed, its test XPASSes, strict turns that into a failure, and
-the marker comes off.
+The bugs this audit found were strict xfails until each was fixed. In those
+tests `BugReproduced` is raised only by the assertion that reproduces the bug;
+every other assertion is a positive control on the legitimate path next to the
+edge, and it is a plain `assert`, so a failure says which of the two broke.
 
 The network is replaced at `requests.get` (CrossRef), and conftest blocks real
 sockets besides. PDFs and images are written and read for real under
@@ -41,17 +38,13 @@ from figcite.provenance import Record, embed, sha256_bytes
 
 
 class BugReproduced(AssertionError):
-    """Raised by the one assertion in a `known_bug` test that reproduces it."""
+    """Raised by the one assertion in a test that reproduces its bug."""
 
 
 def bug_unless(holds: bool, what: str) -> None:
     """The reproducing assertion. Positive controls use plain `assert`."""
     if not holds:
         raise BugReproduced(what)
-
-
-def known_bug(reason: str):
-    return pytest.mark.xfail(strict=True, raises=BugReproduced, reason=reason)
 
 
 # ------------------------------------------------------------------ helpers
@@ -292,10 +285,8 @@ def test_a_rect_one_point_wide_at_72_dpi_renders_one_pixel(one_page_pdf, tmp_pat
         assert im.size == (1, 1)
 
 
-@known_bug(
-    "pdfgrab.crop: a rect with positive area that renders to zero pixels "
-    "(e.g. 0.001 pt at 72 dpi) raises MuPDF's raw FzErrorArgument instead of a ValueError"
-)
+# Was a strict xfail until the fix landed: pdfgrab.crop: a rect with positive area that renders to
+# zero pixels (e.g. 0.001 pt at 72 dpi) raised MuPDF's raw FzErrorArgument instead of a ValueError
 def test_a_sub_pixel_rect_is_refused_by_figcite_not_by_mupdf(one_page_pdf, tmp_path):
     """Issue #11 item 2 moved empty and inverted rects to figcite's own check.
 
@@ -392,10 +383,9 @@ def test_a_credit_longer_than_a_page_is_shown_whole(tmp_path):
     bug_unless(missing == [], f"{len(missing)} of {len(filler)} words of the credit are off-page")
 
 
-@known_bug(
-    "pdfdeck._measure sizes an unbreakable run (a long URL) as at most two lines, so a "
-    "credit holding ~680+ such characters raises 'text does not fit' and fails pdfdeck.apply"
-)
+# Was a strict xfail until the fix landed: pdfdeck._measure sized an unbreakable run (a long URL) as
+# at most two lines, so a credit holding ~680+ such characters raised 'text does not fit' and failed
+# pdfdeck.apply
 def test_a_credit_with_a_very_long_url_does_not_fail_the_whole_deck(tmp_path):
     """A record tagged with only a URL (`figcite tag --url`) is credited by its URL.
 

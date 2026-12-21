@@ -428,8 +428,9 @@ def test_zotero_status_with_no_config_file_is_not_configured_and_with_one_is(
     assert cli.main(["zotero", "status"]) == 1
     assert capsys.readouterr() == (
         "Zotero: NOT CONFIGURED\n"
-        "  set FIGCITE_ZOTERO_API_KEY, FIGCITE_ZOTERO_LIBRARY_ID and\n"
-        "  FIGCITE_ZOTERO_LIBRARY_TYPE (user|group) to enable library-first resolution\n",
+        "  run `figcite zotero configure --api-key ... --library-id ... --type user|group`\n"
+        "  to enable library-first resolution (FIGCITE_ZOTERO_* variables exported in a\n"
+        "  shell do not reach the clipboard watcher)\n",
         "",
     )
 
