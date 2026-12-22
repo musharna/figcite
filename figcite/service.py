@@ -936,7 +936,9 @@ def whereis(ref_or_path) -> dict:
             "matches": [],
             "reason": getattr(verdict, "reason", "the corpus is empty"),
         }
-    if not isinstance(verdict, match.Match):
+    # A tie between papers is an answer: ORB could only pick one of them (the one
+    # with the larger image, or the only one still on disk) or miss them all.
+    if not isinstance(verdict, match.Match) and not getattr(verdict, "dois", ()):
         orb = match.by_orb(blob, rows, corpus.IMAGE_DIR, corpus.DESCRIPTOR_DIR)
         # An ORB NoMatch is a real search of the corpus, so it outranks dhash's
         # could-not-decide -- which only ever meant "a crop is invisible to me".

@@ -104,7 +104,7 @@ def all_rows(conn: sqlite3.Connection) -> list[FigureRow]:
     """Every row, in primary-key order.
 
     Ordered, not in whatever order SQLite yields: `whereis` names the first
-    of two equally near figures and `duplicates` prints its hits as found, so
+    of one paper's equally near figures and `duplicates` prints its hits as found, so
     a bare SELECT made both answers follow the order the corpus was BUILT in,
     and two indexes holding the same rows answered differently.
     """

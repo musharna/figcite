@@ -51,6 +51,10 @@ class NoMatch:
 @dataclass
 class CouldNotDecide:
     reason: str
+    # The papers this could not choose between, when that is the reason. Not
+    # the same as having learned nothing: the figure IS in the corpus, more
+    # than once, so a search that finds nothing may not overrule it.
+    dois: tuple[str, ...] = ()
 
 
 Verdict = Union[Match, NoMatch, CouldNotDecide]
@@ -130,6 +134,17 @@ def by_dhash(query_bytes: bytes, rows) -> Verdict:
         return CouldNotDecide(
             "no perceptual-hash hit; dhash cannot see a crop, so this is not "
             "evidence the figure is absent"
+        )
+    # A figure published twice (a reprint, a preprint and its article) hashes
+    # the same in both papers. Naming the first row's would credit a paper for
+    # its place in the corpus, so name them all, in an order rows do not set.
+    tied = {(r.doi or r.pmcid).strip().lower(): r.doi or r.pmcid for d, r in scored if d == best_d}
+    if len(tied) > 1:
+        dois = tuple(tied[k] for k in sorted(tied))
+        return CouldNotDecide(
+            f"{len(dois)} papers hold a figure equally close to this one "
+            f"(hamming {best_d}): {', '.join(dois)}",
+            dois=dois,
         )
     # 64 stands in for "as far away as an 8x8 dhash can be" when there is only
     # one row, so a lone corpus figure reports a wide margin rather than none.

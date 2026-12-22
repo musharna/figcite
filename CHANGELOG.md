@@ -8,6 +8,11 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **`figcite whereis` names every paper that holds the figure, not just one.**
+  A figure published twice (a reprint, a preprint and its article) matches both
+  papers equally. `whereis` answered `match` with the one whose PMC ID sorts
+  first and did not mention the other. It now answers `could-not-decide` and
+  lists the DOIs.
 - **The README said `figcite pending` lists the newest capture first; it lists
   the oldest first, and stays that way.** `confirm m0` names a capture by its
   place in the list, and the watcher adds captures while it is on screen. Newest

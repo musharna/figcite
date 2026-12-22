@@ -458,7 +458,9 @@ feature. "I searched your corpus and this figure is not in it" and "I could
 not look" license completely different next actions, and collapsing them is
 how a tool ends up asserting an absence it never observed. A `could-not-decide`
 always carries its reason — the corpus is empty, the image is too smooth to
-identify, the two best candidates are too close to call.
+identify, the two best candidates are too close to call. A figure that appears
+in two papers you have indexed is one of these: the reason lists both DOIs, and
+`whereis` picks neither.
 
 **A match is a candidate, never a citation.** `whereis` prints DOIs for you to
 confirm; nothing is written to a record on the strength of a pixel match.
