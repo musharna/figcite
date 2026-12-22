@@ -51,10 +51,6 @@ def _fast(n: int):
     )
 
 
-def _bug(reason: str):
-    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
-
-
 def _figure(seed: int, fmt: str = "PNG") -> bytes:
     """A structured opaque figure whose dhash carries signal (not all 0s or 1s)."""
     rng = random.Random(seed)
@@ -703,10 +699,6 @@ def test_a_dhash_verdict_with_a_clear_nearest_figure_ignores_corpus_order(near, 
     assert isinstance(match.by_dhash(blob, [off[i] for i in order]), match.CouldNotDecide)
 
 
-@_bug(
-    "match.by_dhash breaks an exact tie between two DOIs by corpus row order, "
-    "asserting whichever paper was indexed first with margin 0"
-)
 def test_a_figure_published_in_two_papers_is_not_credited_by_index_order():
     """The same figure republished under two DOIs (exactly the case
     `corpus.duplicates_of` exists to surface) hashes identically in both. A

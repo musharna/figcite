@@ -184,16 +184,15 @@ def test_the_margin_is_the_gap_to_the_runner_up_from_an_imperfect_hit():
     )
 
 
-def test_two_figures_at_the_same_distance_are_ranked_by_distance_alone():
+def test_two_papers_at_the_same_distance_are_both_named_and_neither_chosen():
     """`sorted(..., key=lambda t: t[0])` survived dropping the key (25, 27).
 
     Without the key, sorted compares whole (distance, row) tuples, and two
     rows at the same distance -- the same figure filed under two papers, which
     a corpus built from PMC holds whenever a figure is reprinted -- are then
     compared with `<`, which a `FigureRow` does not define: the query raised
-    TypeError instead of answering. With the key the sort is stable, so the
-    first of the tied rows in corpus order is named, and the margin of 0 is
-    what tells the reader the hit is not unique.
+    TypeError instead of answering. The first of the tied rows used to be
+    named, at a margin of 0 that `service.whereis` never showed anyone.
     """
     same = _flip_bits(QDH, 2)
     rows = [
@@ -201,7 +200,14 @@ def test_two_figures_at_the_same_distance_are_ranked_by_distance_alone():
         _row(same, "10.1/second", "PMC8", "Figure 3", "second.png"),
     ]
 
-    assert match.by_dhash(QUERY, rows) == match.Match(
+    both = match.CouldNotDecide(
+        "2 papers hold a figure equally close to this one (hamming 2): 10.1/first, 10.1/second",
+        dois=("10.1/first", "10.1/second"),
+    )
+    assert match.by_dhash(QUERY, rows) == match.by_dhash(QUERY, rows[::-1]) == both
+    # One paper holding the figure twice is no tie, however its DOI is cased.
+    twice = [rows[0], _row(same, "10.1/FIRST", "PMC7", "Figure S1", "s1.png")]
+    assert match.by_dhash(QUERY, twice) == match.Match(
         doi="10.1/first",
         pmcid="PMC7",
         label="Figure 1",

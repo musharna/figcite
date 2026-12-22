@@ -242,6 +242,37 @@ def test_two_could_not_decides_give_both_reasons(tmp_path, monkeypatch, rows, no
     }
 
 
+def test_a_tie_between_papers_is_reported_and_not_put_to_orb(
+    tmp_path, monkeypatch, rows, no_tabs, orb_calls
+):
+    """With the real `by_dhash`. ORB finding nothing would turn "in your corpus
+    twice" into "not in your corpus"; ORB finding one paper would hide the other."""
+    seen, answer = orb_calls
+    blob = _textured(3)
+    rows[:] = [
+        _row("PMC8", "Figure 3", "the reprint", doi="10.1/reprint", blob=blob),
+        _row("PMC7", "Figure 1", "the original", doi="10.1/original", blob=blob),
+    ]
+    tie = {
+        "verdict": "could-not-decide",
+        "matches": [],
+        "reason": "2 papers hold a figure equally close to this one (hamming 0): "
+        "10.1/original, 10.1/reprint",
+    }
+    for orb in (
+        match.NoMatch(),
+        match.Match("10.1/reprint", "PMC8", "Figure 3", "orb", 44.0, 6.0, "44 inliers"),
+    ):
+        answer[0] = orb
+        assert service.whereis(str(_query(tmp_path, blob))) == tie
+    assert seen == []
+
+    # Positive control: held by one paper only, it is that paper's.
+    del rows[0]
+    got = service.whereis(str(_query(tmp_path, blob)))
+    assert (got["verdict"], [m["doi"] for m in got["matches"]]) == ("match", ["10.1/original"])
+
+
 def test_an_empty_corpus_gives_the_matcher_s_reason_or_says_it_is_empty(
     tmp_path, monkeypatch, rows, no_tabs, orb_calls
 ):

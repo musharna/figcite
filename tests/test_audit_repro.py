@@ -640,9 +640,7 @@ def test_whereis_answer_does_not_depend_on_index_order(tmp_path, corpus_dir):
     """The same figure filed under two papers (a reprint, which a PMC corpus
     holds routinely) sits at the same distance from the query. Two corpora
     holding exactly the same two rows, indexed in opposite orders, must give
-    the same answer -- whether that answer names one of them by a stable rule
-    or declines to choose. Today each names the paper it indexed first, as a
-    plain "match" with no margin in the payload to warn that it was a tie."""
+    the same answer, and that answer names both papers and chooses neither."""
     q = _pattern_png(tmp_path / "query.png")
     dh = dhash_bytes(q.read_bytes())
     a, b = _fig_row(dh, "10.1/paper-a", "PMC1"), _fig_row(dh, "10.1/paper-b", "PMC2")
@@ -659,8 +657,9 @@ def test_whereis_answer_does_not_depend_on_index_order(tmp_path, corpus_dir):
         held.append(sorted(map(repr, corpus.all_rows(conn))))
         conn.close()
     assert held[0] == held[1]
-    assert ab["verdict"] == ba["verdict"] == "match"
     assert ab == ba
+    assert (ab["verdict"], ab["matches"]) == ("could-not-decide", [])
+    assert ab["reason"].endswith("10.1/paper-a, 10.1/paper-b")
 
 
 def test_duplicates_lists_every_reprint_whatever_the_index_order(tmp_path, corpus_dir):
