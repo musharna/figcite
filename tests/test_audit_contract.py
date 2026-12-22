@@ -392,11 +392,6 @@ def test_api_apply_refuses_a_force_that_is_not_a_boolean(tmp_path, server, deck_
 # ----------------------------------------------------- crossref.classify_reuse
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="classify_reuse returns urls[0] as the licence, not the URL its verdict was "
-    "read from, so the pair contradicts itself",
-)
 @pytest.mark.parametrize(
     "urls,expected",
     [

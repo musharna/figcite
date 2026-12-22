@@ -8,6 +8,9 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **The licence link shown is the one the reuse verdict came from.** For a paper
+  with several licences figcite judged all of them but always showed the first
+  link, so "no derivatives" could sit beside a plain CC BY link.
 - **`figcite whereis` names every paper that holds the figure, not just one.**
   A figure published twice (a reprint, a preprint and its article) matches both
   papers equally. `whereis` answered `match` with the one whose PMC ID sorts
