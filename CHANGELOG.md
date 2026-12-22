@@ -8,6 +8,10 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **The README said `figcite pending` lists the newest capture first; it lists
+  the oldest first, and stays that way.** `confirm m0` names a capture by its
+  place in the list, and the watcher adds captures while it is on screen. Newest
+  first, a new capture would become `m0` and the DOI would go to it.
 - **One long URL no longer fails a whole cited PDF.** `figcite apply` on a PDF
   measured a credit's run of characters with no spaces (a long URL, a title in
   Chinese) as if it took one line. Past some 600 characters it stopped with

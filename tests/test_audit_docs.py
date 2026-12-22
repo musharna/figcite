@@ -506,26 +506,27 @@ def _capture(seed: int, when: str, title: str) -> Record:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="README says `figcite pending` lists the queue newest first; it lists oldest first",
-)
-def test_pending_lists_the_queue_newest_first(own_store, capsys):
-    """README: `figcite pending   # the queue, newest first`. The watcher files
-    captures as they happen, so the older one reaches the manifest first."""
+def test_pending_lists_the_queue_oldest_first(own_store, capsys, readme):
+    """README: `figcite pending   # the queue, oldest first`. A capture filed
+    while the list is on screen must not take a number `confirm` is about to be
+    given: newest first, it would become m0 and push every other one down."""
+    assert re.search(r"^figcite pending +# the queue, oldest first$", readme, re.M)
     store.put(_capture(1, "2026-12-01T09:00:00", "Older paper"))
     store.put(_capture(2, "2026-12-14T17:30:00", "Newer paper"))
 
     rc, out, err = _main(capsys, "pending")
     assert (rc, err) == (0, "")
     rows = [line for line in out.splitlines() if line.startswith("[m")]
-    # Positive control: both captures are listed, one row each, as m0 and m1.
-    assert sorted(r.split(" ", 1)[1] for r in rows) == [
-        'captured from firefox.exe — window: "Newer paper" — 2026-12-14 17:30:00',
-        'captured from firefox.exe — window: "Older paper" — 2026-12-01 09:00:00',
+    assert rows == [
+        '[m0] captured from firefox.exe — window: "Older paper" — 2026-12-01 09:00:00',
+        '[m1] captured from firefox.exe — window: "Newer paper" — 2026-12-14 17:30:00',
     ]
-    assert [r.split(" ", 1)[0] for r in rows] == ["[m0]", "[m1]"]
-    assert rows[0] == '[m0] captured from firefox.exe — window: "Newer paper" — 2026-12-14 17:30:00'
+    # A third capture arrives: it goes last, and m0 and m1 name what they named.
+    store.put(_capture(3, "2026-12-14T17:31:00", "Newest paper"))
+    rc, out, err = _main(capsys, "pending")
+    assert (rc, err) == (0, "")
+    grown = [line for line in out.splitlines() if line.startswith("[m")]
+    assert grown[:2] == rows and len(grown) == 3 and '"Newest paper"' in grown[2]
 
 
 def test_the_readme_resolve_lines_confirm_and_dismiss(own_store, crossref_api, capsys):

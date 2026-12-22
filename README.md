@@ -157,7 +157,7 @@ trail, not a citation, and it is stored as unconfirmed so nothing downstream
 can print it as one.
 
 ```bash
-figcite pending                                 # the queue, newest first
+figcite pending                                 # the queue, oldest first
 figcite confirm m0 --doi 10.1111/nph.71477      # you know the source
 figcite confirm m0 --pick 1                     # accept a listed candidate
 figcite confirm m0 --own-work                   # it is your own figure
