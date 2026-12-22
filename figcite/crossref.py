@@ -362,25 +362,25 @@ def classify_reuse(license_urls: list[str]) -> tuple[Optional[str], str]:
     unmapped verdict.
     """
     urls = [u for u in license_urls if u]
-    joined = " ".join(urls).lower()
     # Most restrictive first, over every URL at once: a work that lists
-    # several licences gets the verdict of the strictest. Public domain is
-    # the least restrictive, so it is tested after every CC licence; first,
-    # CC0 beside CC BY-NC-ND read as "public-domain".
-    if not urls:
-        lic, verdict = None, _UNKNOWN_ASK_PUBLISHER
-    elif "/by-nc-nd" in joined or "/by-nd" in joined:
-        lic, verdict = urls[0], _RESTRICTED_NO_DERIVATIVES
-    elif "/by-nc" in joined:
-        lic, verdict = urls[0], _NONCOMMERCIAL_ONLY
-    elif "/by-sa" in joined:
-        lic, verdict = urls[0], _SHARE_ALIKE_ATTRIBUTION_REQUIRED
-    elif "/licenses/by" in joined:
-        lic, verdict = urls[0], _ATTRIBUTION_REQUIRED
-    elif "creativecommons.org/publicdomain" in joined or "/cc0" in joined:
-        lic, verdict = urls[0], _PUBLIC_DOMAIN
-    else:
-        lic, verdict = urls[0], _PUBLISHER_TERMS_CHECK_REQUIRED
+    # several licences gets the verdict of the strictest, and the URL that
+    # verdict was read from. Public domain is the least restrictive, so it is
+    # tested after every CC licence; first, CC0 beside CC BY-NC-ND read as
+    # "public-domain".
+    lic, verdict = (
+        (urls[0], _PUBLISHER_TERMS_CHECK_REQUIRED) if urls else (None, _UNKNOWN_ASK_PUBLISHER)
+    )
+    for marks, named in (
+        (("/by-nc-nd", "/by-nd"), _RESTRICTED_NO_DERIVATIVES),
+        (("/by-nc",), _NONCOMMERCIAL_ONLY),
+        (("/by-sa",), _SHARE_ALIKE_ATTRIBUTION_REQUIRED),
+        (("/licenses/by",), _ATTRIBUTION_REQUIRED),
+        (("creativecommons.org/publicdomain", "/cc0"), _PUBLIC_DOMAIN),
+    ):
+        source = next((u for u in urls if any(m in u.lower() for m in marks)), None)
+        if source is not None:
+            lic, verdict = source, named
+            break
     assert verdict in REUSE_VERDICTS, f"{verdict!r} is not a REUSE_VERDICTS member"
     return lic, verdict
 
