@@ -214,6 +214,15 @@ def crop(
                 f" past MuPDF's limit of {_MAX_PIXEL}; lower the dpi or crop a smaller rect"
             )
         box = pixels.round()
+        # The lower limit. A rect with area in points can still round to no
+        # pixels, and a pixmap 0 wide or high reached the PNG writer, which
+        # raises a raw FzErrorArgument. `round()` is MuPDF's own rounding.
+        if not (box.width > 0 and box.height > 0):
+            size = " x ".join(f"{v:.3g}" for v in (pixels.width, pixels.height))
+            raise ValueError(
+                f"the crop is {size} pixels at dpi {dpi}, too small to render;"
+                " raise the dpi or crop a larger rect"
+            )
         if box.width * box.height * 3 > _MAX_SAMPLES:  # RGB, alpha=False below
             raise ValueError(
                 f"dpi {dpi} is too large to render: {box.width} x {box.height} pixels"

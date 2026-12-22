@@ -186,3 +186,38 @@ def test_crop_edge_at_mupdfs_pixel_limit_renders_and_past_it_is_a_valueerror(pdf
             f" past MuPDF's limit of {limit}; lower the dpi or crop a smaller rect"
         )
         assert not bad.exists()
+
+
+def test_a_crop_of_no_pixels_is_a_valueerror_and_one_of_a_pixel_renders(pdf, tmp_path):
+    """The lower limit: a rect with area in points that rounds to no pixels.
+
+    Each refused crop is 0 pixels in one direction only or in both, and MuPDF's
+    own pixmap of it is asked too, so the test fails if figcite's rounding and
+    MuPDF's part ways. The legitimate side is the same corner, a pixel large.
+    """
+    for rect, pixels, size in [
+        ((10, 10, 10.0005, 10.0005), (0, 0), "0.0005 x 0.0005"),
+        ((10, 10, 10.0005, 60), (0, 50), "0.0005 x 50"),
+        ((10, 10, 60, 10.0005), (50, 0), "50 x 0.0005"),
+    ]:
+        doc = pymupdf.open(str(pdf))
+        try:
+            pix = doc[0].get_pixmap(clip=pymupdf.Rect(*rect), alpha=False)
+            assert (pix.width, pix.height) == pixels
+        finally:
+            doc.close()
+
+        out = tmp_path / "none.png"
+        with pytest.raises(ValueError) as exc:
+            pdfgrab.crop(pdf, 1, out, rect=rect, dpi=72)
+        assert str(exc.value) == (
+            f"the crop is {size} pixels at dpi 72, too small to render;"
+            " raise the dpi or crop a larger rect"
+        )
+        assert not out.exists()
+
+    out = tmp_path / "one.png"
+    assert pdfgrab.crop(pdf, 1, out, rect=(10, 10, 10.5, 10.5), dpi=72)["pixels"] == [1, 1]
+    # ...and the refusal's advice works: the thin strip renders at a higher dpi.
+    detail = pdfgrab.crop(pdf, 1, out, rect=(10, 10, 10.0005, 11), dpi=7200)
+    assert detail["pixels"] == [1, 100]

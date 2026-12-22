@@ -733,10 +733,8 @@ def test_the_zotero_snapshot_refreshes_itself_after_seven_days(zotero_api):
     assert zotero_api == ["/users/4242/items", "/users/4242/items"]  # refetched
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="`zotero status` unconfigured advises shell exports (which README says the watcher never sees) and never names `figcite zotero configure`",
-)
+# Was a strict xfail until the fix landed: `zotero status` unconfigured advised shell exports
+# (which README says the watcher never sees) and never named `figcite zotero configure`
 def test_zotero_status_unconfigured_points_at_the_route_the_readme_recommends(zotero_api, capsys):
     """README: credentials go in the 0600 file written by `figcite zotero
     configure`, "**not** exported from a shell rc", because the watcher's shell
