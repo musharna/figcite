@@ -667,6 +667,8 @@ def _listing(*prefixes: str) -> bytes:
     st.lists(st.integers(0, 10_000), min_size=1, max_size=6),
     st.lists(st.text(max_size=4), max_size=3),
 )
+@example(versions=[0], noise=[".1"])
+@example(versions=[0], noise=["1/"])
 def test_s3_prefix_picks_the_newest_numbered_version(monkeypatch, versions, noise):
     noise = [f"PMC7.{n}/" for n in noise if not n.isdecimal() and "<" not in n]
     monkeypatch.setattr(

@@ -799,13 +799,6 @@ def test_two_grab_processes_at_once_each_file_or_keep_their_own_crop(second_doi,
         GRAB_TEST_WORKS=json.dumps(WORKS),
         GRAB_TEST_STAMPS=json.dumps([UTC, LOCAL]),
     )
-    # Under mutmut the children run the mutant it is testing, as this process
-    # does. Its other modes are for this process alone: in "stats" a child
-    # would record the call through mutmut's config, which it cannot find from
-    # its own directory, and fail -- failing mutmut's stats run for everyone.
-    mutant = env.pop("MUTANT_UNDER_TEST", "")
-    if "__mutmut_" in mutant:
-        env["MUTANT_UNDER_TEST"] = mutant
     grab = [sys.executable, str(script), "grab"]
 
     first = subprocess.Popen(

@@ -83,7 +83,10 @@ typeCheckingMode = "standard"
 
 [tool.mutmut]
 source_paths = ["figcite"]
-also_copy = [".githooks", ".github", ".gitignore", ".pre-commit-config.yaml", "CHANGELOG.md", "CLAUDE.md", "LICENSE", "README.md", "demo", "docs", "pytest.ini", "scripts"]
+# mutmut runs the suite inside its own copy, mutants/. Every tracked top-level
+# entry goes into it, so a test that reads one still passes there
+# (tests/test_mutmut_copy.py keeps this list complete).
+also_copy = [".githooks", ".github", ".gitignore", ".pre-commit-config.yaml", "CHANGELOG.md", "CLAUDE.md", "LESSONS.md", "LICENSE", "README.md", "REVIEW.md", "bench", "demo", "docs", "pytest.ini", "requirements-dev.txt", "scripts"]
 # runs the package as a subprocess: imports ~10k trampolines, exceeds its 60 s budget
 # The next four read the SOURCE or the NAMES of the code under test (one runs
 # its own mini mutation harness); mutmut rewrites both, so they cannot pass here.

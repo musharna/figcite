@@ -1055,6 +1055,8 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
   hash. They now take their place by that time. The `dN` numbers of such
   dismissals change once; run `figcite pending` before
   `figcite dismiss --undo dN`.
+- **A malformed article folder name is no longer read as a version.** `PMC7..1/`
+  counted as version 1 of PMC7.
 
 ### Packaging
 

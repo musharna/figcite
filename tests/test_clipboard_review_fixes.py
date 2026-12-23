@@ -50,8 +50,13 @@ def test_a_pdf_named_with_square_brackets_is_found_on_disk(tmp_path, monkeypatch
     )
 
 
+def _name(value):
+    """A test name without a backslash (tests/test_mutmut_copy.py says why)."""
+    return ascii(value).replace("\\", "/")
+
+
 @needs_find
-@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85", "\x1c"], ids=repr)
+@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85", "\x1c"], ids=_name)
 def test_a_pdf_named_with_a_unicode_line_break_is_found_on_disk(tmp_path, monkeypatch, sep):
     """`find` ends each path with "\\n" and nothing else, but its output was
     split with `str.splitlines()`, which also breaks at U+2028, U+2029, U+0085
@@ -82,7 +87,7 @@ def _best_of(fn, arg, reps=3):
     return best
 
 
-@pytest.mark.parametrize("blank", [" ", "\t", "\u00a0", "\u3000"], ids=repr)
+@pytest.mark.parametrize("blank", [" ", "\t", "\u00a0", "\u3000"], ids=_name)
 def test_a_long_blank_title_costs_one_pass_not_n_squared(blank):
     """Each strip pattern opened with an unanchored `\\s+` or `\\s*`, so on a
     run of blanks with no browser name after it every offset re-scanned the
