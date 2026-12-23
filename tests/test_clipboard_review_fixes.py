@@ -50,12 +50,12 @@ def test_a_pdf_named_with_square_brackets_is_found_on_disk(tmp_path, monkeypatch
     )
 
 
-@needs_find
 def _name(value):
     """A test name without a backslash (tests/test_mutmut_copy.py says why)."""
     return ascii(value).replace("\\", "/")
 
 
+@needs_find
 @pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85", "\x1c"], ids=_name)
 def test_a_pdf_named_with_a_unicode_line_break_is_found_on_disk(tmp_path, monkeypatch, sep):
     """`find` ends each path with "\\n" and nothing else, but its output was
