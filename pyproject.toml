@@ -83,12 +83,17 @@ typeCheckingMode = "standard"
 
 [tool.mutmut]
 source_paths = ["figcite"]
-also_copy = [".githooks", ".github", ".gitignore", ".pre-commit-config.yaml", "CHANGELOG.md", "CLAUDE.md", "LICENSE", "README.md", "demo", "docs", "pytest.ini", "scripts"]
+# mutmut runs the suite inside its own copy, mutants/. Every tracked top-level
+# entry goes into it, so a test that reads one still passes there
+# (tests/test_mutmut_copy.py keeps this list complete).
+also_copy = [".githooks", ".github", ".gitignore", ".pre-commit-config.yaml", "CHANGELOG.md", "CLAUDE.md", "LESSONS.md", "LICENSE", "README.md", "REVIEW.md", "bench", "demo", "docs", "pytest.ini", "requirements-dev.txt", "scripts"]
 # runs the package as a subprocess: imports ~10k trampolines, exceeds its 60 s budget
 # The next four read the SOURCE or the NAMES of the code under test (one runs
 # its own mini mutation harness); mutmut rewrites both, so they cannot pass here.
 pytest_add_cli_args = [
     "--deselect", "tests/test_cli_command_output.py::test_the_package_is_runnable_with_python_m",
+    # Reads the line a warning points at; under mutmut that is a line of its wrapper.
+    "--deselect", "tests/test_mplhook_contract.py::test_non_strict_warning_points_at_the_line_that_called_savefig",
     "--deselect", "tests/test_equivalence_registry.py::test_the_round_trip_alone_changes_nothing",
     "--deselect", "tests/test_equivalence_registry.py::test_each_claim_still_holds",
     "--deselect", "tests/test_equivalence_registry.py::test_the_registry_can_detect_a_kill",

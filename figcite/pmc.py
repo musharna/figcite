@@ -226,7 +226,8 @@ def s3_prefix(pmcid: str) -> str | None:
     xml = _get(url).decode("utf8", "replace")
     versioned = []
     for pfx in re.findall(r"<Prefix>([^<]+)</Prefix>", xml):
-        tail = pfx.rstrip("/").rsplit(".", 1)[-1]
+        # All of what follows "PMC7.", so that "PMC7..1/" is not version 1.
+        tail = pfx.removeprefix(f"{pmcid}.").removesuffix("/")
         # isdecimal, not isdigit: isdigit also passes "²" and "①", which int() rejects.
         if tail.isdecimal():
             versioned.append((int(tail), pfx))
