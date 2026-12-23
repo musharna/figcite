@@ -332,12 +332,12 @@ def pytest_collection_modifyitems(config, items):
 
 
 def pytest_collection_finish():
-    """Keep mutmut's statistics mode out of the processes the tests start.
+    """Hand the processes the tests start a mutant's name, never a mutmut mode.
 
-    In that mode every mutated function asks mutmut for its settings, and a
+    In "stats" every mutated function asks mutmut for its settings, and a
     process started outside mutants/ has none and dies. Without the variable
     mutmut uses its own copy of the mode here, and a child runs the plain code.
     Not sooner: some test files read the variable as they load, to skip.
     """
-    if os.environ.get("MUTANT_UNDER_TEST") == "stats":
-        del os.environ["MUTANT_UNDER_TEST"]
+    if "__mutmut_" not in os.environ.get("MUTANT_UNDER_TEST", ""):
+        os.environ.pop("MUTANT_UNDER_TEST", None)
