@@ -81,6 +81,12 @@ include = ["figcite"]
 pythonVersion = "3.11"
 typeCheckingMode = "standard"
 
+[tool.uv.audit]
+# Pillow's ImageMath can crash the process on an integer division; nothing here uses
+# ImageMath. The audit goes red again by itself once Pillow releases a fix: bump it
+# then and delete this.
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
+
 [tool.mutmut]
 source_paths = ["figcite"]
 # mutmut runs the suite inside its own copy, mutants/. Every tracked top-level
