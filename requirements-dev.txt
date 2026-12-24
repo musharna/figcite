@@ -4,4 +4,4 @@
 # uv.lock.
 #
 # tests/test_property_fuzz.py
-hypothesis==6.173.3
+hypothesis==6.177.1
