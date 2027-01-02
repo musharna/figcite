@@ -3,7 +3,7 @@
 - `clean_browser_title` answers exactly what the shipped patterns answered
   (they are kept here as the oracle, on inputs short enough that their
   quadratic cost is nothing), and only ever cuts a prefix and a suffix.
-- `find_pdf_on_disk`, over the real `find`, finds any file by its own name.
+- `find_pdfs_on_disk`, over the real `find`, finds any file by its own name.
 - `list_pending` and the aggregate built on it list every staged capture once,
   whatever JSON sits in its pending files.
 - `_filed_copy_of` finds the filed copy whatever JSON sits in other sidecars.
@@ -29,7 +29,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from PIL import Image
 
-from figcite import clipboard, service, session_tabs, store, zotero
+from figcite import clipboard, pdfgrab, service, session_tabs, store, zotero
 
 
 def _fast(n: int):
@@ -101,7 +101,7 @@ def test_clean_browser_title_only_cuts_a_prefix_and_a_suffix(title):
     assert out == out.strip()
 
 
-# ------------------------------------------------- find_pdf_on_disk
+# ------------------------------------------------- find_pdfs_on_disk
 
 # Any character a Linux file name may hold except "/" and NUL, which no name
 # can, and "\n" and "\r", which end a line of `find`'s output once text mode
@@ -132,7 +132,7 @@ def test_any_pdf_is_found_on_disk_by_its_own_name(name):
         # A decoy every glob reading of the name would also match.
         (root / "decoy.pdf").write_bytes(b"%PDF-1.4")
 
-        assert clipboard.find_pdf_on_disk(name, roots=[root]) == str(root / "a" / name)
+        assert clipboard.find_pdfs_on_disk(name, roots=[root]) == [str(root / "a" / name)]
 
 
 # ------------------------------------------------- list_pending
@@ -237,19 +237,25 @@ def _answers(values):
     zotero_answer=answer | st.just(RuntimeError("zotero")),
     pdf_found=st.booleans(),
     pdf_doi=dois | st.just(RuntimeError("unreadable")),
+    pdf_is_own=st.booleans(),
     crossref=st.just([]) | st.just(RuntimeError("crossref")),
     tabs=st.just([{"doi": "10.9/tab"}]) | st.just(RuntimeError("session store")),
 )
 def test_a_doi_is_grounded_only_where_a_grounded_source_gave_it(
-    title, proc, browser_answer, zotero_answer, pdf_found, pdf_doi, crossref, tabs
+    title, proc, browser_answer, zotero_answer, pdf_found, pdf_doi, pdf_is_own, crossref, tabs
 ):
-    with pytest.MonkeyPatch.context() as mp:
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f, pytest.MonkeyPatch.context() as mp:
+        pdf = f.name
         mp.setattr(clipboard, "browser_resolve", _answers(browser_answer))
         mp.setattr(zotero, "resolve", _answers(zotero_answer))
         mp.setattr(zotero, "resolve_page_title", _answers(zotero_answer))
-        mp.setattr(clipboard, "find_pdf_on_disk", lambda name: "/x/p.pdf" if pdf_found else None)
-        found = pdf_doi if isinstance(pdf_doi, BaseException) else (pdf_doi, "page 1")
-        mp.setattr(clipboard, "discover_doi", _answers(found))
+        mp.setattr(clipboard, "find_pdfs_on_disk", lambda name: [pdf] if pdf_found else [])
+        found = (
+            pdf_doi
+            if isinstance(pdf_doi, BaseException)
+            else pdfgrab.PdfDoi(pdf_doi, "page 1", bool(pdf_doi) and pdf_is_own)
+        )
+        mp.setattr(clipboard, "own_doi", _answers(found))
         mp.setattr(clipboard, "search_bibliographic", _answers(crossref))
         mp.setattr(session_tabs, "tab_candidates", _answers(tabs))
 
@@ -268,7 +274,7 @@ def test_a_doi_is_grounded_only_where_a_grounded_source_gave_it(
             sources.add(browser_answer["doi"])
         if isinstance(zotero_answer, dict) and zotero_answer["grounded"]:
             sources.add(zotero_answer["doi"])
-        if pdf_found and isinstance(pdf_doi, str):
+        if pdf_found and pdf_is_own and isinstance(pdf_doi, str):
             sources.add(pdf_doi)
         assert out["doi"] and out["doi"] in sources
     # An error caught on the way is named, never swallowed.

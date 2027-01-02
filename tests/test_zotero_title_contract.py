@@ -185,7 +185,9 @@ def test_a_literal_title_that_grounds_names_no_variant(asked):
     }
 
 
-def test_a_trimmed_title_that_grounds_names_the_form_it_matched_on(asked):
+def test_a_trimmed_title_that_grounds_names_the_form_it_matched_on(asked, monkeypatch):
+    work = {"container-title": ["Proceedings of the National Academy of Sciences"]}
+    monkeypatch.setattr(zotero, "fetch_work", lambda doi: work)
     r = zotero.resolve_page_title(PAPER["title"] + " | PNAS")
 
     assert asked == [None, None]

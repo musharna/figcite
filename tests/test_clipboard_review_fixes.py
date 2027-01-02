@@ -22,7 +22,7 @@ from figcite import clipboard, service, store
 needs_find = pytest.mark.skipif(shutil.which("find") is None, reason="no find binary")
 
 
-# ------------------------------------------------- find_pdf_on_disk
+# ------------------------------------------------- find_pdfs_on_disk
 
 
 @needs_find
@@ -40,14 +40,14 @@ def test_a_pdf_named_with_square_brackets_is_found_on_disk(tmp_path, monkeypatch
     # What the glob matched instead: one character where the brackets were.
     (root / "Smith 2 review.pdf").write_bytes(b"%PDF-1.4")
 
-    assert clipboard.find_pdf_on_disk("Smith [2019] review.pdf", roots=[root]) == str(literal)
+    assert clipboard.find_pdfs_on_disk("Smith [2019] review.pdf", roots=[root]) == [str(literal)]
     # A name that is itself a glob never matches some other file.
-    assert clipboard.find_pdf_on_disk("Smith [0-9] review.pdf", roots=[root]) is None
+    assert clipboard.find_pdfs_on_disk("Smith [0-9] review.pdf", roots=[root]) == []
 
     # Positive control: the plain name beside it is found, case-blind.
-    assert clipboard.find_pdf_on_disk("smith 2 REVIEW.pdf", roots=[root]) == str(
-        root / "Smith 2 review.pdf"
-    )
+    assert clipboard.find_pdfs_on_disk("smith 2 REVIEW.pdf", roots=[root]) == [
+        str(root / "Smith 2 review.pdf")
+    ]
 
 
 def _name(value):
@@ -70,9 +70,9 @@ def test_a_pdf_named_with_a_unicode_line_break_is_found_on_disk(tmp_path, monkey
     (root / name).write_bytes(b"%PDF-1.4")
     (root / "plain.pdf").write_bytes(b"%PDF-1.4")
 
-    assert clipboard.find_pdf_on_disk(name, roots=[root]) == str(root / name)
+    assert clipboard.find_pdfs_on_disk(name, roots=[root]) == [str(root / name)]
     # Positive control.
-    assert clipboard.find_pdf_on_disk("plain.pdf", roots=[root]) == str(root / "plain.pdf")
+    assert clipboard.find_pdfs_on_disk("plain.pdf", roots=[root]) == [str(root / "plain.pdf")]
 
 
 # ------------------------------------------------- clean_browser_title

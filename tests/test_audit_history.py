@@ -693,7 +693,7 @@ def test_a_control_character_in_a_citation_is_written_into_a_deck_as_a_space(
     assert (rep["pictures"], rep["cited"], rep["unsourced"]) == (1, 1, 0)
     prs = Presentation(str(out))
     ((pic, _),) = list(deck.iter_pictures(prs.slides[0]))
-    assert deck.get_alt_text(pic) == alt
+    assert deck.get_alt_text(pic) == "Source (figcite): " + alt
     credits = [s.text_frame.text for s in prs.slides[1].shapes if s.has_text_frame]
     assert credits == ["Image credits", "[1] " + alt]
 

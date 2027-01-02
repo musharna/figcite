@@ -19,7 +19,7 @@ import fitz
 import pytest
 from PIL import Image, PngImagePlugin
 
-from figcite import cli
+from figcite import cli, pdfgrab
 from figcite.bibtex import cite_key, records_to_bibtex
 from figcite.clipboard import pdf_name_from_title
 from figcite.pdfgrab import crop
@@ -98,6 +98,7 @@ def pdf(tmp_path):
     path = tmp_path / "paper.pdf"
     doc = fitz.open()
     page = doc.new_page(width=200, height=200)
+    page.insert_text((20, 30), "A demonstration of cropping", fontsize=8)
     page.insert_text((20, 50), "https://doi.org/10.1234/demo-doi")
     page.draw_rect(fitz.Rect(20, 80, 180, 180), color=(0, 0, 1), fill=(0.2, 0.4, 0.9))
     doc.save(path)
@@ -142,6 +143,8 @@ def test_crop_refuses_a_rect_or_dpi_mupdf_cannot_render(tmp_path, pdf, rect, fra
 
 @pytest.fixture
 def _no_crossref(monkeypatch):
+    work = {"title": ["A demonstration of cropping"]}
+    monkeypatch.setattr(pdfgrab, "fetch_work", lambda doi: work)
     monkeypatch.setattr(
         cli,
         "_record_for",

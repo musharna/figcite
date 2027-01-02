@@ -33,13 +33,20 @@ except ImportError as no_pymupdf:  # PyMuPDF older than 1.24, which pyproject st
         raise no_pymupdf from None  # PyMuPDF absent: name it, not its alias (see pdfgrab.py)
 
 from . import store
-from .provenance import Record, dhash_bytes, read_embedded, sha256_bytes
+from .provenance import Record, dhash_bytes, hamming, read_embedded, sha256_bytes
 
 CAPTION_PT = 7
 CREDITS_TITLE_PT = 16
 CREDITS_BODY_PT = 9
 GRAY = (0.4, 0.4, 0.4)
 RED = (0.69, 0.25, 0.25)
+
+# How far from a filed figure's hash a picture may be and still BE that figure.
+# 240 real figures exported through Ghostscript: 0 at print quality, at most 2
+# for 92% at ebook and 77% at screen quality. Among 1,214 figures of 208
+# papers, no two from different papers were closer than 4. Past this a match
+# is shown as unconfirmed, as every perceptual match is in a deck.
+SAME_FIGURE_DISTANCE = 2
 
 # A private key `apply` sets on what it adds: each content stream a caption
 # was drawn in, and each credits page. PDF readers ignore keys they do not
@@ -150,8 +157,25 @@ def match_image(
             fuzzy.note + f" [matched perceptually, hamming={dist}; PDF export "
             "re-encodes images so sha256 cannot match]"
         ).strip()
+        if dist > SAME_FIGURE_DISTANCE or _claimed_by_another(dh, rec, manifest):
+            fuzzy.confirmed = False
         return fuzzy, f"manifest-dhash(d={dist})"
     return None, "no match"
+
+
+def _claimed_by_another(dh: str, rec: Record, manifest: dict[str, Record]) -> bool:
+    """Whether a figure this close is also filed, confirmed, under another source."""
+
+    def source(r: Record) -> str:
+        return (r.doi or r.citation or r.short_cite or "").lower()
+
+    return any(
+        r.confirmed
+        and source(r)
+        and source(r) != source(rec)
+        and hamming(dh, r.dhash) <= SAME_FIGURE_DISTANCE
+        for r in manifest.values()
+    )
 
 
 def audit(pdf_path: str | Path, min_inches: float = 1.0) -> dict:

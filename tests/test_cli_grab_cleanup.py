@@ -25,18 +25,20 @@ and a real file on disk rather than an assertion about a boolean.
 import fitz
 import pytest
 
-from figcite import cli
+from figcite import cli, pdfgrab
 from figcite.provenance import Record
 
 DOI = "10.1234/demo-doi"
+TITLE = "A demonstration of cropping"
 
 
 @pytest.fixture
 def pdf(tmp_path):
-    """A one-page PDF with a DOI in its text and something to crop."""
+    """A one-page PDF with its title, its DOI and something to crop."""
     path = tmp_path / "paper.pdf"
     doc = fitz.open()
     page = doc.new_page()
+    page.insert_text((72, 80), TITLE)
     page.insert_text((72, 100), f"https://doi.org/{DOI}")
     page.draw_rect(fitz.Rect(72, 200, 300, 400), color=(0, 0, 1), fill=(0.2, 0.4, 0.9))
     doc.save(path)
@@ -48,6 +50,7 @@ def pdf(tmp_path):
 def _no_crossref(monkeypatch):
     """`grab` resolves the DOI through CrossRef; that is not what is under
     test here, and a non-live test must not reach the network anyway."""
+    monkeypatch.setattr(pdfgrab, "fetch_work", lambda doi: {"title": [TITLE]})
     monkeypatch.setattr(
         cli,
         "_record_for",

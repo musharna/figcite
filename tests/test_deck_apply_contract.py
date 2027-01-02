@@ -107,6 +107,10 @@ CAPTION_A = f"[1] Moreau & Tanaka 2022 · doi:{DA}"
 WITHHELD = "SOURCE UNCONFIRMED — resolve with `figcite pending` before this deck leaves your hands"
 
 
+SRC = "Source (figcite): "
+WITHHELD_ALT = "unconfirmed, see `figcite pending`"
+
+
 def _png(path, seed):
     """Random noise: every seed gives different bytes, so a different sha256."""
     rng = random.Random(seed)
@@ -253,14 +257,14 @@ def test_a_mixed_deck_under_the_defaults(tmp_path, monkeypatch):
         == [
             [
                 ("pic", "P1", *UNSOURCED),
-                ("pic", "P2", f"{CA} https://doi.org/{DA}{lic_a}", "figcite [1]"),
+                ("pic", "P2", f"{SRC}{CA} https://doi.org/{DA}{lic_a}", "figcite [1]"),
                 ("text", "figcite-caption-1", CAPTION_A),
             ],
             [
                 # The caption is the picture's own record; the entry is the first's.
-                ("pic", "P3", f"{CA2} https://doi.org/{DA}{lic_a}", "figcite [1]"),
-                ("pic", "P4", CB, "figcite [2]"),
-                ("pic", "P5", CB, "figcite [2]"),
+                ("pic", "P3", f"{SRC}{CA2} https://doi.org/{DA}{lic_a}", "figcite [1]"),
+                ("pic", "P4", SRC + CB, "figcite [2]"),
+                ("pic", "P5", SRC + CB, "figcite [2]"),
                 ("pic", "P6", *UNSOURCED),
                 ("pic", "P7", "u2.png", None),  # decorative: left as python-pptx wrote it
                 ("pic", "P8", *UNSOURCED),
@@ -269,15 +273,10 @@ def test_a_mixed_deck_under_the_defaults(tmp_path, monkeypatch):
                 ("text", "figcite-caption-2", f"[2] {CB[:60]}"),
             ],
             [
-                ("pic", "P9", "This work", "figcite [3]"),
-                ("pic", "P10", "This work", "figcite [3]"),
-                ("pic", "P11", "This work", "figcite [3]"),
-                (
-                    "pic",
-                    "P12",
-                    f"{CD} https://doi.org/{DD}  [UNCONFIRMED] License: {LD} ({RD})",
-                    "figcite [4]",
-                ),
+                ("pic", "P9", SRC + "This work", "figcite [3]"),
+                ("pic", "P10", SRC + "This work", "figcite [3]"),
+                ("pic", "P11", SRC + "This work", "figcite [3]"),
+                ("pic", "P12", SRC + WITHHELD_ALT, "figcite [4]"),
                 ("pic", "P13", *UNSOURCED),
                 ("pic", "P14", *UNSOURCED),
                 # Own work gets no caption by default; the unconfirmed guess is withheld.
@@ -319,15 +318,12 @@ def _small_deck(tmp_path):
 
 
 SMALL_ALT = [
-    ("pic", "A", f"{CA} https://doi.org/{DA} License: {LA} ({RA})", "figcite [1]"),
-    ("pic", "C", "This work", "figcite [2]"),
-    (
-        "pic",
-        "D",
-        f"{CD} https://doi.org/{DD}  [UNCONFIRMED] License: {LD} ({RD})",
-        "figcite [3]",
-    ),
+    ("pic", "A", f"{SRC}{CA} https://doi.org/{DA} License: {LA} ({RA})", "figcite [1]"),
+    ("pic", "C", SRC + "This work", "figcite [2]"),
+    ("pic", "D", SRC + WITHHELD_ALT, "figcite [3]"),
 ]
+# The guess in full, which only `--allow-unconfirmed` writes.
+GUESS_ALT = f"{SRC}{CD} https://doi.org/{DD}  [UNCONFIRMED] License: {LD} ({RD})"
 
 
 def test_every_setting_turned_the_other_way(tmp_path, monkeypatch):
@@ -372,7 +368,8 @@ def test_every_setting_turned_the_other_way(tmp_path, monkeypatch):
     }
     assert _snapshot(out) == [
         [
-            *SMALL_ALT,
+            *SMALL_ALT[:2],
+            ("pic", "D", GUESS_ALT, "figcite [3]"),
             ("pic", "U-half", *UNSOURCED),
             ("pic", "U-fifth", "u1.png", None),
             ("text", "figcite-caption-1", CAPTION_A),

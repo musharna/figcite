@@ -140,7 +140,7 @@ def stand_ins(tmp_path, monkeypatch):
     monkeypatch.setattr(zotero, "resolve_page_title", s.library_page)
     monkeypatch.setattr(clipboard, "search_bibliographic", s.crossref)
     monkeypatch.setattr(clipboard, "SEARCH_ROOTS", [s.pdf_dir])
-    # find_pdf_on_disk also searches the Windows profile's folders. There is
+    # find_pdfs_on_disk also searches the Windows profile's folders. There is
     # no Windows here, and conftest refuses to launch PowerShell to ask.
     monkeypatch.setattr(clipboard, "_win_userprofile", lambda: None)
     return s
@@ -394,18 +394,22 @@ def test_a_crashed_browser_lookup_is_an_error_and_the_fallback_still_runs(stand_
 # -------------------------------------------------------------- a PDF
 
 
-def test_a_pdf_on_disk_is_read_for_its_doi_and_an_unreadable_one_is_an_error(stand_ins):
+def test_a_pdf_on_disk_is_read_for_its_doi_and_an_unreadable_one_is_an_error(
+    stand_ins, monkeypatch
+):
     """The route no test reached: the window title names a PDF that IS on disk.
 
     All twenty mutants on it survived -- the path, kind, DOI, evidence and
-    grounding could each be dropped or blanked, and `discover_doi` handed
+    grounding could each be dropped or blanked, and the PDF reader handed
     None. This is the route's boundary with the filesystem and the PDF
     library, so it runs on real files, found by the real `find` and read by
     real MuPDF; a stand-in for either would only restate what the test
     assumes of them.
     """
     good = stand_ins.pdf_dir / "good.pdf"
-    _pdf(good, "Received 2025. https://doi.org/10.5555/figcite.19")
+    _pdf(good, "Figures and their sources\nReceived 2025. https://doi.org/10.5555/figcite.19")
+    work = {"title": ["Figures and their sources"]}
+    monkeypatch.setattr(pdfgrab, "fetch_work", lambda doi: work)
     bad = stand_ins.pdf_dir / "bad.pdf"
     bad.write_bytes(b"%PDF-1.7 truncated garbage")
 

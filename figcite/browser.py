@@ -18,7 +18,7 @@ from __future__ import annotations
 import html
 import os
 import re
-from urllib.parse import unquote
+from urllib.parse import parse_qsl, unquote, urlsplit
 import shutil
 import sqlite3
 import tempfile
@@ -267,6 +267,29 @@ def _strip_url_doi_tail(d: str) -> str:
         pass
     m = URL_DOI_TAIL.match(d, run.start()) if run else None
     return d[: m.start()] + d[m.end() :] if m else d
+
+
+# Query parameters that say which article a page IS (PLOS: `?id=10.1371/...`).
+_PAGE_ID_PARAMS = frozenset({"id", "doi"})
+
+
+def _doi_names_the_page(url: str) -> bool:
+    """Whether the DOI in `url` is the page's own, not something searched for.
+
+    A search page carries its query in the address: Google Scholar's results
+    for a DOI hold that DOI and are not the paper.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if DOI_IN_URL.search(parts.path):
+        return True
+    if parts.path.rstrip("/").endswith("scholar_lookup"):
+        return False
+    return any(
+        k.lower() in _PAGE_ID_PARAMS and DOI_IN_URL.search(v) for k, v in parse_qsl(parts.query)
+    )
 
 
 def _clean_doi_from_url(raw: str) -> str:
@@ -662,8 +685,12 @@ def _resolve_from_snapshot(
         return out
 
     # Only an exact, unambiguous title match is evidence of WHICH page was shown.
-    out["grounded"] = hit["match"] == "exact-title" and not hit["ambiguous"]
+    sure_of_page = hit["match"] == "exact-title" and not hit["ambiguous"]
+    searched = why.startswith("the URL itself") and not _doi_names_the_page(hit["url"])
+    out["grounded"] = sure_of_page and not searched
     out["evidence"] = f"{hit['match']} in Firefox history -> {hit['url'][:80]} -> DOI from {why}"
-    if not out["grounded"]:
+    if not sure_of_page:
         out["evidence"] += "  [which tab was showing is a guess -- confirm before citing]"
+    elif searched:
+        out["evidence"] += "  [the address only searches for this DOI -- confirm before citing]"
     return out

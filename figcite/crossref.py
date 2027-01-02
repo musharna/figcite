@@ -26,8 +26,14 @@ from .provenance import Record, now_stamps
 # A variable set but empty is unset, as everywhere else in figcite: read with
 # `get(name, default)` it was `Path("")`, the current directory.
 CACHE = Path(os.environ.get("FIGCITE_CACHE") or Path.home() / ".cache" / "figcite" / "crossref")
-MAILTO = os.environ.get("FIGCITE_MAILTO", "advertisingemailhaha@gmail.com")
-UA = f"figcite/0.1 (https://github.com/; mailto:{MAILTO})"
+# CrossRef asks for a contact address in exchange for its faster pool. It is the
+# user's to give, so there is no default: unset, requests name only figcite.
+MAILTO = os.environ.get("FIGCITE_MAILTO") or ""
+UA = (
+    "figcite/0.1 (https://github.com/musharna/figcite"
+    + (f"; mailto:{MAILTO}" if MAILTO else "")
+    + ")"
+)
 TIMEOUT = 25
 
 
@@ -431,9 +437,15 @@ def format_citation(msg: dict) -> tuple[str, str]:
 
 
 def is_retracted(msg: dict) -> bool:
-    for u in msg.get("update-to", []) or []:
-        if "retract" in str(u.get("type", "")).lower():
-            return True
+    """Whether CrossRef says this work was retracted, or is itself a retraction.
+
+    `updated-by` is on the retracted paper and `update-to` on the notice that
+    retracts it. Reading only `update-to` called most retracted papers sound.
+    """
+    for field in ("updated-by", "update-to"):
+        for u in msg.get(field, []) or []:
+            if "retract" in str(u.get("type", "")).lower():
+                return True
     return str(msg.get("type", "")).lower() == "retraction"
 
 

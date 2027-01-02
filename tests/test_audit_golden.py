@@ -575,8 +575,8 @@ def test_pptx_apply_golden(home, tmp_path):
     assert (rep["pictures"], rep["cited"], rep["unsourced"]) == (7, 3, 2)
     assert rep["removed_prior_figcite_shapes"] == 0
 
-    alt_a = f"{RA_DISPLAY} License: {RA_LICENSE}"
-    alt_b = "Okafor, C. (2019). Leaves. Ann. Bot. https://doi.org/10.5555/fig.b  [UNCONFIRMED]"
+    alt_a = f"Source (figcite): {RA_DISPLAY} License: {RA_LICENSE}"
+    alt_b = "Source (figcite): unconfirmed, see `figcite pending`"
     unsourced = "Source not recorded (figcite found no provenance for this image)."
     assert _shapes(Presentation(tmp_path / "talk.cited.pptx")) == [
         [
@@ -593,7 +593,7 @@ def test_pptx_apply_golden(home, tmp_path):
         ],
         [
             ("pic", "fig A again", alt_a, "figcite [1]"),
-            ("pic", "fig C", "This work", "figcite [3]"),
+            ("pic", "fig C", "Source (figcite): This work", "figcite [3]"),
             ("text", "figcite-caption-1", "[1] Moreau & Tanaka 2022 · doi:10.5555/fig.a"),
         ],
         [

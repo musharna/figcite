@@ -67,8 +67,10 @@ unconfirmed.
 
 ### The rule that shapes the design
 
-DOIs read out of the PDF you cropped from are **grounded** and marked
-confirmed. DOIs inferred from a window title are **not**, and stay behind
+A DOI that is the PDF's own is **grounded** and marked confirmed: one in the
+file's metadata, or one printed on a page when the PDF is headed with that
+paper's title. Any other DOI on a page may be a paper the PDF only cites, so it
+is **not**, and neither is a DOI inferred from a window title. Those stay behind
 `figcite pending` until you pick one.
 
 This isn't hypothetical caution. Asking CrossRef for the exact title
@@ -95,8 +97,8 @@ figcite autostart install         # or keep it running across logons
 
 A snip from a browser tab whose title is in your history, or from a local
 PDF, is grounded and filed automatically — no step. Everything else, including
-a browser tab the history cannot place, lands in `figcite pending` (next
-section).
+a browser tab the history cannot place and a PDF whose own DOI is in doubt,
+lands in `figcite pending` (next section).
 
 Once a copy is filed, the watcher puts the tagged file back on the clipboard,
 so a plain Ctrl+V pastes the tagged copy rather than bare pixels. PowerPoint gets the picture
@@ -113,6 +115,9 @@ figcite grab   paper.pdf --page 3 --image-index 0 -o fig.png
 figcite grab   paper.pdf --page 3 --rect 84,126,505,730 --dpi 300 -o fig.png
 figcite grab   paper.pdf --page 3 --rect 0.1,0.1,0.9,0.5 --frac   # fractions of the page
 ```
+
+`grab` stops if the PDF has no DOI of its own (a supplement, say) and prints
+the one it found; add `--doi 10.xxxx/yyyy` to name the paper yourself.
 
 ### 3. Your own generated plots
 
@@ -144,7 +149,7 @@ figcite register existing.png --doi 10.1111/mec.12953   # record provenance WITH
 Every clipboard capture is filed, whether or not a citation could be
 established:
 
-- **Grounded** (a DOI from the page's URL, or from the PDF the snip came from)
+- **Grounded** (a DOI from the page's URL, or the PDF's own)
   → filed confirmed, with the full citation and license.
 - **Everything else** → filed _unconfirmed_, carrying what was actually
   observed: which app was in front, what the window title said, what URL was
@@ -198,8 +203,8 @@ ui` already prints and opens the address that works.
 ```mermaid
 flowchart TD
     T[Foreground window title<br>at snip time] --> Z{In your<br>Zotero library?}
-    Z -- exact, unambiguous title --> G[Grounded · confirmed]
-    Z -- ambiguous title --> Q
+    Z -- exact, unambiguous title,<br>on the paper's own page --> G[Grounded · confirmed]
+    Z -- ambiguous title,<br>or a search page --> Q
     Z -- no --> H{Browser?<br>title in history?}
     H -- exact row --> U[URL of the page on screen]
     H -- nearest visit only --> Q
@@ -208,7 +213,8 @@ flowchart TD
     H -- no / private window --> Q[figcite pending<br>+ candidates as leads]
     P -- no DOI --> Q
     T -- a PDF viewer --> F[Read the DOI out of the PDF itself]
-    F --> G
+    F -- the PDF's own --> G
+    F -- a paper it may only cite,<br>or two PDFs of that name --> Q
 ```
 
 ### Your Zotero library resolves first
@@ -234,7 +240,10 @@ unset. An env-only credential would leave the watcher unable to resolve
 anything, silently.
 
 Only an **exact, unambiguous** title match is treated as grounded — the same
-bar the browser-history route uses. Measured on a real 4,824-item library: 536
+bar the browser-history route uses. What follows the title in the window must
+also be where the paper appeared, by CrossRef's record, or a site or reader that
+shows papers: `<title> | Nature` is the paper, `<title> - Google Search` is not.
+Measured on a real 4,824-item library: 536
 items resolve to a DOI (147 from the DOI field, 389 from a `doi.org` URL — most
 items are `webpage`, which has no DOI field), of which 497 have an unambiguous
 title. Twenty-four items share the title "Redirecting"; those ground nothing
@@ -252,6 +261,7 @@ Resolution paths, tried in order, each verified against CrossRef:
 
 1. **The DOI is in the URL** (`/doi/10.1111/nph.71477`) — offline, instant.
    Publisher tails like `/full`, `.pdf`, `/abstract` and `v2` are stripped.
+   A DOI that is only the search term (Google Scholar) does not ground.
 2. **A known publisher URL pattern** (`nature.com/articles/s41598-…` → `10.1038/…`).
 3. **A publisher article ID**: Elsevier/Cell PII, resolved through CrossRef's
    `alternative-id` filter. ScienceDirect, OUP and Wiley return **403** to an
@@ -305,7 +315,8 @@ so it is reported_ unconfirmed _and gets no credit line._
 
 ### What `apply` writes
 
-- **Alt-text** on every picture: full citation, DOI, license, reuse verdict.
+- **Alt-text** on every picture: full citation, DOI, license, reuse verdict,
+  after your own description if it has one. An unconfirmed source is not named.
 - **A small grey caption** under each picture: `[1] Shiragaki et al. 2020 · doi:…`
   (`--no-captions` to skip).
 - **A numbered "Image credits" slide** at the end, paginated at 8 entries per
@@ -537,8 +548,11 @@ conservative reuse verdict:
 `restricted-no-derivatives` · `publisher-terms-check-required` ·
 `unknown-ask-publisher`
 
-Nothing is assumed reusable by default. CrossRef's retraction flag is checked
-too, and a retracted source is labelled as such.
+Nothing is assumed reusable by default. CrossRef's retraction notices are
+checked too, and a retracted source is labelled as such.
+
+CrossRef answers faster if requests carry a contact address. figcite sends none
+unless you set one in `FIGCITE_MAILTO`.
 
 Use `--adapted-from <DOI>` when the figure you cropped was itself reproduced
 from an earlier paper — the PDF's own DOI cannot tell you that.

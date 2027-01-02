@@ -1,9 +1,9 @@
-"""`clipboard.find_pdf_on_disk`: which folders are searched, how, and what comes back.
+"""`clipboard.find_pdfs_on_disk`: which folders are searched, how, and what comes back.
 
-`infer_source` hands it the PDF name read off a reader's window title. A path
-it returns is opened and read, and a DOI found in that file is the only one
-`infer_source` records as confirmed, so the wrong file found -- or the right
-file missed -- changes what a figure is credited to.
+`infer_source` hands it the PDF name read off a reader's window title. Each
+path it returns is opened and read, and a figure is credited to the paper only
+if they agree, so a file missed -- or a wrong one found -- changes what a
+figure is credited to.
 
 mutmut run on the function alone left 30 of its 65 mutants alive; issue #19
 lists the nightly run's survivors. The tests before these asked whether a
@@ -114,10 +114,10 @@ def test_roots_then_the_profiles_four_folders_then_extra_each_searched_once(
         e2,
     ]
 
-    # Found nowhere: every root is searched, in this order, and None comes back.
+    # Found nowhere: every root is searched, in this order, and nothing comes back.
     find = _Find()
     monkeypatch.setattr(subprocess, "run", find)
-    assert clipboard.find_pdf_on_disk("Paper.PDF", roots=[a, b], extra=[e1, e2]) is None
+    assert clipboard.find_pdfs_on_disk("Paper.PDF", roots=[a, b], extra=[e1, e2]) == []
     assert find.calls == [_call(r, "Paper.PDF") for r in searched]
     assert converted == [PROFILE]
 
@@ -126,7 +126,7 @@ def test_roots_then_the_profiles_four_folders_then_extra_each_searched_once(
     hit = f"{e2}/x/Paper.pdf"
     find = _Find(hits={e2: hit + "\n"})
     monkeypatch.setattr(subprocess, "run", find)
-    assert clipboard.find_pdf_on_disk("Paper.PDF", roots=[a, b], extra=[e1, e2]) == hit
+    assert clipboard.find_pdfs_on_disk("Paper.PDF", roots=[a, b], extra=[e1, e2]) == [hit]
     assert find.calls == [_call(r, "Paper.PDF") for r in searched]
 
 
@@ -141,15 +141,15 @@ def test_with_no_windows_profile_only_roots_and_extra_are_searched(tmp_path, mon
 
     find = _Find()
     monkeypatch.setattr(subprocess, "run", find)
-    assert clipboard.find_pdf_on_disk("p.pdf", roots=[a], extra=[e]) is None
+    assert clipboard.find_pdfs_on_disk("p.pdf", roots=[a], extra=[e]) == []
     assert find.calls == [_call(a, "p.pdf"), _call(e, "p.pdf")]
     assert converted == []
 
     # Positive control: the same roots still find a file.
     find = _Find(hits={a: f"{a}/p.pdf\n"})
     monkeypatch.setattr(subprocess, "run", find)
-    assert clipboard.find_pdf_on_disk("p.pdf", roots=[a], extra=[e]) == f"{a}/p.pdf"
-    assert find.calls == [_call(a, "p.pdf")]
+    assert clipboard.find_pdfs_on_disk("p.pdf", roots=[a], extra=[e]) == [f"{a}/p.pdf"]
+    assert find.calls == [_call(a, "p.pdf"), _call(e, "p.pdf")]
 
 
 @pytest.mark.parametrize("roots", [None, []])
@@ -163,15 +163,15 @@ def test_no_roots_means_the_default_roots_which_are_left_unchanged(
 
     find = _Find(hits={d2: f"{d2}/p.pdf\n"})
     monkeypatch.setattr(subprocess, "run", find)
-    assert clipboard.find_pdf_on_disk("p.pdf", roots=roots) == f"{d2}/p.pdf"
-    assert find.calls == [_call(d1, "p.pdf"), _call(d2, "p.pdf")]
+    assert clipboard.find_pdfs_on_disk("p.pdf", roots=roots) == [f"{d2}/p.pdf"]
+    assert find.calls[:2] == [_call(d1, "p.pdf"), _call(d2, "p.pdf")]
 
     # The profile's folders and `extra` are added to a copy: a second search
     # sees the same two defaults, not the defaults plus the first one's roots.
     find = _Find()
     monkeypatch.setattr(subprocess, "run", find)
     e = _dirs(tmp_path / "e")[0]
-    assert clipboard.find_pdf_on_disk("p.pdf", roots=roots, extra=[e]) is None
+    assert clipboard.find_pdfs_on_disk("p.pdf", roots=roots, extra=[e]) == []
     assert defaults == [d1, d2]
     assert find.calls == [
         _call(r, "p.pdf")
@@ -193,7 +193,7 @@ def test_the_callers_roots_and_extra_lists_are_left_unchanged(tmp_path, monkeypa
     find = _Find(hits={e: f"{e}/p.pdf\n"})
     monkeypatch.setattr(subprocess, "run", find)
 
-    assert clipboard.find_pdf_on_disk("p.pdf", roots=roots, extra=extra) == f"{e}/p.pdf"
+    assert clipboard.find_pdfs_on_disk("p.pdf", roots=roots, extra=extra) == [f"{e}/p.pdf"]
     assert roots == [a] and extra == [e]
     assert len(find.calls) == 6
 
@@ -208,7 +208,7 @@ def test_a_missing_root_is_skipped_and_the_search_goes_on(tmp_path, monkeypatch)
     find = _Find(hits={b: f"{b}/p.pdf\n"})
     monkeypatch.setattr(subprocess, "run", find)
 
-    assert clipboard.find_pdf_on_disk("p.pdf", roots=[missing, a, b]) == f"{b}/p.pdf"
+    assert clipboard.find_pdfs_on_disk("p.pdf", roots=[missing, a, b]) == [f"{b}/p.pdf"]
     assert find.calls == [_call(a, "p.pdf"), _call(b, "p.pdf")]
 
 
@@ -226,18 +226,18 @@ def test_a_root_whose_search_raises_is_skipped_and_the_search_goes_on(tmp_path, 
     find = _Find(hits={c: f"{c}/p.pdf\n"}, raises={a: error, b: error})
     monkeypatch.setattr(subprocess, "run", find)
 
-    assert clipboard.find_pdf_on_disk("p.pdf", roots=[a, b, c]) == f"{c}/p.pdf"
+    assert clipboard.find_pdfs_on_disk("p.pdf", roots=[a, b, c]) == [f"{c}/p.pdf"]
     assert find.calls == [_call(a, "p.pdf"), _call(b, "p.pdf"), _call(c, "p.pdf")]
 
 
-# ------------------------------------------------- which line of `find` is returned
+# ------------------------------------------------- which lines of `find` are returned
 
 
-def test_the_first_line_naming_the_file_exactly_is_returned_stripped(tmp_path, monkeypatch):
+def test_every_line_naming_the_file_exactly_is_returned_stripped(tmp_path, monkeypatch):
     """`find -iname` matches a glob, case-blind, and its stdout is read line
     by line, so each line is checked again: blank lines, other files, and a
-    name that only contains the one asked for are passed over, and the first
-    line whose file name is the one asked for, in any case, is returned."""
+    name that only contains the one asked for are passed over, and every line
+    whose file name is the one asked for, in any case, is returned in order."""
     monkeypatch.setattr(clipboard, "_win_userprofile", lambda: None)
     a = _dirs(tmp_path / "a")[0]
     out = "\n".join(
@@ -254,7 +254,10 @@ def test_the_first_line_naming_the_file_exactly_is_returned_stripped(tmp_path, m
     find = _Find(hits={a: out + "\n"})
     monkeypatch.setattr(subprocess, "run", find)
 
-    assert clipboard.find_pdf_on_disk("Paper.PDF", roots=[a]) == f"{a}/sub/PAPER.pdf"
+    assert clipboard.find_pdfs_on_disk("Paper.PDF", roots=[a]) == [
+        f"{a}/sub/PAPER.pdf",
+        f"{a}/Paper.PDF",
+    ]
 
 
 def test_lines_naming_other_files_are_not_a_hit(tmp_path, monkeypatch):
@@ -268,12 +271,12 @@ def test_lines_naming_other_files_are_not_a_hit(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(subprocess, "run", find)
 
-    # Nothing in `a` is the file; the search goes on to `b`, which has it.
-    assert clipboard.find_pdf_on_disk("paper.pdf", roots=[a, b]) == f"{b}/paper.pdf"
+    # Nothing in `a` is the file; `b` has it.
+    assert clipboard.find_pdfs_on_disk("paper.pdf", roots=[a, b]) == [f"{b}/paper.pdf"]
     assert find.calls == [_call(a, "paper.pdf"), _call(b, "paper.pdf")]
 
     # And a search over `a` alone finds nothing.
-    assert clipboard.find_pdf_on_disk("paper.pdf", roots=[a]) is None
+    assert clipboard.find_pdfs_on_disk("paper.pdf", roots=[a]) == []
 
 
 # ------------------------------------------------- the real `find`
@@ -291,7 +294,7 @@ def test_the_real_find_finds_a_file_four_levels_down_case_blind(tmp_path, monkey
     (deep4 / "Paper.PDF").write_bytes(b"%PDF-1.4")
     (root / "a" / "other.pdf").write_bytes(b"%PDF-1.4")
 
-    assert clipboard.find_pdf_on_disk("paper.pdf", roots=[root]) == str(deep4 / "Paper.PDF")
+    assert clipboard.find_pdfs_on_disk("paper.pdf", roots=[root]) == [str(deep4 / "Paper.PDF")]
 
 
 @needs_find
@@ -303,10 +306,10 @@ def test_the_real_find_does_not_go_five_levels_down_or_return_a_folder(tmp_path,
     (deep5 / "paper.pdf").write_bytes(b"%PDF-1.4")
     (root / "a" / "paper.pdf").mkdir()  # a folder by that name, not a file
 
-    assert clipboard.find_pdf_on_disk("paper.pdf", roots=[root]) is None
+    assert clipboard.find_pdfs_on_disk("paper.pdf", roots=[root]) == []
 
     # Positive control: one level up, the same file is found.
     (root / "a" / "b" / "c" / "paper.pdf").write_bytes(b"%PDF-1.4")
-    assert clipboard.find_pdf_on_disk("paper.pdf", roots=[root]) == str(
-        root / "a" / "b" / "c" / "paper.pdf"
-    )
+    assert clipboard.find_pdfs_on_disk("paper.pdf", roots=[root]) == [
+        str(root / "a" / "b" / "c" / "paper.pdf")
+    ]

@@ -532,6 +532,8 @@ def test_fetch_library_pages_exactly_as_far_as_the_library_goes(
 def test_resolve_page_title_stops_at_the_first_unreachable_answer(tmp_path, monkeypatch):
     _zotero_env(tmp_path, monkeypatch)
     title = "Deep learning of things | Nature Reviews | Springer"
+    work = {"container-title": ["Nature Reviews Genetics"], "publisher": "Springer Nature"}
+    monkeypatch.setattr(zotero, "fetch_work", lambda doi: work)
     assert len(zotero.title_variants(title)) == 3
 
     calls: list[str] = []
@@ -845,9 +847,7 @@ def test_discover_doi_reads_no_page_text_when_the_metadata_answers(tmp_path, pag
 # ================================================================= clipboard
 
 
-def test_find_pdf_on_disk_launches_one_find_per_existing_root_and_stops_at_a_hit(
-    tmp_path, monkeypatch
-):
+def test_find_pdfs_on_disk_launches_one_find_per_existing_root(tmp_path, monkeypatch):
     """Drives the real `find` binary: this is a CLI boundary."""
     monkeypatch.setattr(clipboard, "_win_userprofile", lambda: None)
     launched: list[str] = []
@@ -864,13 +864,14 @@ def test_find_pdf_on_disk_launches_one_find_per_existing_root_and_stops_at_a_hit
     (holder / "deep" / "Paper.PDF").write_bytes(b"%PDF-1.4\n")
     after.mkdir()
 
-    got = clipboard.find_pdf_on_disk("paper.pdf", roots=[empty, missing, holder, after])
+    got = clipboard.find_pdfs_on_disk("paper.pdf", roots=[empty, missing, holder, after])
 
-    assert got == str(holder / "deep" / "Paper.PDF")
-    # the missing root costs nothing; the root after the hit is never searched
-    assert launched == [str(empty), str(holder)]
+    assert got == [str(holder / "deep" / "Paper.PDF")]
+    # the missing root costs nothing; the root after the hit is searched, as it
+    # may hold another paper of the same name
+    assert launched == [str(empty), str(holder), str(after)]
 
     # positive control: nothing anywhere means every existing root is searched once
     launched.clear()
-    assert clipboard.find_pdf_on_disk("absent.pdf", roots=[empty, missing, after]) is None
+    assert clipboard.find_pdfs_on_disk("absent.pdf", roots=[empty, missing, after]) == []
     assert launched == [str(empty), str(after)]
