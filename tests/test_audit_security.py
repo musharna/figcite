@@ -453,7 +453,7 @@ def test_a_browser_snip_leaves_no_copy_of_the_browsing_history(monkeypatch, tmp_
     temp.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(temp))
     profile = tmp_path / "abc.default"
-    _places(profile / "places.sqlite", [("https://example.org/p", "A paper", 1)])
+    _places(profile / "places.sqlite", [("https://example.org/10.1234/abc", "A paper", 1)])
     monkeypatch.setattr(browser, "firefox_profiles", lambda: [profile])
     asked: list[str] = []
 
@@ -466,11 +466,11 @@ def test_a_browser_snip_leaves_no_copy_of_the_browsing_history(monkeypatch, tmp_
     got = browser.resolve_from_capture({"title": "A paper - Mozilla Firefox", "process": "firefox"})
 
     # Positive control: the snapshot was made, read, and grounded the snip.
-    assert asked == ["https://example.org/p"]
+    assert asked == ["https://example.org/10.1234/abc"]
     assert (got["doi"], got["grounded"], got["url"]) == (
         "10.1234/abc",
         True,
-        "https://example.org/p",
+        "https://example.org/10.1234/abc",
     )
     assert sorted(p.name for p in temp.iterdir()) == []
 
@@ -524,7 +524,7 @@ def test_only_web_addresses_come_out_of_history_or_open_tabs(tmp_path):
 # -------------------------------------- clipboard: PDF name from a window title
 
 
-# Was a strict xfail until the fix landed: clipboard.find_pdf_on_disk hands a window-title file
+# Was a strict xfail until the fix landed: clipboard.find_pdfs_on_disk hands a window-title file
 # name to find -iname as a glob, so 'paper [v2].pdf' never finds the file of that name
 def test_a_pdf_named_in_a_window_title_is_found_by_its_literal_name(monkeypatch, tmp_path):
     """The name comes out of a window title -- text a web page or a file
@@ -541,13 +541,13 @@ def test_a_pdf_named_in_a_window_title_is_found_by_its_literal_name(monkeypatch,
 
     # Positive controls: plain names, a name that reads as a find option,
     # and a pattern that matches another file all resolve to themselves only.
-    assert clipboard.find_pdf_on_disk("plain.pdf", roots=[root]) == str(root / "plain.pdf")
-    assert clipboard.find_pdf_on_disk("-newer.pdf", roots=[root]) == str(root / "-newer.pdf")
-    assert clipboard.find_pdf_on_disk("paper [v].pdf", roots=[root]) is None
+    assert clipboard.find_pdfs_on_disk("plain.pdf", roots=[root]) == [str(root / "plain.pdf")]
+    assert clipboard.find_pdfs_on_disk("-newer.pdf", roots=[root]) == [str(root / "-newer.pdf")]
+    assert clipboard.find_pdfs_on_disk("paper [v].pdf", roots=[root]) == []
 
     name = clipboard.pdf_name_from_title("paper [v2].pdf - SumatraPDF")
     assert name == "paper [v2].pdf"
-    assert clipboard.find_pdf_on_disk(name, roots=[root]) == str(root / "paper [v2].pdf")
+    assert clipboard.find_pdfs_on_disk(name, roots=[root]) == [str(root / "paper [v2].pdf")]
 
 
 # ------------------------------------------- corpus: remote XML stays defused

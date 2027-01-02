@@ -244,8 +244,8 @@ def test_the_default_perceptual_cut_off_is_six_bits():
     re-encoded figures at distance 0 and unrelated ones far past the cut, so
     the boundary itself was never on either side.
 
-    A record six bits from the image is its source; one seven bits away is a
-    different figure (the same cut `store.find_similar` and the dhash matcher
+    A record six bits from the image may be its source, and is offered as
+    unconfirmed; one seven bits away is a different figure (the same cut `store.find_similar` and the dhash matcher
     apply). With both filed, the default takes the six-bit one; with only the
     seven-bit one filed, the default finds nothing.
     """
@@ -262,6 +262,7 @@ def test_the_default_perceptual_cut_off_is_six_bits():
     assert how == "manifest-dhash(d=6)"
     assert asdict(rec) == {
         **asdict(near),
+        "confirmed": False,
         "note": f"filed by hand [matched perceptually, hamming=6; {PDF_NOTE}",
     }
 
@@ -280,6 +281,7 @@ def test_a_caller_s_cut_off_is_the_one_applied():
     assert how == "manifest-dhash(d=5)"
     assert asdict(rec) == {
         **asdict(filed),
+        "confirmed": False,
         "note": f"filed by hand [matched perceptually, hamming=5; {PDF_NOTE}",
     }
 

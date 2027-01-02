@@ -433,13 +433,13 @@ def test_a_pdf_whose_name_holds_brackets_is_found_on_disk(tmp_path, monkeypatch)
     bracketed.write_bytes(b"%PDF-1.4\n")
 
     # Positive control: a name with no glob characters, in another case.
-    assert clipboard.find_pdf_on_disk("SMITH 2020 SUPPL.PDF", roots=[root]) == str(plain)
+    assert clipboard.find_pdfs_on_disk("SMITH 2020 SUPPL.PDF", roots=[root]) == [str(plain)]
 
     name = clipboard.pdf_name_from_title(
         r"C:\Users\ada\Downloads\Smith 2020 [suppl].pdf - Adobe Acrobat Reader (64-bit)"
     )
     assert name == "Smith 2020 [suppl].pdf"
-    assert clipboard.find_pdf_on_disk(name, roots=[root]) == str(bracketed)
+    assert clipboard.find_pdfs_on_disk(name, roots=[root]) == [str(bracketed)]
 
 
 def _launcher_line(vbs: str) -> str:

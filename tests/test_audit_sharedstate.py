@@ -301,7 +301,7 @@ def test_a_history_snapshot_that_fails_part_way_leaves_nothing(tmp_path, temp):
 
 
 def test_finding_a_pdf_never_grows_the_module_search_roots(tmp_path, monkeypatch):
-    """`find_pdf_on_disk` extends its roots with the Windows profile's folders
+    """`find_pdfs_on_disk` extends its roots with the Windows profile's folders
     and the caller's extras. It must extend a copy: extending
     `clipboard.SEARCH_ROOTS` itself would make every capture in a watcher
     search the folders of every capture before it, a list that only grows."""
@@ -318,10 +318,10 @@ def test_finding_a_pdf_never_grows_the_module_search_roots(tmp_path, monkeypatch
     monkeypatch.setattr(clipboard, "win_to_wsl", lambda p: str(profile))
 
     # Real `find` over real folders: the profile's Documents is searched.
-    assert clipboard.find_pdf_on_disk("paper.pdf", extra=[extra]) == str(paper)
-    assert clipboard.find_pdf_on_disk("paper.pdf", extra=[extra]) == str(paper)
+    assert clipboard.find_pdfs_on_disk("paper.pdf", extra=[extra]) == [str(paper)]
+    assert clipboard.find_pdfs_on_disk("paper.pdf", extra=[extra]) == [str(paper)]
     # Negative: a name nowhere on disk is not found.
-    assert clipboard.find_pdf_on_disk("absent.pdf", extra=[extra]) is None
+    assert clipboard.find_pdfs_on_disk("absent.pdf", extra=[extra]) == []
 
     assert clipboard.SEARCH_ROOTS is roots
     assert roots == [tmp_path / "Downloads"]

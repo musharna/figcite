@@ -173,13 +173,14 @@ def _png(colour, size) -> bytes:
 
 
 def _paper(path: Path, doi: str | None = DOI) -> Path:
-    """A one-page PDF, 200 x 100 pt: `https://doi.org/<doi>` in its text
-    (none when `doi` is None), a red block at (40, 20)-(160, 90), and two
+    """A one-page PDF, 200 x 100 pt: `https://doi.org/<doi>` in its text, under
+    the title of that work (neither when `doi` is None), a red block at (40, 20)-(160, 90), and two
     embedded images, #0 blue at (5, 30)-(35, 60) and #1 green at
     (165, 40)-(195, 70)."""
     doc = fitz.open()
     page = doc.new_page(width=200, height=100)
     if doi:
+        page.insert_text((10, 5), WORKS[doi]["title"][0], fontsize=4)
         page.insert_text((10, 12), f"https://doi.org/{doi}", fontsize=6)
     page.draw_rect(fitz.Rect(40, 20, 160, 90), color=(1, 0, 0), fill=(1, 0, 0), width=0)
     page.insert_image(fitz.Rect(5, 30, 35, 60), stream=_png(BLUE, (30, 30)))
@@ -877,17 +878,17 @@ def test_two_grab_processes_at_once_each_file_or_keep_their_own_crop(second_doi,
 def test_a_grab_that_fails_after_cropping_removes_its_scratch_crop(
     tmp_path, crossref_asked, capsys
 ):
-    """CrossRef has no record of the DOI the PDF names, so there is nothing
+    """CrossRef has no record of the DOI typed, so there is nothing
     to file: exit 1 with CrossRef's answer on stderr, no manifest line, and
     no scratch crop left behind. The crop is in a file of this run's own,
     which no later run will reuse or delete, so this run deletes it.
 
     The same crop with a DOI CrossRef knows is filed, so the failure is
     about the lookup and not about the crop."""
-    pdf = _paper(tmp_path / "paper.pdf", doi="10.5555/not-in-crossref")
+    pdf = _paper(tmp_path / "paper.pdf")
     argv = ["grab", "paper.pdf", "--page", "1", "--rect", "50,30,110,66", "--dpi", "72"]
 
-    rc = cli.main(argv)
+    rc = cli.main([*argv, "--doi", "10.5555/not-in-crossref"])
     out, err = capsys.readouterr()
 
     assert (rc, out, err) == (

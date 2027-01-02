@@ -31,6 +31,18 @@ from .provenance import Record, dhash_bytes, read_embedded, sha256_bytes
 
 CAPTION_PREFIX = "figcite-caption"
 CREDITS_MARKER = "figcite-credits-marker"
+# What `apply` writes into alt text starts here; anything before it is the
+# author's own description, which is kept.
+ALT_MARK = "Source (figcite): "
+ALT_JOIN = " — "
+# Alt text nobody wrote: the file name PowerPoint and python-pptx fill in.
+_FILE_NAME = re.compile(r"[^\n]*\.(?:png|jpe?g|gif|tiff?|bmp|webp|svg|emf|wmf|heic)", re.I)
+NO_SOURCE_ALT = "Source not recorded (figcite found no provenance for this image)."
+# How alt text from a figcite older than ALT_MARK ends: `Record.display()`, then
+# the license.
+_OLD_ALT = re.compile(
+    r"(?:https://doi\.org/10\.\S+\]?|  \[UNCONFIRMED\])(?: License: \S+ \([a-z-]+\))?\Z"
+)
 CAPTION_PT = 8
 CREDITS_TITLE_PT = 24
 CREDITS_BODY_PT = 11
@@ -149,6 +161,50 @@ def set_alt_text(shape, descr: str, title: str = "") -> bool:
     return True
 
 
+def _own_alt_text(shape, source: str) -> str:
+    """The description the deck's author gave a picture, without figcite's part.
+
+    `source` is the picture's own source in full, which is all an older figcite
+    wrote there.
+    """
+    descr = get_alt_text(shape).strip()
+    if ALT_MARK in descr:
+        return descr[: descr.index(ALT_MARK)].strip().removesuffix(ALT_JOIN.strip()).strip()
+    if _FILE_NAME.fullmatch(descr):
+        return ""
+    c = _cnvpr(shape)
+    title = (c.get("title") or "") if c is not None else ""
+    # Under a title of figcite's own the text may still be the author's, typed
+    # over the credit since.
+    if title.startswith("figcite") and (
+        descr in (NO_SOURCE_ALT, _xml_text(source).strip()) or _OLD_ALT.search(descr)
+    ):
+        return ""
+    return descr
+
+
+def _credit_alt_text(shape, credit: str, title: str, source: str = "") -> None:
+    """Put `credit` after the author's own description, replacing an earlier one.
+
+    An empty `credit` (no recorded source) leaves a described picture with the
+    author's words alone. A title the author gave is kept too. `source` is what
+    `_own_alt_text` needs.
+    """
+    c = _cnvpr(shape)
+    if c is None:
+        return
+    own = _own_alt_text(shape, source)
+    if credit:
+        descr = (own + ALT_JOIN if own else "") + ALT_MARK + credit
+    elif own:
+        descr, title = own, ""
+    else:
+        descr = NO_SOURCE_ALT
+    if (c.get("title") or "").startswith("figcite"):
+        del c.attrib["title"]
+    set_alt_text(shape, descr, "" if c.get("title") else title)
+
+
 # ------------------------------------------------------------- matching
 
 
@@ -254,9 +310,16 @@ def _drop_existing_figcite_shapes(prs) -> int:
         slide = prs.slides.part.related_part(rid)
         names = [(sh.name or "") for sh in slide.slide.shapes]
         if any(nm.startswith(CREDITS_MARKER) for nm in names):
+            # A slide that links to this one keeps its part in the file, so it
+            # gives up its slide name: two parts may not share one.
+            slide.partname = slide.package.next_partname("/ppt/slides/figcite-old-credits%d.xml")
             id_list.remove(sld_id)
             prs.slides.part.drop_rel(rid)
             n += 1
+    # python-pptx names a new slide by the number of slides, so a gap left by a
+    # credits slide that was not last gave the new one the last slide's name,
+    # and one of the two was lost on saving.
+    prs.part.rename_slide_parts([sld_id.rId for sld_id in id_list])
     return n
 
 
@@ -396,11 +459,7 @@ def apply(
             if rec is None:
                 if not decorative:
                     missing.append(si)
-                    set_alt_text(
-                        pic,
-                        "Source not recorded (figcite found no provenance for this image).",
-                        "figcite: unsourced",
-                    )
+                    _credit_alt_text(pic, "", "figcite: unsourced")
                 rows.append(
                     {
                         "slide": si,
@@ -430,10 +489,14 @@ def apply(
             n = numbering[key]
             entry_counts[n] = entry_counts.get(n, 0) + 1
 
-            alt = rec.display()
+            source = rec.display()
             if rec.license_url:
-                alt += f" License: {rec.license_url} ({rec.reuse})"
-            set_alt_text(pic, alt, f"figcite [{n}]")
+                source += f" License: {rec.license_url} ({rec.reuse})"
+            # A guess is withheld here for the reason `_credit_line` gives: alt
+            # text travels with the deck and is read aloud.
+            shown = rec.confirmed or allow_unconfirmed
+            alt = source if shown else "unconfirmed, see `figcite pending`"
+            _credit_alt_text(pic, alt, f"figcite [{n}]", source)
 
             own_work = rec.source_kind == "generated"
             if captions and not (own_work and not caption_own_work):

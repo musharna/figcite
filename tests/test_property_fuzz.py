@@ -328,7 +328,7 @@ def test_zotero_grounds_only_on_a_doi_the_library_holds(title, items):
 def test_inferring_a_source_from_any_capture_never_grounds_without_a_doi(title, proc):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(browser, "firefox_profiles", lambda: [])
-        mp.setattr(clipboard, "find_pdf_on_disk", lambda name, *a, **k: None)
+        mp.setattr(clipboard, "find_pdfs_on_disk", lambda name, *a, **k: [])
         mp.setattr(clipboard, "search_bibliographic", lambda q, rows=5: [])
         mp.setattr(session_tabs, "tab_candidates", lambda path=None: [])
         mp.setattr(zotero, "library", lambda max_age_hours=None: [])
@@ -467,7 +467,8 @@ def test_a_caption_is_drawn_whatever_it_holds(text):
 @given(st.text(min_size=1, max_size=80), st.booleans())
 def test_a_deck_takes_any_citation_text(citation, confirmed):
     """The property behind `test_deck_xml_characters.py`: whatever a record's
-    text holds, `apply` writes the deck, and the alt text is that text."""
+    text holds, `apply` writes the deck, and the alt text is that text, or
+    names no source at all while the record is a guess."""
     with _private_store() as d:
         rec = provenance.embed(
             _noise_png(d / "raw.png"),
@@ -486,7 +487,8 @@ def test_a_deck_takes_any_citation_text(citation, confirmed):
             s for s in Presentation(str(d / "out.pptx")).slides[0].shapes if s.shape_type == 13
         )
     assert report["cited"] == 1
-    assert deck.get_alt_text(pic) == deck._xml_text(rec.display())
+    shown = rec.display() if confirmed else "unconfirmed, see `figcite pending`"
+    assert deck.get_alt_text(pic) == deck._xml_text("Source (figcite): " + shown)
 
 
 # ------------------------------------------------------------------ web UI

@@ -126,7 +126,7 @@ def cmd_tag(a) -> int:
 def cmd_grab(a) -> int:
     from uuid import uuid4
 
-    from .pdfgrab import crop, discover_doi
+    from .pdfgrab import PdfDoi, crop, own_doi
 
     pdf = Path(a.pdf)
     if not pdf.exists():
@@ -157,9 +157,10 @@ def cmd_grab(a) -> int:
             pdf, a.page, tmp, rect=rect, frac=a.frac, dpi=a.dpi, image_index=a.image_index
         )
 
-        doi, where = (a.doi, "given on the command line") if a.doi else discover_doi(pdf)
-        if not doi:
-            print(f"no DOI found: {where}")
+        found = PdfDoi(a.doi, "given on the command line", True) if a.doi else own_doi(pdf)
+        doi, where = found.doi, found.where
+        if not doi or not found.own:
+            print(f"DOI {doi} not used: {where}" if doi else f"no DOI found: {where}")
             print(f"cropped image left at {tmp}")
             print("re-run with --doi 10.xxxx/yyyy to attach a citation")
             return 1

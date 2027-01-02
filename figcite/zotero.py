@@ -40,7 +40,7 @@ from typing import Any, Iterator, Optional, TextIO
 import requests
 
 from .crossref import CACHE as _CROSSREF_CACHE
-from .crossref import DOI_RE, LookupUnavailable, find_dois, normalize_doi
+from .crossref import DOI_RE, LookupUnavailable, fetch_work, find_dois, normalize_doi
 
 # doi.org links in the URL field are the dominant DOI carrier in a
 # webpage-heavy library; see _doi_of().
@@ -284,8 +284,8 @@ def title_variants(title: str) -> list[str]:
 
     Returns the title itself, then progressively trimmed forms with a trailing
     site name removed. Grounding still requires an exact, unique match against
-    the library, so offering more candidates does not lower the bar -- it only
-    stops a publisher we happen not to have heard of from hiding an exact match.
+    the library, and that what was trimmed is where the paper appeared (see
+    `_not_the_papers_page`).
     """
     out: list[str] = []
     cur = (title or "").strip()
@@ -304,11 +304,74 @@ def title_variants(title: str) -> list[str]:
     return out
 
 
+# Sites and PDF readers that show the paper itself under "<title> - <name>", as
+# `normalize_title` writes them. Journals are not here: CrossRef names the
+# paper's own. A name missing here costs a click: the paper is offered, not
+# filed. One that also shows other things under a paper's title (a search
+# engine, a video site, a slide editor) must never be added.
+_SHOWS_THE_PAPER = frozenset(
+    name.strip()
+    for line in """
+    sciencedirect|pubmed|pubmed central|pmc|europe pmc|biorxiv|medrxiv|arxiv
+    wiley online library|springerlink|springer nature link|oxford academic|cambridge core
+    taylor francis online|sage journals|jstor|ieee xplore|acm digital library|acs publications
+    rsc publishing|iopscience
+    zotero|sumatrapdf|okular|foxit pdf reader|foxit reader
+    adobe acrobat reader|adobe acrobat reader 64 bit|adobe acrobat pro|adobe acrobat pro 64 bit
+    """.strip().splitlines()
+    for name in line.split("|")
+)
+_MINOR_WORDS = frozenset({"a", "an", "and", "de", "et", "for", "in", "of", "on", "the"})
+_TAIL_SEPARATOR = re.compile(r"(?<!\s)\s+[|–—\-·]\s+")
+
+
+def _is_short_for(tail: str, name: str) -> bool:
+    """Whether `tail` is `name`, its first words ("Frontiers"), or its initials ("PNAS")."""
+    words = normalize_title(name).split()
+    said = normalize_title(tail).split()
+    if words[:1] == ["the"]:
+        words = words[1:]
+    if said[:1] == ["the"]:
+        said = said[1:]
+    if not said:
+        return False
+    if words[: len(said)] == said:
+        return True
+    initials = "".join(w[0] for w in words if w not in _MINOR_WORDS)
+    return len(said) == 1 and len(said[0]) >= 3 and initials.startswith(said[0])
+
+
+def _not_the_papers_page(title: str, paper: str, doi: str) -> str:
+    """Why a window titled `title` may not show the paper titled `paper`, or "".
+
+    "<title> - Google Search" and "<title> - Nature Methods" have one shape, so
+    what follows the title has to be the paper's own journal or publisher, as
+    CrossRef names them, or a site or reader known to show papers.
+    """
+    tails = [t for t in _TAIL_SEPARATOR.split(title.strip()[len(paper) :]) if t.strip()]
+    unknown = [t for t in tails if normalize_title(t) not in _SHOWS_THE_PAPER]
+    if not unknown:
+        return ""
+    try:
+        work = fetch_work(doi) or {}
+    except (RuntimeError, OSError) as e:  # a requests error is an OSError
+        return f"could not check whether {unknown[-1]!r} is where it was published: {e}"
+    names = [*(work.get("container-title") or []), *(work.get("short-container-title") or [])]
+    names += [work.get("publisher") or ""]
+    names += [i.get("name") or "" for i in work.get("institution") or [] if isinstance(i, dict)]
+    for t in unknown:
+        if not any(_is_short_for(t, str(n)) for n in names):
+            return f"the window is titled {t!r} too, which is not where that paper was published"
+    return ""
+
+
 def resolve_page_title(title: str, max_age_hours: Optional[float] = None) -> dict:
     """resolve() over the candidate forms of a browser tab title.
 
-    Stops at the first candidate that grounds, and at the first that finds the
-    library unreachable. If none ground, the result of the most literal
+    Stops at the first candidate that matches a paper, and at the first that
+    finds the library unreachable. A match whose trimmed tail is not the paper's
+    own (a search, a video) is returned as a candidate, not grounded. If none
+    match, the result of the most literal
     candidate is returned, so the evidence describes what was actually asked
     rather than some trimmed variant of it -- unless that result has no
     candidates and a later variant's does, when the FIRST such later result is
@@ -321,6 +384,9 @@ def resolve_page_title(title: str, max_age_hours: Optional[float] = None) -> dic
             first = r
         if r.get("grounded"):
             r["evidence"] = r["evidence"] + (f" (matched on {cand!r})" if cand != title else "")
+            why_not = _not_the_papers_page(title, cand, r["doi"])
+            if why_not:
+                r.update(doi=None, grounded=False, evidence=f"{r['evidence']}; {why_not}")
             return r
         # An unreachable library will not become reachable on the next variant.
         if r.get("available") is False:

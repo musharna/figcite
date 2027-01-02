@@ -26,8 +26,9 @@ tools for single steps of it, so each step was benchmarked against those tools.
   does neither. pydfdoi was the only tool that rejoined a DOI broken across two
   lines. All three tools reported a DOI from the reference list as the
   document's own DOI (p15). That is the error that matters most here, because
-  figcite files a DOI read from a PDF as *confirmed*. figcite is the only tool
-  that read a DOI stored only in the XMP metadata (p03).
+  figcite files a DOI read from a PDF as *confirmed*. (Fixed since this run:
+  figcite still reports that DOI, but no longer as the document's own.) figcite
+  is the only tool that read a DOI stored only in the XMP metadata (p03).
 - **DOI of a web address.** figcite got the most right (19 of 24) and gave no
   wrong answers. It is the only tool tested that turns Elsevier/Cell PIIs,
   PubMed IDs and PMC IDs into DOIs. It rejected a valid DataCite DOI (Zenodo)
@@ -286,7 +287,7 @@ is stated in the tool's own documentation and was not measured here.
 | DOI from XMP | yes (p03) | no | no | – | – | – | – |
 | DOI broken across lines | no (p05; the check rejects the stub) | no | yes | – | – | – | – |
 | DOI beyond page 2 | no (p06, by design) | yes | yes (3 pages) | – | – | – | – |
-| tells a cited DOI from its own | no (p15) | no (p15) | no (p15) | – | – | – | – |
+| tells a cited DOI from its own | no (p15; since fixed) | no (p15) | no (p15) | – | – | – | – |
 | arXiv id | no | doc (failed offline) | no | no | yes (u24) | – | – |
 | DOI in the address | yes | – | – | yes | some publishers | – | – |
 | PII / PMID / PMCID to DOI | yes (u07–u11) | – | – | no (returns PMCID) | no | – | – |

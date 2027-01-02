@@ -8,6 +8,37 @@ landed, so 0.2.0 is the first tag whose notes match its contents.
 
 ### Fixed
 
+- **A figure from a PDF is no longer credited, confirmed, to a paper the PDF
+  only cites.** The first DOI printed on pages 1–2 was taken as the PDF's own.
+  Of 54 real PDFs whose DOI is read that way, 7 (supplementary figures, a
+  report, a review) gave another work's. A printed DOI now counts only if the
+  PDF is headed with that paper's title, by CrossRef's record: all 7 are
+  refused, and 43 of the 45 right ones kept. `figcite grab` stops and asks for
+  `--doi`; a snip goes to `figcite pending`. A DOI in the PDF's metadata is
+  trusted as before.
+- **Two PDFs with one name are not guessed between.** A snip from `main.pdf`
+  was credited to the first `main.pdf` on disk. All of them are read now, and
+  if they are different papers the snip waits in `figcite pending`.
+- **A search page is not the paper.** A window titled `<title> - Google Search`
+  (or YouTube, or PowerPoint) was credited, confirmed, to the paper of that
+  title in the Zotero library, and a Google Scholar search for a DOI to that
+  DOI. The rest of the window title must now name the paper's own journal or
+  publisher, or a site or reader that shows papers.
+- **A look-alike picture in a PDF is marked unconfirmed.** PDF pictures are
+  matched by how they look, and every match kept the stored record's
+  "confirmed": a figure from an eLife paper was credited to a PNAS paper. Only
+  a near-identical picture (at most 2 of 64 bits apart) filed under one source
+  stays confirmed.
+- **Retracted papers are labelled as retracted.** figcite read only the field
+  CrossRef puts on the retraction notice, not the one on the retracted paper.
+- **`figcite apply` on a cited deck no longer loses a slide.** If a slide came
+  after the credits slide, the second run dropped one of the deck's own slides.
+- **`figcite apply` keeps the alt text you wrote** and puts the source after it.
+  It was overwritten, also on pictures with no source.
+- **The alt text of an unconfirmed picture no longer names the guessed paper**,
+  as its caption and credit already did not. `--allow-unconfirmed` still does.
+- **No contact address is sent to CrossRef unless you set `FIGCITE_MAILTO`.**
+  A developer's address was the default, so every installation sent it.
 - **The licence link shown is the one the reuse verdict came from.** For a paper
   with several licences figcite judged all of them but always showed the first
   link, so "no derivatives" could sit beside a plain CC BY link.

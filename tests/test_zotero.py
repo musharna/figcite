@@ -61,9 +61,18 @@ LIB = [
 ]
 
 
+# CrossRef's words for where the first paper appeared.
+PNAS = {
+    "container-title": ["Proceedings of the National Academy of Sciences"],
+    "short-container-title": ["Proc. Natl. Acad. Sci. U.S.A."],
+    "publisher": "Proceedings of the National Academy of Sciences",
+}
+
+
 @pytest.fixture
 def lib(monkeypatch):
     monkeypatch.setattr(zotero, "library", lambda **kw: LIB)
+    monkeypatch.setattr(zotero, "fetch_work", lambda doi: PNAS)
     return LIB
 
 
@@ -86,22 +95,25 @@ def test_normalize_title_strips_accents():
 
 
 @pytest.mark.parametrize(
-    "suffix",
+    ("suffix", "journal"),
     [
-        " | PNAS",
-        " - PNAS",
-        " | Frontiers",
-        " | Science",
-        " | Cell",
-        " | bioRxiv",
-        " - Nature",
-        " - PMC",
-        " - ScienceDirect",
-        " | Proceedings of the National Academy of Sciences",
-        " | Philosophical Transactions of the Royal Society B",
+        (" | PNAS", None),
+        (" - PNAS", None),
+        (" | Frontiers", "Frontiers in Plant Science"),
+        (" | Science", "Science"),
+        (" | Cell", "Cell"),
+        (" | bioRxiv", None),
+        (" - Nature", "Nature"),
+        (" - PMC", None),
+        (" - ScienceDirect", None),
+        (" | Proceedings of the National Academy of Sciences", None),
+        (
+            " | Philosophical Transactions of the Royal Society B",
+            "Philosophical Transactions of the Royal Society B: Biological Sciences",
+        ),
     ],
 )
-def test_a_site_name_suffix_does_not_hide_an_exact_match(lib, suffix):
+def test_a_site_name_suffix_does_not_hide_an_exact_match(lib, monkeypatch, suffix, journal):
     """The defect this pins, measured 2026-08-16.
 
     `clean_browser_title` strips publisher suffixes by NAME, from a fixed list.
@@ -111,8 +123,11 @@ def test_a_site_name_suffix_does_not_hide_an_exact_match(lib, suffix):
 
     The fix is structural, not a longer list: a trailing short run after a
     separator is offered as a candidate. Grounding still requires an exact,
-    unique match, so more candidates does not mean a lower bar.
+    unique match, and that the run names where CrossRef says the paper appeared
+    (tests/test_wrong_paper_not_confirmed.py has the titles that do not).
     """
+    if journal:
+        monkeypatch.setattr(zotero, "fetch_work", lambda doi: {"container-title": [journal]})
     r = zotero.resolve_page_title("A conserved ARF-DNA interface underlies auxin response" + suffix)
     assert r["grounded"] is True, f"{suffix!r} hid an exact match"
     assert r["doi"] == "10.1073/pnas.2501915122"
@@ -425,7 +440,7 @@ def test_pdf_not_on_disk_falls_through_to_the_library(monkeypatch, lib):
     locate produced no DOI and no candidates at all."""
     from figcite import clipboard
 
-    monkeypatch.setattr(clipboard, "find_pdf_on_disk", lambda name: None)
+    monkeypatch.setattr(clipboard, "find_pdfs_on_disk", lambda name: [])
     out = clipboard.infer_source(
         {
             "process": "acrord32",

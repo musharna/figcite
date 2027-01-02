@@ -12,10 +12,12 @@ from pathlib import Path
 
 import os
 
+import fitz
 import pytest
 
+from figcite import zotero
 from figcite.crossref import record_from_doi, search_bibliographic
-from figcite.pdfgrab import crop, discover_doi
+from figcite.pdfgrab import crop, discover_doi, own_doi
 from figcite.provenance import read_embedded
 
 # `live` for the module -- every test here crosses a real system boundary. But
@@ -48,6 +50,29 @@ def test_crossref_live_returns_the_real_byline():
 
     with pytest.raises(LookupError):
         record_from_doi("10.9999/this-doi-does-not-exist-figcite", confirmed=True)
+
+
+def test_crossref_live_names_retracted_papers_journals_and_titles(tmp_path):
+    """The three things read from CrossRef to decide whether a paper is the
+    right one, and sound, are in its records under the names the code reads."""
+    numpy_doi = "10.1038/s41586-020-2649-2"
+    arsenic = record_from_doi("10.1126/science.1197258", confirmed=True)
+    assert arsenic.retracted is True, arsenic.display()
+    assert record_from_doi(numpy_doi, confirmed=True).retracted is False
+
+    numpy = "Array programming with NumPy"
+    assert zotero._not_the_papers_page(f"{numpy} | Nature", numpy, numpy_doi) == ""
+    assert zotero._not_the_papers_page(f"{numpy} - Google Search", numpy, numpy_doi) != ""
+
+    for heading, own in ((numpy, True), ("Supplementary Figure 3", False)):
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text((50, 60), heading, fontsize=16)
+        page.insert_text((50, 90), f"Harris et al. https://doi.org/{numpy_doi}")
+        doc.save(str(tmp_path / "p.pdf"))
+        doc.close()
+        got = own_doi(tmp_path / "p.pdf")
+        assert (got.doi, got.own, got.title) == (numpy_doi, own, numpy), got
 
 
 def test_crossref_title_search_is_untrustworthy_by_design():

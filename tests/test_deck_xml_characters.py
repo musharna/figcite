@@ -80,7 +80,7 @@ def test_a_citation_with_control_characters_reaches_every_surface(tmp_path, monk
     assert report["cited"] == 1
     alt, caption, credits = _written(out)
     # Each character XML cannot hold reads as a space; nothing else changes.
-    assert alt == f"{CLEAN} https://doi.org/10.1234/x"
+    assert alt == f"Source (figcite): {CLEAN} https://doi.org/10.1234/x"
     assert caption == f"[1] {CLEAN[:20]} · doi:10.1234/x"
     assert credits == f"[1] {CLEAN} https://doi.org/10.1234/x"
 
@@ -105,6 +105,6 @@ def test_an_ordinary_citation_is_written_as_it_was(tmp_path, monkeypatch):
     deck.apply(path, out)
 
     alt, caption, credits = _written(out)
-    assert alt == rec.display()
+    assert alt == f"Source (figcite): {rec.display()}"
     assert caption == f"[1] {PLAIN[:20]} · doi:10.1234/x"
     assert credits == f"[1] {rec.display()}"

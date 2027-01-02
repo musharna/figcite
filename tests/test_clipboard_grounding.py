@@ -132,9 +132,9 @@ def test_a_pdf_title_from_an_unlisted_app_still_searches_the_disk(monkeypatch):
 
     def _find(name):
         seen["name"] = name
-        return None  # not on disk; the point is that we LOOKED
+        return []  # not on disk; the point is that we LOOKED
 
-    monkeypatch.setattr(clipboard, "find_pdf_on_disk", _find)
+    monkeypatch.setattr(clipboard, "find_pdfs_on_disk", _find)
 
     # BROWSERS is the list that still gates a real branch (the browser route
     # above this one), and notepad must not be in it or this test would be
@@ -162,7 +162,7 @@ def test_a_title_that_names_no_pdf_does_not_search_the_disk(monkeypatch):
     an implementation that looked unconditionally."""
     called = []
     monkeypatch.setattr(clipboard, "pdf_name_from_title", lambda t: None)
-    monkeypatch.setattr(clipboard, "find_pdf_on_disk", lambda name: called.append(name))
+    monkeypatch.setattr(clipboard, "find_pdfs_on_disk", lambda name: called.append(name))
 
     clipboard.infer_source({"process": "notepad.exe", "title": "just some window"})
 

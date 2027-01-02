@@ -42,6 +42,9 @@ REVIEW = {
 def lib(monkeypatch):
     items = [PRIMER, REVIEW]
     monkeypatch.setattr(zotero, "library", lambda max_age_hours=None: items)
+    journals = {"10.1000/primer": "Nature Methods", "10.1000/review": "Nature"}
+    work = {doi: {"container-title": [name]} for doi, name in journals.items()}
+    monkeypatch.setattr(zotero, "fetch_work", work.__getitem__)
     return items
 
 

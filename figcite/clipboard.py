@@ -21,7 +21,7 @@ from typing import Iterable, Optional
 from . import session_tabs, zotero
 from .browser import resolve_from_capture as browser_resolve
 from .crossref import search_bibliographic
-from .pdfgrab import discover_doi
+from .pdfgrab import PdfDoi, own_doi
 
 PS1 = Path(__file__).with_name("watch_clipboard.ps1")
 PS_EXE = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -194,11 +194,17 @@ def clean_browser_title(title: str) -> str:
 _GLOB_SPECIAL = re.compile(r"[\\*?\[\]]")
 
 
-def find_pdf_on_disk(
+def find_pdfs_on_disk(
     name: str,
     roots: Optional[Iterable[Path]] = None,
     extra: Optional[Iterable[Path]] = None,
-) -> Optional[str]:
+) -> list[str]:
+    """Every file of this name under the search roots, in the order searched.
+
+    All of them, not the first: a name such as `main.pdf` or `printable.pdf`
+    is shared by different papers, and a window title does not say which.
+    """
+    found: list[str] = []
     roots = list(roots or SEARCH_ROOTS)
     up = _win_userprofile()
     if up:
@@ -229,10 +235,57 @@ def find_pdf_on_disk(
             # at U+2028, U+0085 and the like, which a file name can hold.
             for line in r.stdout.split("\n"):
                 if line.strip() and Path(line).name.lower() == target:
-                    return line.strip()
+                    found.append(line.strip())
         except Exception:
             continue
-    return None
+    return found
+
+
+def _source_from_pdfs(name: str, paths: list[str]) -> dict:
+    """What the PDFs named `name` say the capture came from."""
+    read: dict[str, tuple[str, PdfDoi]] = {}  # content -> (path, its DOI)
+    error = None
+    for path in paths:
+        try:
+            content = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+            if content not in read:
+                read[content] = (path, own_doi(path))
+        except Exception as e:
+            error = f"could not read {path}: {e}"
+            read[path] = (path, PdfDoi(None, error, False))
+    found = list(read.values())
+    dois = {d.doi.lower() for _, d in found if d.doi}
+    sure = len(dois) == 1 and all(d.own for _, d in found)
+    out: dict = {"kind": "clipboard-from-pdf", "pdf": found[0][0], "error": error}
+    if len(found) == 1:
+        evidence = found[0][1].where
+    elif sure:
+        evidence = f"{found[0][1].where}; {len(found)} files named '{name}' agree"
+    else:
+        evidence = (
+            f"{len(found)} different files are named '{name}' and the window title does not "
+            "say which: " + "; ".join(f"{p} ({d.doi or 'no DOI'}, {d.where})" for p, d in found)
+        )
+    # Offered to pick from, never filed: which paper this is needs a person.
+    offered = {} if sure else {d.doi.lower(): (p, d) for p, d in found if d.doi}
+    out.update(
+        doi=found[0][1].doi if len(dois) == 1 else None,
+        doi_evidence=evidence,
+        grounded=sure,
+        candidates=[
+            {
+                "source": "pdf",
+                "score": "",
+                "doi": d.doi,
+                "title": d.title,
+                "container": Path(p).name,
+                "year": "",
+                "type": "",
+            }
+            for p, d in offered.values()
+        ],
+    )
+    return out
 
 
 def _infer_from_open_tabs(out: dict, proc: str) -> dict:
@@ -274,7 +327,7 @@ def infer_source(capture: dict) -> dict:
     """Best-effort provenance guess for one clipboard capture.
 
     Returns {'kind', 'doi', 'doi_evidence', 'candidates', 'pdf'} where any DOI
-    is unconfirmed unless it came out of a PDF we actually located and read.
+    is unconfirmed unless it came out of a PDF we actually located, as its own.
     """
     title = capture.get("title", "") or ""
     # PowerShell's ProcessName has no ".exe", which is what BROWSERS and
@@ -345,20 +398,9 @@ def infer_source(capture: dict) -> dict:
     # unused name list sitting beside this comment is an invitation to
     # "restore" the check it was never able to make correctly.
     if pdf_name:
-        path = find_pdf_on_disk(pdf_name)
-        if path:
-            out["pdf"] = path
-            try:
-                doi, where = discover_doi(path)
-            except Exception as e:
-                out["error"] = f"could not read {path}: {e}"
-                doi, where = None, f"could not read {path}: {e}"
-            out.update(
-                kind="clipboard-from-pdf",
-                doi=doi,
-                doi_evidence=where,
-                grounded=bool(doi),
-            )
+        paths = find_pdfs_on_disk(pdf_name)
+        if paths:
+            out.update(_source_from_pdfs(pdf_name, paths))
             return out
         # The file is not on disk -- but the paper may still be in the library,
         # which is the whole point of keeping one. Before this, a window title

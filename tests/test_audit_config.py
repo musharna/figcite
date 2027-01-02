@@ -244,17 +244,27 @@ def test_the_throttle_and_snapshot_ttl_are_read_as_numbers(tmp_path):
 
 
 def test_the_contact_address_is_the_one_in_figcite_mailto(tmp_path):
-    """The User-Agent CrossRef sees, built at import. (The address used when
-    the variable is unset is not asserted here; see the PR.)"""
+    """The User-Agent CrossRef sees, built at import. Unset or empty, no address
+    is sent: a default one would be somebody's, sent by every installation."""
     home = tmp_path / "home"
     home.mkdir()
     code = "from figcite import crossref; print(crossref.UA)"
     done = run_py(code, clean_env(home, FIGCITE_MAILTO="ops@example.org"), tmp_path)
     assert done.returncode == 0, done.stderr
-    assert done.stdout == "figcite/0.1 (https://github.com/; mailto:ops@example.org)\n"
+    assert (
+        done.stdout == "figcite/0.1 (https://github.com/musharna/figcite; mailto:ops@example.org)\n"
+    )
 
     done = run_py(code, clean_env(home, FIGCITE_MAILTO="other@example.net"), tmp_path)
-    assert done.stdout == "figcite/0.1 (https://github.com/; mailto:other@example.net)\n"
+    assert (
+        done.stdout
+        == "figcite/0.1 (https://github.com/musharna/figcite; mailto:other@example.net)\n"
+    )
+
+    for unset in ({}, {"FIGCITE_MAILTO": ""}):
+        done = run_py(code, clean_env(home, **unset), tmp_path)
+        assert done.returncode == 0, done.stderr
+        assert done.stdout == "figcite/0.1 (https://github.com/musharna/figcite)\n"
 
 
 # ------------------------------------------------ empty means unset (bugs)

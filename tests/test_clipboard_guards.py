@@ -89,9 +89,9 @@ def test_a_search_root_that_does_not_exist_is_skipped(tmp_path, monkeypatch):
     real.mkdir()
     (real / "paper.pdf").write_bytes(b"%PDF-1.4")
 
-    got = clipboard.find_pdf_on_disk("paper.pdf", roots=[tmp_path / "missing", real])
+    got = clipboard.find_pdfs_on_disk("paper.pdf", roots=[tmp_path / "missing", real])
 
-    assert got and got.endswith("paper.pdf"), got
+    assert got == [str(real / "paper.pdf")]
 
 
 def test_a_find_hit_must_match_the_filename_exactly(tmp_path, monkeypatch):
@@ -113,9 +113,9 @@ def test_a_find_hit_must_match_the_filename_exactly(tmp_path, monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
-    got = clipboard.find_pdf_on_disk("paper.pdf", roots=[root])
+    got = clipboard.find_pdfs_on_disk("paper.pdf", roots=[root])
 
-    assert got == f"{root}/Paper.PDF", (
+    assert got == [f"{root}/Paper.PDF"], (
         f"a line that is not the requested file was returned: {got!r}"
     )
 
@@ -140,7 +140,7 @@ def test_a_long_enough_query_falls_back_to_a_bibliographic_search(monkeypatch):
 
     monkeypatch.setattr(clipboard, "search_bibliographic", fake_search)
     monkeypatch.setattr(clipboard, "_zotero_try", lambda *a, **kw: "no zotero hit")
-    # infer_source reaches find_pdf_on_disk, which asks Windows for the user
+    # infer_source reaches find_pdfs_on_disk, which asks Windows for the user
     # profile. conftest blocks that (correctly -- it caught this test), so the
     # answer is supplied rather than the guard suppressed.
     monkeypatch.setattr(clipboard, "_win_userprofile", lambda: None)

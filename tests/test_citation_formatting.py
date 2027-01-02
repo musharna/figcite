@@ -539,6 +539,7 @@ def test_the_evidence_names_the_variant_it_matched_on(monkeypatch):
     case it carries information.
     """
     _lib(monkeypatch, [_item("A paper about pollen")])
+    monkeypatch.setattr(zotero, "fetch_work", lambda doi: {"container-title": ["Nature"]})
 
     out = zotero.resolve_page_title("A paper about pollen | Nature")
 

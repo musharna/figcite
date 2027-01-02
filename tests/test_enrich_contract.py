@@ -277,13 +277,13 @@ class Rig:
         self.library = StandIn("zotero.resolve")
         self.library_page = StandIn("zotero.resolve_page_title")
         self.crossref = StandIn("search_bibliographic")
-        self.pdf_search = StandIn("find_pdf_on_disk")
+        self.pdf_search = StandIn("find_pdfs_on_disk")
         monkeypatch.setattr(C, "browser_resolve", self.browser)
         monkeypatch.setattr(session_tabs, "tab_candidates", self.tabs)
         monkeypatch.setattr(zotero, "resolve", self.library)
         monkeypatch.setattr(zotero, "resolve_page_title", self.library_page)
         monkeypatch.setattr(C, "search_bibliographic", self.crossref)
-        monkeypatch.setattr(C, "find_pdf_on_disk", self.pdf_search)
+        monkeypatch.setattr(C, "find_pdfs_on_disk", self.pdf_search)
 
     def enrich(self, png) -> dict:
         """`enrich(png)`, its stdout going to `self.log`.

@@ -440,10 +440,11 @@ def test_the_tag_examples_file_what_the_readme_shows(
 
 
 def _paper(path: Path, figure: Path) -> Path:
-    """A three-page paper with its DOI in the text of page 1 and one figure on page 3."""
+    """A three-page paper with its title and DOI on page 1 and one figure on page 3."""
     doc = fitz.open()
     p1 = doc.new_page()
-    p1.insert_text((72, 72), "Root hairs under drought. https://doi.org/10.1111/nph.71477")
+    p1.insert_text((72, 72), "Root hairs under drought")
+    p1.insert_text((72, 90), "https://doi.org/10.1111/nph.71477")
     doc.new_page()
     p3 = doc.new_page()
     # 416 x 288 points: the figure's own 520:360 shape, so the bbox is the rect.
@@ -817,8 +818,8 @@ def test_apply_writes_what_the_readme_says_it_writes(tmp_path, own_store, capsys
     pic = next(sh for sh in first.shapes if sh.shape_type == 13)
     descr = pic._element.xpath("./p:nvPicPr/p:cNvPr")[0].get("descr")
     assert descr == (
-        "Author0, A. (2020). Title 0. J. Ex. 0: 1-2. https://doi.org/10.5555/doc.0 "
-        "License: https://creativecommons.org/licenses/by/4.0/ (reuse-ok-attribution-required)"
+        "Source (figcite): Author0, A. (2020). Title 0. J. Ex. 0: 1-2. "
+        "https://doi.org/10.5555/doc.0 License: https://creativecommons.org/licenses/by/4.0/ (reuse-ok-attribution-required)"
     )
 
     page1, page2 = _texts(slides[12]), _texts(slides[13])
